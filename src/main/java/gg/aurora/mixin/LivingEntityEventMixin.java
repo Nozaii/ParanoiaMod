@@ -19,7 +19,10 @@ public class LivingEntityEventMixin {
         LivingEntity self = (LivingEntity) (Object) this;
         if (id == 35 && self.level().isClientSide()) ExtraModules.onTotemPop(self);
         if (id == 30 && self.level().isClientSide()) gg.aurora.module.ShieldModules.onShieldBroken(self);
-        if (id == 3 && self.level().isClientSide()) gg.aurora.PlayerStats.onDeath(self);
+        if (id == 3 && self.level().isClientSide()) {
+            gg.aurora.PlayerStats.onDeath(self);
+            gg.aurora.module.Modules.onDeath(self);
+        }
     }
 
     /** Sons de chute Paranoia : dégâts de chute reçus par le joueur local. */

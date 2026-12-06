@@ -48,7 +48,4 @@ public final class Spring {
         return value;
     }
 
-    public boolean settled() {
-        return value == target && velocity == 0;
-    }
 }

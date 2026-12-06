@@ -1,7 +1,6 @@
 package gg.aurora;
 
 import gg.aurora.module.WorldModules;
-import gg.aurora.ui.AuroraScreen;
 import gg.aurora.ui.FriendsScreen;
 import gg.aurora.ui.WardrobeScreen;
 import net.minecraft.client.Minecraft;
@@ -1002,65 +1001,8 @@ public final class DevWorld {
         gg.aurora.module.ClientModules.TRAIL.enabled = on;
     }
 
-    // ---- frametimes (appelé à chaque image par le rendu)
-    private static final long[] FRAMES = new long[200_000];
-    private static int frameCount = -1;
-    private static long lastFrame;
-
     public static void frame() {
         AbTest.frame();
-        if (!ENABLED || frameCount < 0) return;
-        long now = System.nanoTime();
-        if (lastFrame != 0 && frameCount < FRAMES.length) FRAMES[frameCount++] = now - lastFrame;
-        lastFrame = now;
-    }
-
-    private static void startFrames() {
-        frameCount = 0;
-        lastFrame = 0;
-    }
-
-    private static void report(String label) {
-        int n = frameCount;
-        frameCount = -1;
-        long[] f = java.util.Arrays.copyOf(FRAMES, n);
-        java.util.Arrays.sort(f);
-        double sum = 0;
-        for (long v : f) sum += v;
-        double avgMs = sum / n / 1e6;
-        // 1 % low = FPS moyen des 1 % d'images les plus lentes
-        double low1 = 0, low01 = 0;
-        int k1 = Math.max(1, n / 100), k01 = Math.max(1, n / 1000);
-        for (int i = n - k1; i < n; i++) low1 += f[i];
-        for (int i = n - k01; i < n; i++) low01 += f[i];
-        low1 /= k1;
-        low01 /= k01;
-        AuroraClient.LOGGER.info(String.format("FRAMES %s n=%d avg=%.3fms (%.0f fps) p50=%.3fms p99=%.3fms 1%%low=%.0f fps 0.1%%low=%.0f fps max=%.2fms",
-                label, n, avgMs, 1000 / avgMs, f[n / 2] / 1e6, f[(int) (n * 0.99)] / 1e6, 1e9 / low1, 1e9 / low01, f[n - 1] / 1e6));
-        var rt = Runtime.getRuntime();
-        AuroraClient.LOGGER.info("HEAP " + label + " used=" + (rt.totalMemory() - rt.freeMemory()) / 1048576 + "MB total=" + rt.totalMemory() / 1048576 + "MB");
-    }
-
-    // ---- JFR (profil CPU / allocations / GC)
-    private static jdk.jfr.Recording rec;
-
-    private static void startJfr() {
-        try {
-            rec = new jdk.jfr.Recording(jdk.jfr.Configuration.getConfiguration("profile"));
-            rec.start();
-        } catch (Exception e) {
-            AuroraClient.LOGGER.warn("JFR: {}", e.toString());
-        }
-    }
-
-    private static void stopJfr(Minecraft mc) {
-        if (rec == null) return;
-        try {
-            rec.dump(mc.gameDirectory.toPath().resolve("aurora_profile.jfr"));
-            rec.stop();
-        } catch (Exception e) {
-            AuroraClient.LOGGER.warn("JFR: {}", e.toString());
-        }
     }
 
     private static FriendsScreen screen;

@@ -1,17 +1,9 @@
 package gg.aurora;
 
-import gg.aurora.module.Category;
-import gg.aurora.module.HudModule;
-import gg.aurora.module.Modules;
 import gg.aurora.ui.AuroraScreen;
 import gg.aurora.ui.ParanoiaTitleScreen;
-import gg.aurora.ui.HudEditScreen;
-import gg.aurora.ui.SettingsScreen;
-import gg.aurora.ui.WardrobeScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
-import net.minecraft.client.gui.screens.TitleScreen;
-
 /**
  * Outil de développement : avec -Daurora.devshot=true, ouvre le menu, parcourt les écrans
  * et enregistre des captures dans screenshots/. Inactif en jeu normal.
@@ -23,9 +15,6 @@ final class DevShots {
     private static int tick = -1, walkShots;
     private static ParanoiaTitleScreen title;
     private static AuroraScreen screen;
-    private static SettingsScreen settings;
-    private static WardrobeScreen wardrobe;
-    private static HudEditScreen edit;
 
     static void tick(Minecraft mc) {
         if (!ENABLED) return;

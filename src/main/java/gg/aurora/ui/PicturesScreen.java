@@ -16,8 +16,6 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
-
 /**
  * Pictures : galerie des captures groupées par date, visionneuse avec actions (copier, partager, favori,
  * télécharger, retoucher, supprimer) et éditeur (dessin, recadrage, annuler / rétablir, enregistrer une copie).
@@ -877,7 +875,4 @@ public class PicturesScreen extends SubScreen {
         Settings.shotThumb = i;
     }
 
-    public UUID debugFirstFriend() {
-        return Friends.all().isEmpty() ? null : Friends.all().get(0).id();
-    }
 }

@@ -649,7 +649,4 @@ public class KeyboardScreen extends Screen {
         searchFocus = true;
     }
 
-    public void debugSearch(String s) {
-        search = s;
-    }
 }

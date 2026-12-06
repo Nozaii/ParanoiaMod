@@ -59,11 +59,6 @@ public final class ShulkerViewer {
         return Optional.of(new Contents(items, color));
     }
 
-    /** Vrai quand les lignes vanilla « Contains » doivent disparaître pour cette boîte. */
-    public static boolean hideText(ItemStack stack) {
-        return MODULE.enabled && MODULE.flag("hide_text", true) && image(stack).isPresent();
-    }
-
     /** Même chose à partir des composants seuls (appel depuis ItemContainerContents#addToTooltip). */
     public static boolean hideTextFor(net.minecraft.core.component.DataComponentGetter getter) {
         if (!MODULE.enabled || !MODULE.flag("hide_text", true) || getter == null) return false;
@@ -180,10 +175,7 @@ public final class ShulkerViewer {
         }
 
         private static int mix(int a, int b, float t) {
-            int r = Math.round((a >> 16 & 255) + ((b >> 16 & 255) - (a >> 16 & 255)) * t);
-            int gg = Math.round((a >> 8 & 255) + ((b >> 8 & 255) - (a >> 8 & 255)) * t);
-            int bl = Math.round((a & 255) + ((b & 255) - (a & 255)) * t);
-            return r << 16 | gg << 8 | bl;
+            return gg.aurora.ui.Draw.lerpColor(a, b, t);
         }
     }
 }

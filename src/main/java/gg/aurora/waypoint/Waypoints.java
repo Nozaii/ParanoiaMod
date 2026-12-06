@@ -114,10 +114,6 @@ public final class Waypoints {
         zoneEnd = null;
     }
 
-    public static boolean picking() {
-        return zonePicking;
-    }
-
     /** Échap pendant la sélection : annule la zone au lieu d'ouvrir le menu pause (appelé par le mixin setScreen). */
     public static boolean escapeCancelsZone(Minecraft mc) {
         if (!zonePicking || !InputConstants.isKeyDown(mc.getWindow(), GLFW.GLFW_KEY_ESCAPE)) return false;

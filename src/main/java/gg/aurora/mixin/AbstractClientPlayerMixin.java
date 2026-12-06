@@ -8,9 +8,6 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.player.PlayerSkin;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
 /** Cape Paranoia : la nôtre (wardrobe) et celle des autres joueurs du mod (profil partagé). */
 @Mixin(AbstractClientPlayer.class)
 public class AbstractClientPlayerMixin {

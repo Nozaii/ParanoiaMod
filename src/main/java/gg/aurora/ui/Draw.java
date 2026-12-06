@@ -62,24 +62,6 @@ public final class Draw {
         nine(g, GLOW, 96, 36, x - m, y - m, w + 2 * m, h + 2 * m, m * 1.5f, argb);
     }
 
-    /** Minecraft-style raised box: flat fill, light top/left edge, dark bottom/right edge. */
-    public static void bevel(GuiGraphics g, float x, float y, float w, float h, int fill, float a) {
-        rect(g, x, y, w, h, withAlpha(fill & 0xFFFFFF, (fill >>> 24) / 255f * a));
-        rect(g, x, y, w, 1, withAlpha(0xFFFFFF, 0.16f * a));
-        rect(g, x, y + 1, 1, h - 2, withAlpha(0xFFFFFF, 0.10f * a));
-        rect(g, x, y + h - 1, w, 1, withAlpha(0x000000, 0.55f * a));
-        rect(g, x + w - 1, y, 1, h - 1, withAlpha(0x000000, 0.4f * a));
-    }
-
-    /** Sunken box (fields, lists): dark top/left edge, light bottom/right edge. */
-    public static void inset(GuiGraphics g, float x, float y, float w, float h, int fill, float a) {
-        rect(g, x, y, w, h, withAlpha(fill & 0xFFFFFF, (fill >>> 24) / 255f * a));
-        rect(g, x, y, w, 1, withAlpha(0x000000, 0.55f * a));
-        rect(g, x, y + 1, 1, h - 1, withAlpha(0x000000, 0.45f * a));
-        rect(g, x, y + h - 1, w, 1, withAlpha(0xFFFFFF, 0.12f * a));
-        rect(g, x + w - 1, y + 1, 1, h - 2, withAlpha(0xFFFFFF, 0.08f * a));
-    }
-
     /** Inventory slot, as in vanilla containers. */
     public static void slot(GuiGraphics g, float x, float y, float s, float a) {
         rect(g, x, y, s, s, withAlpha(0x8B8B8B, a));
@@ -87,16 +69,6 @@ public final class Draw {
         rect(g, x, y, 1, s - 1, withAlpha(0x373737, a));
         rect(g, x + 1, y + s - 1, s - 1, 1, withAlpha(0xFFFFFF, a));
         rect(g, x + s - 1, y + 1, 1, s - 1, withAlpha(0xFFFFFF, a));
-    }
-
-    /** Vanilla Minecraft font with its drop shadow, snapped to GUI pixels (titles, tabs, buttons). */
-    public static void mcText(GuiGraphics g, String s, float x, float y, int argb) {
-        if ((argb >>> 24) < 4) return;
-        g.drawString(font(), s, Math.round(x), Math.round(y), argb, true);
-    }
-
-    public static int mcWidth(String s) {
-        return font().width(s);
     }
 
     /** Panneau "verre" : fond translucide + liseré. */
