@@ -18,6 +18,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -146,8 +147,9 @@ public final class Updater {
             if (System.getProperty("os.name", "").toLowerCase().contains("win")) {
                 String ps = "Wait-Process -Id " + pid + " -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500; "
                         + "Move-Item -LiteralPath '" + src.replace("'", "''") + "' -Destination '" + target.replace("'", "''") + "' -Force";
-                // « start » detaches it: launchers that kill the game's child processes can't stop the swap
-                pb = new ProcessBuilder("cmd", "/c", "start", "\"\"", "/min", "powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps);
+                // hors de l'arbre de processus du lanceur, qui tue tout à la fermeture du jeu
+                ModManager.startDetached(List.of("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps));
+                return;
             } else {
                 pb = new ProcessBuilder("sh", "-c", "while kill -0 " + pid + " 2>/dev/null; do sleep 0.5; done; mv -f \"$0\" \"$1\"", src, target);
             }

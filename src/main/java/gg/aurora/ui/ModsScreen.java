@@ -106,12 +106,12 @@ public class ModsScreen extends SubScreen {
 
     @Override
     protected float maxW() {
-        return 900;
+        return 660;
     }
 
     @Override
     protected float maxH() {
-        return 520;
+        return 420;
     }
 
     @Override
@@ -181,7 +181,7 @@ public class ModsScreen extends SubScreen {
                 + ModManager.pendingList().size() + "|" + columns() + "|" + restartFilter + (tab == STORE && restartFilter != 0 ? "|" + verdictSig() : "");
         if (key.equals(shownKey)) return;
         shownKey = key;
-        panel.gap = tab == STORE ? 8 : 3;
+        panel.gap = tab == STORE ? 8 : 0;
         List<Rows.Row> rows = switch (tab) {
             case MODS -> installedRows();
             case STORE -> storeRows();
@@ -408,10 +408,10 @@ public class ModsScreen extends SubScreen {
         int col = active ? Theme.TEXT : Draw.lerpColor(Theme.TEXT_MUTED, Theme.TEXT_DIM, 0.4f + 0.6f * e);
         float cx = wx + RAIL / 2;
         if (railLabels) {
-            Draw.icon(g, icon, cx, y + h / 2 - 5, 12, Draw.withAlpha(active ? Theme.accent() : col, a));
+            Draw.icon(g, icon, cx, y + h / 2 - 5, 12, Draw.withAlpha(col, a));
             Draw.centered(g, label, cx, y + h / 2 + 6.5f, 0.75f, Draw.withAlpha(col, a));
         } else {
-            Draw.icon(g, icon, cx, y + h / 2, 12, Draw.withAlpha(active ? Theme.accent() : col, a));
+            Draw.icon(g, icon, cx, y + h / 2, 12, Draw.withAlpha(col, a));
         }
         // something waits there: a small dot, no number to read at this size
         if (dot) Draw.rrect(g, cx + 6, y + 6, 5, 5, 2.5f, Draw.withAlpha(Theme.accent(), a));
@@ -485,7 +485,7 @@ public class ModsScreen extends SubScreen {
                 }
             }
         }
-        Draw.text(g, title, x, y + 1, 1.2f, Draw.withAlpha(Theme.TEXT, a));
+        Draw.text(g, Draw.title(title), x, y + 1 + 15.5f * 0.42f, 0.42f, Draw.withAlpha(Theme.TEXT, a));
         Draw.text(g, fit(sub, 0.75f, w * 0.55f), x, y + 14.5f, 0.75f, Draw.withAlpha(Theme.TEXT_DIM, a));
 
         float line = y + 27;
@@ -555,8 +555,8 @@ public class ModsScreen extends SubScreen {
     }
 
     private void drawBanner(GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
-        Draw.rrect(g, x - 4, y, w + 8, 18, 5, Draw.withAlpha(Draw.lerpColor(Theme.TILE, Theme.accent(), 0.18f), 0.92f * a));
-        Draw.icon(g, Icons.INFO, x + 6, y + 9, 8, Draw.withAlpha(Theme.accent(), a));
+        Draw.rrect(g, x - 4, y, w + 8, 18, 9, Draw.withAlpha(Theme.TILE, 0.96f * a));
+        Draw.icon(g, Icons.INFO, x + 6, y + 9, 8, Draw.withAlpha(Theme.TEXT_DIM, a));
         int n = ModManager.pendingList().size();
         String t = n > 0 ? n + (n == 1 ? " change waits" : " changes wait") + " for a restart" : "Some mods load next time you start the game";
         Draw.text(g, t, x + 15, y + 5.2f, 0.75f, Draw.withAlpha(Theme.TEXT, a));
@@ -624,7 +624,7 @@ public class ModsScreen extends SubScreen {
         searchGlow.update(dt, searchFocus ? 1 : hov ? 0.4f : 0);
         float f = searchGlow.value;
         Draw.glass(g, x, y, w, h, 6, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, f * 0.6f), 0.9f * a),
-                Draw.withAlpha(searchFocus ? Theme.accent() : 0xFFFFFF, (searchFocus ? 0.75f : 0.14f + 0.2f * f) * a));
+                Draw.withAlpha(0xFFFFFF, (searchFocus ? 0.6f : 0.14f + 0.2f * f) * a));
         Draw.icon(g, Icons.SEARCH, x + 9, y + h / 2, 7.5f, Draw.withAlpha(searchFocus ? Theme.TEXT : Theme.TEXT_DIM, a));
         String v = filterTab() ? filter : query;
         String shown = v;
@@ -643,10 +643,10 @@ public class ModsScreen extends SubScreen {
         boolean hov = !off && inside(mx, my, x, y, w, h);
         pointer |= hov;
         float e = hv("pill" + label, hov).value;
-        int fill = off ? Theme.ROW : primary ? Draw.lerpColor(Theme.tileHover(), Theme.accent(), 0.45f + 0.3f * e)
-                : Draw.lerpColor(Theme.TILE, Theme.ROW_HOVER, 0.4f + 0.6f * e);
-        Draw.glass(g, x, y, w, h, 6, Draw.withAlpha(fill, 0.95f * a), Draw.withAlpha(primary && !off ? Theme.accent() : 0xFFFFFF, (off ? 0.12f : 0.5f) * a));
-        Draw.centered(g, label, x + w / 2, y + (h - 8 * scale) / 2 + 0.6f, scale, Draw.withAlpha(off ? Theme.TEXT_MUTED : Theme.TEXT, a));
+        // DA : action principale en pilule blanche, texte noir ; le reste en pilule grise
+        int fill = off ? Theme.ROW : primary ? Draw.lerpColor(0xFFFFFF, 0xDADADA, e) : Draw.lerpColor(Theme.ROW_HOVER, 0x3A3A3A, e);
+        Draw.rrect(g, x, y, w, h, h / 2, Draw.withAlpha(fill, 0.95f * a));
+        Draw.centered(g, label, x + w / 2, y + (h - 8 * scale) / 2 + 0.6f, scale, Draw.withAlpha(off ? Theme.TEXT_MUTED : primary ? 0x000000 : Theme.TEXT, a));
         if (!off) buttons.add(new Btn(x, y, w, h, primary ? 1.15f : 0.95f, run));
     }
 
@@ -1145,16 +1145,17 @@ public class ModsScreen extends SubScreen {
                                 int mx, int my, float a) {
         boolean hov = on && rowHover && Rows.inside(mx, my, x, y, w, bh);
         if (hov) h.pointer();
-        int fill = !on ? Theme.ROW : primary ? Draw.lerpColor(Theme.tileHover(), Theme.accent(), hov ? 0.75f : 0.45f)
-                : Draw.lerpColor(Theme.TILE, Theme.ROW_HOVER, hov ? 1f : 0.4f);
-        Draw.glass(g, x, y, w, bh, 6, Draw.withAlpha(fill, 0.95f * a), Draw.withAlpha(primary && on ? Theme.accent() : 0xFFFFFF, (on ? 0.5f : 0.14f) * a));
-        Draw.centered(g, l, x + w / 2, y + (bh - 6.2f) / 2, 0.75f, Draw.withAlpha(on ? Theme.TEXT : Theme.TEXT_MUTED, a));
+        int fill = !on ? Theme.ROW : primary ? (hov ? 0xDADADA : 0xFFFFFF) : (hov ? 0x3A3A3A : Theme.ROW_HOVER);
+        Draw.rrect(g, x, y, w, bh, bh / 2, Draw.withAlpha(fill, 0.95f * a));
+        Draw.centered(g, l, x + w / 2, y + (bh - 6.2f) / 2, 0.75f, Draw.withAlpha(!on ? Theme.TEXT_MUTED : primary ? 0x000000 : Theme.TEXT, a));
     }
 
     /** List row: hover lifts the surface, a hairline separates rows. */
     private static void listBase(Rows.Row r, GuiGraphics g, float x, float y, float w, float a) {
         float e = r.hover.value;
-        if (e > 0.01f) Draw.rrect(g, x, y, w, r.height(), 8, Draw.withAlpha(Theme.ROW_HOVER, 0.75f * e * a));
+        if (e > 0.01f) Draw.rrect(g, x, y, w, r.height(), 6, Draw.withAlpha(Theme.ROW_HOVER, 0.75f * e * a));
+        // liste à plat, comme les réglages : un filet sous chaque ligne
+        Draw.rect(g, x + 6, y + r.height() - 0.6f, w - 12, 0.6f, Draw.withAlpha(0xFFFFFF, 0.06f * a));
     }
 
     // ================================================================ badges
@@ -1210,7 +1211,7 @@ public class ModsScreen extends SubScreen {
     private static void progressPill(GuiGraphics g, float p, float x, float y, float w, float h, float a) {
         Draw.rrect(g, x, y, w, h, 6, Draw.withAlpha(Theme.ROW, 0.95f * a));
         float f = Draw.clamp01(p);
-        if (f > 0.01f) Draw.rrect(g, x, y, Math.max(h, w * f), h, 6, Draw.withAlpha(Draw.lerpColor(Theme.tileHover(), Theme.accent(), 0.7f), 0.95f * a));
+        if (f > 0.01f) Draw.rrect(g, x, y, Math.max(h, w * f), h, 6, Draw.withAlpha(0x5A5A5A, 0.95f * a));
         Draw.centered(g, Math.round(f * 100) + "%", x + w / 2, y + (h - 6.2f) / 2, 0.75f, Draw.withAlpha(Theme.TEXT, a));
     }
 
@@ -1385,7 +1386,7 @@ public class ModsScreen extends SubScreen {
         detailMax = Math.max(0, y + detailSpring.value - sy0 - (bottom - top) + 12);
         if (detailMax > 0) {
             float barH = Math.max(18, (bottom - top) * (bottom - top) / (bottom - top + detailMax));
-            Draw.rrect(g, dpx + dpw - 5, top + (bottom - top - barH) * (detailSpring.value / detailMax), 2, barH, 1, Draw.withAlpha(Theme.accent(), 0.5f * da));
+            Draw.rrect(g, dpx + dpw - 5, top + (bottom - top - barH) * (detailSpring.value / detailMax), 2, barH, 1, Draw.withAlpha(0xFFFFFF, 0.25f * da));
         }
     }
 
@@ -1405,16 +1406,17 @@ public class ModsScreen extends SubScreen {
         boolean hov = on && inside(mx, my, x, y, w, h);
         pointer |= hov;
         float e = hv("dp" + label + (int) y, hov).value;
-        int fill = !on ? Theme.ROW : primary ? Draw.lerpColor(Theme.tileHover(), Theme.accent(), 0.5f + 0.3f * e) : Draw.lerpColor(Theme.TILE, Theme.ROW_HOVER, 0.4f + 0.6f * e);
-        Draw.glass(g, x, y, w, h, 6, Draw.withAlpha(fill, 0.95f * a), Draw.withAlpha(primary && on ? Theme.accent() : 0xFFFFFF, (on ? 0.4f : 0.12f) * a));
+        int fill = !on ? Theme.ROW : primary ? Draw.lerpColor(0xFFFFFF, 0xDADADA, e) : Draw.lerpColor(Theme.ROW_HOVER, 0x3A3A3A, e);
+        Draw.rrect(g, x, y, w, h, h / 2, Draw.withAlpha(fill, 0.95f * a));
+        int fg = !on ? Theme.TEXT_MUTED : primary ? 0x000000 : Theme.TEXT;
         float sc = h >= 20 ? 0.85f : 0.8f;
         float lw = Draw.width(label, sc) + (icon != null ? 12 : 0);
         float lx = x + (w - lw) / 2;
         if (icon != null) {
-            Draw.icon(g, icon, lx + 4, y + h / 2, 7.5f, Draw.withAlpha(on ? Theme.TEXT : Theme.TEXT_MUTED, a));
+            Draw.icon(g, icon, lx + 4, y + h / 2, 7.5f, Draw.withAlpha(fg, a));
             lx += 12;
         }
-        Draw.text(g, label, lx, y + (h - 8 * sc) / 2 + 0.6f, sc, Draw.withAlpha(on ? Theme.TEXT : Theme.TEXT_MUTED, a));
+        Draw.text(g, label, lx, y + (h - 8 * sc) / 2 + 0.6f, sc, Draw.withAlpha(fg, a));
         if (on) detailButtons.add(new Btn(x, y, w, h, primary ? 1.15f : 1f, run));
     }
 
@@ -1541,7 +1543,7 @@ public class ModsScreen extends SubScreen {
         }
 
         private int statusColor() {
-            if (i.pending != null || i.working) return Theme.accent();
+            if (i.pending != null || i.working) return AMBER;
             if (!i.loaded && i.enabled && ModManager.refused.containsKey(i.path)) return AMBER;
             return i.enabled ? Theme.TEXT_MUTED : Theme.TEXT_MUTED;
         }
@@ -1800,7 +1802,7 @@ public class ModsScreen extends SubScreen {
             Draw.text(g, fit(i.name, 0.9f, max), x + 32, y + 5, 0.9f, Draw.withAlpha(Theme.TEXT, a));
             String p = i.pending == null ? "Taken back" : i.pending;
             String v = i.version.isEmpty() ? "" : i.version + "  ·  ";
-            Draw.text(g, fit(v + p, 0.75f, max), x + 32, y + 16.5f, 0.75f, Draw.withAlpha(i.pending == null ? Theme.TEXT_MUTED : Theme.accent(), a));
+            Draw.text(g, fit(v + p, 0.75f, max), x + 32, y + 16.5f, 0.75f, Draw.withAlpha(i.pending == null ? Theme.TEXT_MUTED : AMBER, a));
         }
 
         @Override

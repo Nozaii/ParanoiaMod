@@ -25,6 +25,8 @@ public final class ModSwap {
         Path log = plan.resolveSibling("swap.log");
         List<String> lines = Files.readAllLines(plan, StandardCharsets.UTF_8);
         Files.deleteIfExists(plan);
+        // trace immédiate : si le processus meurt plus tard, on sait au moins qu'il a démarré
+        Files.writeString(log, LocalDateTime.now() + " started\n", StandardCharsets.UTF_8);
         StringBuilder out = new StringBuilder(LocalDateTime.now() + "\n");
 
         long pid = Long.parseLong(lines.get(0).trim());

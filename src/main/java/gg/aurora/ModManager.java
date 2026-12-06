@@ -1191,18 +1191,60 @@ public final class ModManager {
 
             String javaExe = ProcessHandle.current().info().command()
                     .orElse(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+            // javaw : pas de fenêtre console pour l'assistant
+            Path javaw = Path.of(javaExe).resolveSibling("javaw.exe");
+            if (Files.exists(javaw)) javaExe = javaw.toString();
             String cp = String.join(java.io.File.pathSeparator, FabricLoader.getInstance().getModContainer(AuroraClient.MOD_ID)
                     .map(m -> m.getOrigin().getPaths().stream().map(Path::toString).toList()).orElse(List.of()));
-            List<String> cmd = new ArrayList<>();
-            if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
-                // « start » detaches it: launchers that end the game's child processes can't stop it
-                cmd.addAll(List.of("cmd", "/c", "start", "\"\"", "/min"));
-            }
-            cmd.addAll(List.of(javaExe, "-cp", cp, ModSwap.class.getName(), file.toAbsolutePath().toString()));
-            new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            startDetached(List.of(javaExe, "-cp", cp, ModSwap.class.getName(), file.toAbsolutePath().toString()));
         } catch (Exception e) {
             AuroraClient.LOGGER.warn("Mod manager: could not hand over pending changes: {}", e.toString());
         }
+    }
+
+    /**
+     * Starts a helper that must outlive the game. The launcher ends the game's whole process tree when it closes
+     * (a Windows job), and « cmd /c start » stays inside that tree: the helper died with the game. A process created
+     * through WMI belongs to the WMI service instead, outside the job. Falls back to « start » if WMI refuses.
+     */
+    static void startDetached(List<String> cmd) throws java.io.IOException {
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
+            new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            return;
+        }
+        StringBuilder line = new StringBuilder();
+        for (String arg : cmd) line.append(line.isEmpty() ? "" : " ").append(winQuote(arg));
+        String ps = "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='"
+                + line.toString().replace("'", "''") + "'}; if ($r.ReturnValue -ne 0) { exit 1 }";
+        String enc = Base64.getEncoder().encodeToString(ps.getBytes(StandardCharsets.UTF_16LE));
+        try {
+            Process p = new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", enc)
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            if (p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0) return;
+            p.destroy();
+            AuroraClient.LOGGER.warn("Detached start through WMI failed, falling back to start");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        List<String> fallback = new ArrayList<>(List.of("cmd", "/c", "start", "\"\"", "/min"));
+        fallback.addAll(cmd);
+        new ProcessBuilder(fallback).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+    }
+
+    /** One argument for a Windows command line (CommandLineToArgvW rules). */
+    static String winQuote(String arg) {
+        if (!arg.isEmpty() && arg.chars().noneMatch(c -> c == ' ' || c == '\t' || c == '"')) return arg;
+        StringBuilder b = new StringBuilder("\"");
+        int slashes = 0;
+        for (char c : arg.toCharArray()) {
+            if (c == '\\') {
+                slashes++;
+                continue;
+            }
+            b.append("\\".repeat(c == '"' ? slashes * 2 + 1 : slashes)).append(c);
+            slashes = 0;
+        }
+        return b.append("\\".repeat(slashes * 2)).append('"').toString();
     }
 
     /** The command line of this game: same Java, same JVM options, same main class, same game arguments. */

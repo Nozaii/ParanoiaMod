@@ -343,13 +343,13 @@ public abstract class SubScreen extends Screen {
         int hi = Math.min(labels.length - 1, lo + 1);
         float f = Draw.clamp01(slide.value - lo);
         float sx = Draw.lerp(xs[lo], xs[hi], f), sw = Draw.lerp(ws[lo], ws[hi], f);
-        Draw.glow(g, sx, y + 2, sw, h, 5, Draw.withAlpha(Theme.accent(), 0.25f * a));
-        Draw.glass(g, sx, y + 2, sw, h, 7.5f, Draw.withAlpha(Theme.tileHover(), 0.95f * a), Draw.withAlpha(Theme.accent(), 0.7f * a));
+        // DA : la sélection est une pilule blanche, texte noir
+        Draw.rrect(g, sx, y + 2, sw, h, h / 2, Draw.withAlpha(0xFFFFFF, 0.95f * a));
         int hovered = -1;
         for (int i = 0; i < labels.length; i++) {
             boolean hv = inside(mx, my, xs[i], y + 2, ws[i], h);
             if (hv) hovered = i;
-            int col = i == selected ? Theme.TEXT : hv ? Draw.lerpColor(Theme.TEXT_DIM, Theme.TEXT, 0.6f) : Theme.TEXT_DIM;
+            int col = i == selected ? 0x000000 : hv ? Draw.lerpColor(Theme.TEXT_DIM, Theme.TEXT, 0.6f) : Theme.TEXT_DIM;
             Draw.text(g, labels[i], xs[i] + pad, y + 6.2f, 0.95f, Draw.withAlpha(col, a));
         }
         pointer |= hovered >= 0 && hovered != selected;
