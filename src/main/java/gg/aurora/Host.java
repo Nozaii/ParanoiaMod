@@ -48,8 +48,13 @@ public final class Host {
     /** Amis qui nous invitent dans leur monde (rempli par Friends.sync). */
     private static volatile Map<UUID, Invite> invites = Map.of();
 
+    /** Le tunnel e4mc est-il là ? Sans lui, le monde ne serait joignable qu'en réseau local. */
+    public static boolean available() {
+        return net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("e4mc");
+    }
+
     public static boolean canHost() {
-        return Minecraft.getInstance().getSingleplayerServer() != null;
+        return available() && Minecraft.getInstance().getSingleplayerServer() != null;
     }
 
     public static boolean invited(UUID friend) {
