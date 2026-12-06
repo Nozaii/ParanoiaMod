@@ -248,6 +248,7 @@ public class ParanoiaTitleScreen extends Screen {
             if (enterT >= 1) entering = false;
         }
         if (walkClock >= 0) walkClock += dt;
+        if (entered) ghostClock += dt;
         background.update(dt * decor);
         g.fill(0, 0, width, height, 0xFF000000 | Theme.BG);
         background.render(g, width, height, 1f, 0, 0);
@@ -349,22 +350,75 @@ public class ParanoiaTitleScreen extends Screen {
         if (pointer) g.requestCursor(CursorTypes.POINTING_HAND);
     }
 
-    /** Avancement du vol du fantôme vers le bandeau (0 = au centre, 1 = rangé). */
+    /** Durée du vol du fantôme (s) : 80 % de trajet, 20 % d'atterrissage rebondi. */
+    private static final float FLY = 1.6f, PATH = 0.8f;
+    /** Secondes depuis l'entrée (le vol a sa propre horloge, plus lente que l'apparition du menu). */
+    private float ghostClock = 99;
+
+    /** Avancement du vol (0 = au centre, 1 = posé et immobile). */
     private float ghostK() {
-        float k = Draw.clamp01(enterT / 0.85f);
-        return k < 0.5f ? 4 * k * k * k : 1 - (float) Math.pow(-2 * k + 2, 3) / 2;
+        return entered ? Draw.clamp01(ghostClock / FLY) : 0;
+    }
+
+    /** Point du trajet en S pour p (0..1) : élan vers le haut à droite, grande vague vers la gauche, remontée. */
+    private float[] ghostAt(float p, float w, float h, float m, float topY, float bob) {
+        float k = p < 0.5f ? 4 * p * p * p : 1 - (float) Math.pow(-2 * p + 2, 3) / 2;
+        float x0 = w / 2, y0 = h * 0.46f + bob, x1 = w * 0.78f, y1 = h * 0.10f, x2 = w * 0.02f, y2 = h * 0.82f, x3 = m + 7, y3 = topY + 7;
+        float u = 1 - k;
+        float x = u * u * u * x0 + 3 * u * u * k * x1 + 3 * u * k * k * x2 + k * k * k * x3;
+        float y = u * u * u * y0 + 3 * u * u * k * y1 + 3 * u * k * k * y2 + k * k * k * y3;
+        float vx = 3 * u * u * (x1 - x0) + 6 * u * k * (x2 - x1) + 3 * k * k * (x3 - x2);
+        float vy = 3 * u * u * (y1 - y0) + 6 * u * k * (y2 - y1) + 3 * k * k * (y3 - y2);
+        float sp = (float) Math.sqrt(vx * vx + vy * vy) + 1e-3f;
+        // ondulation perpendiculaire au trajet : il « nage » dans l'air, plus calme en arrivant
+        float wave = (float) Math.sin(k * Math.PI * 4) * h * 0.035f * (float) Math.sin(Math.PI * k);
+        x += -vy / sp * wave;
+        y += vx / sp * wave;
+        float big = h * 0.22f;
+        return new float[]{x, y, big + (14 - big) * k, (vx / sp) * 0.45f * (float) Math.sin(Math.PI * k)};
     }
 
     private void ghost(GuiGraphics g, float w, float h, float m, float topY) {
         float k = ghostK();
-        float big = h * 0.22f, size = big + (14 - big) * k;
-        // flotte doucement tant qu'il attend ; le flottement s'éteint pendant le vol
-        float bob = (float) Math.sin(time * 1.6f) * h * 0.012f * (1 - k);
-        float cx = w / 2 + (m + 7 - w / 2) * k, cy = h * 0.46f + bob + (topY + 7 - h * 0.46f) * k;
-        // halo discret derrière, qui disparaît en vol
-        float ga = (0.18f + 0.06f * (float) Math.sin(time * 1.6f)) * (1 - k) * fadeIn;
-        if (ga > 0.01f) Draw.image(g, GLOW, cx - big, cy - big, big * 2, big * 2, 96, 96, 0, 0, 96, 96, Draw.withAlpha(0xFFFFFF, ga));
-        Draw.image(g, LOGO, cx - size / 2, cy - size / 2, size, size, 256, 256, 0, 0, 256, 256, Draw.withAlpha(0xFFFFFF, fadeIn));
+        float bob = (float) Math.sin(time * 1.6f) * h * 0.012f * (1 - Draw.clamp01(k * 4));
+        float p = Draw.clamp01(k / PATH);
+        float[] at = ghostAt(p, w, h, m, topY, bob);
+        // halo discret derrière tant qu'il attend
+        float big = h * 0.22f;
+        float ga = (0.18f + 0.06f * (float) Math.sin(time * 1.6f)) * (1 - Draw.clamp01(p * 3)) * fadeIn;
+        if (ga > 0.01f) Draw.image(g, GLOW, at[0] - big, at[1] - big, big * 2, big * 2, 96, 96, 0, 0, 96, 96, Draw.withAlpha(0xFFFFFF, ga));
+        // traînée : copies translucides un peu en arrière sur le trajet
+        if (p > 0 && p < 1) {
+            float fade = (float) Math.sin(Math.PI * p);
+            for (int i = 6; i >= 1; i--) {
+                float[] tr = ghostAt(Math.max(0, p - i * 0.03f), w, h, m, topY, bob);
+                float ta = 0.22f * (1 - i / 7f) * fade * fadeIn;
+                ghostImage(g, tr[0], tr[1], tr[2] * (1 - i * 0.04f), tr[3], 1, 1, ta);
+            }
+        }
+        // atterrissage : écrasement / étirement amorti, comme une goutte qui se pose
+        float sx = 1, sy = 1;
+        if (k > PATH) {
+            float q = (k - PATH) / (1 - PATH);
+            float e = (float) Math.sin(q * Math.PI * 2.5f) * (1 - q) * (1 - q) * 0.35f;
+            sx = 1 + e;
+            sy = 1 - e;
+        } else {
+            float pop = 1 + 0.12f * (float) Math.sin(Math.PI * Draw.clamp01(p * 5));
+            sx = sy = pop;
+        }
+        ghostImage(g, at[0], at[1], at[2], at[3], sx, sy, fadeIn);
+    }
+
+    private void ghostImage(GuiGraphics g, float cx, float cy, float size, float tilt, float sx, float sy, float alpha) {
+        if (alpha <= 0.01f) return;
+        g.pose().pushMatrix();
+        // pivot en bas du fantôme : l'écrasement le tasse sur place au lieu de le faire flotter
+        g.pose().translate(cx, cy + size / 2);
+        g.pose().rotate(tilt);
+        g.pose().scale(sx, sy);
+        Draw.image(g, LOGO, -size / 2, -size, size, size, 256, 256, 0, 0, 256, 256, Draw.withAlpha(0xFFFFFF, alpha));
+        g.pose().popMatrix();
     }
 
     /**
@@ -663,6 +717,7 @@ public class ParanoiaTitleScreen extends Screen {
         entered = true;
         entering = true;
         walkClock = 0;
+        ghostClock = 0;
         walkDist = walkVel = walkAmp = 0;
         // minimaliste : le joueur est déjà en place, pas de marche
         arrived = Settings.menuAnim <= 1;
@@ -719,6 +774,14 @@ public class ParanoiaTitleScreen extends Screen {
     }
 
     private float debugMx = -1, debugMy;
+
+    /** Dev : fige l'entrée à un avancement donné (captures du vol du fantôme). */
+    public void debugEnterAt(float t) {
+        entered = t > 0;
+        entering = false;
+        enterT = Math.min(1, t * 2);
+        ghostClock = t * FLY;
+    }
 
     /** Dev : lance l'animation d'entrée. */
     public void debugEnter() {

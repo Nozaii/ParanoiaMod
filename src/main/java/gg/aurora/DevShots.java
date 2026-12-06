@@ -43,10 +43,15 @@ final class DevShots {
         }
         switch (tick) {
             case 20 -> gg.aurora.Settings.wings = "paranoia";
-            case 40 -> shot(mc, "t_splash");
+            case 40 -> {
+                title.debugEnterAt(0);
+                shot(mc, "t_splash");
+            }
             case 44 -> shot(mc, "t_ghost_fly");
             case 42 -> title.debugEnter();
             case 47 -> shot(mc, "t_enter_mid");
+            case 30, 32, 34, 36, 38 -> title.debugEnterAt(new float[]{0.15f, 0.35f, 0.55f, 0.75f, 0.88f}[(tick - 30) / 2]);
+            case 31, 33, 35, 37, 39 -> shot(mc, "t_fly" + tick);
             case 110 -> title.debugMouse(0.93f, 0.035f);
             case 130 -> shot(mc, "t_menu");
             case 132 -> title.debugMouse(0.5f, 0.56f);
