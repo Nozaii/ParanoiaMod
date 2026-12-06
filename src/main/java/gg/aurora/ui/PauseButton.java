@@ -32,6 +32,12 @@ public final class PauseButton {
 
     public static void attach(Screen screen) {
         List<AbstractWidget> buttons = Screens.getButtons(screen);
+        // « Ouvrir au LAN » devient « Inviter des amis » (façon Essential) : monde ouvert au premier ami invité
+        for (AbstractWidget b : List.copyOf(buttons)) if (b instanceof Button && "menu.shareToLan".equals(key(b))) {
+            buttons.remove(b);
+            buttons.add(Button.builder(Component.literal("Invite friends"), x -> Minecraft.getInstance().setScreen(new FriendsScreen(screen)))
+                    .bounds(b.getX(), b.getY(), b.getWidth(), b.getHeight()).build());
+        }
         // Mod Menu a déjà refait la ligne Feedback / Bugs en un bouton pleine largeur : on la partage
         // « Paranoia Client | Mods » au lieu d'ajouter une ligne
         boolean modMenu = false;

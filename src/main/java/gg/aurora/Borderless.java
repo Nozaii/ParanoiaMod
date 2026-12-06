@@ -2,9 +2,11 @@ package gg.aurora;
 
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
+//? if <26.3 {
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWVidMode;
+//?}
 
 /**
  * Plein écran fenêtré sans bordure : la fenêtre perd sa barre de titre et couvre tout l'écran
@@ -46,6 +48,8 @@ public final class Borderless {
 
     private static void enter(Minecraft mc) {
         if (active) return;
+        // shortcut: 26.3 remplace GLFW par SDL, le sans bordure n'y fait rien tant qu'il n'est pas porté
+        //? if <26.3 {
         Window w = mc.getWindow();
         // le plein écran exclusif doit d'abord être quitté, sinon GLFW garde le moniteur
         if (w.isFullscreen()) {
@@ -77,17 +81,21 @@ public final class Borderless {
         // fenêtre normale (monitor = 0) à la taille exacte de l'écran : Windows masque la barre des tâches
         GLFW.glfwSetWindowMonitor(h, 0L, mx[0], my[0], mode.width(), mode.height(), GLFW.GLFW_DONT_CARE);
         active = true;
+        //?}
     }
 
     private static void exit(Minecraft mc) {
         if (!active) return;
         active = false;
+        //? if <26.3 {
         long h = mc.getWindow().handle();
         GLFW.glfwSetWindowAttrib(h, GLFW.GLFW_DECORATED, GLFW.GLFW_TRUE);
         GLFW.glfwSetWindowAttrib(h, GLFW.GLFW_AUTO_ICONIFY, GLFW.GLFW_TRUE);
         GLFW.glfwSetWindowMonitor(h, 0L, savedX, savedY, savedW, savedH, GLFW.GLFW_DONT_CARE);
+        //?}
     }
 
+    //? if <26.3 {
     /** Moniteur qui contient le centre de la fenêtre (sinon le principal). */
     private static long monitorOf(long h) {
         int[] x = new int[1], y = new int[1], ww = new int[1], hh = new int[1];
@@ -107,4 +115,5 @@ public final class Borderless {
         }
         return GLFW.glfwGetPrimaryMonitor();
     }
+    //?}
 }

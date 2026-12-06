@@ -3,6 +3,7 @@ import { live, liveWho, discordStart, discordCallback, discordUnlink, discordInf
 import { packs } from "./packs.js";
 import { media } from "./media.js";
 import { pages } from "./pages.js";
+import { host, invitesFor } from "./host.js";
 
 /**
  * API sociale Paranoia (Cloudflare D1) : comptes vérifiés par Mojang, demandes d'ami,
@@ -300,7 +301,9 @@ async function sync(request, env, user) {
   ]);
   const ids = [user.uuid, ...friends.results.map((f) => f.uuid)];
   const discord = await discordInfo(env, ids).catch(() => ({}));
+  const invites = await invitesFor(env, user.uuid, now - ONLINE_MS).catch(() => []);
   return json({
+    invites,
     me: { uuid: user.uuid, name: user.name, discord: discord[user.uuid] || null },
     now,
     friends: friends.results.map((f) => {
@@ -421,6 +424,10 @@ export async function social(request, env, pathname) {
   }
   if (pathname.startsWith("/v2/cape") || pathname.startsWith("/v2/media") || pathname.startsWith("/v2/gif")) {
     const res = await media(request, env, user, pathname);
+    if (res) return res;
+  }
+  if (pathname.startsWith("/v2/host")) {
+    const res = await host(request, env, user, pathname);
     if (res) return res;
   }
   if (request.method === "GET" && pathname === "/v2/inbox") return inbox(request, env, user);

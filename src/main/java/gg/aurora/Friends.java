@@ -462,7 +462,15 @@ public final class Friends {
                     MESSAGE_IDS.put(msg, m.get("id").getAsLong());
                     fresh.add(msg);
                 }
-                mc.execute(() -> apply(fr, in, out, fresh));
+                Map<UUID, Host.Invite> inv = new HashMap<>();
+                if (o.has("invites")) for (JsonElement e : o.getAsJsonArray("invites")) {
+                    JsonObject i = e.getAsJsonObject();
+                    inv.put(uuid(i.get("uuid").getAsString()), new Host.Invite(i.get("name").getAsString(), i.get("address").getAsString()));
+                }
+                mc.execute(() -> {
+                    apply(fr, in, out, fresh);
+                    Host.receive(inv);
+                });
                 connected = true;
                 status = "Connected";
                 PlayerPages.reportSkin();

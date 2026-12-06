@@ -1,0 +1,171 @@
+package gg.aurora;
+
+import com.google.gson.JsonObject;
+import gg.aurora.ui.Icons;
+import gg.aurora.ui.Toasts;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.server.players.UserWhiteListEntry;
+import net.minecraft.util.HttpUtil;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+
+/**
+ * Inviter des amis dans son monde solo, façon Essential. Le monde est ouvert en LAN ; e4mc (embarqué
+ * dans le jar) le rend joignable par une adresse xxx.e4mc.link, sans port à ouvrir. L'adresse part
+ * dans l'invitation (serveur Paranoia, server/src/host.js), et seuls les invités sont mis en whitelist.
+ */
+public final class Host {
+    private Host() {}
+
+    public record Invite(String name, String address) {}
+
+    private static final ExecutorService EXEC = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "Paranoia-Host");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static volatile boolean hosting;
+    private static volatile String domain;
+    private static final Set<UUID> INVITED = ConcurrentHashMap.newKeySet();
+    /** Amis qui nous invitent dans leur monde (rempli par Friends.sync). */
+    private static volatile Map<UUID, Invite> invites = Map.of();
+
+    public static boolean canHost() {
+        return Minecraft.getInstance().getSingleplayerServer() != null;
+    }
+
+    public static boolean invited(UUID friend) {
+        return INVITED.contains(friend);
+    }
+
+    public static boolean invitedBy(UUID host) {
+        return invites.containsKey(host);
+    }
+
+    /** Appelé par E4mcDomainMixin quand e4mc a ouvert son tunnel. */
+    public static void domainAssigned(String d) {
+        domain = d;
+    }
+
+    // ======================================================== hôte
+
+    /** Ouvre le monde (au premier appel) et invite l'ami. Thread du jeu. */
+    public static void invite(Friends.Friend f, Consumer<String> done) {
+        Minecraft mc = Minecraft.getInstance();
+        IntegratedServer server = mc.getSingleplayerServer();
+        if (server == null) {
+            done.accept("Open a solo world first");
+            return;
+        }
+        if (!server.isPublished()) {
+            domain = null;
+            // mêmes réglages par défaut que « Ouvrir au LAN »
+            //? if >=26.3 {
+            /*if (!server.publishServer(net.minecraft.server.MinecraftServer.MultiplayerScope.LAN, server.getWorldData().isAllowCommands(), HttpUtil.getAvailablePort())) {
+            *///?} else if >=26.2 {
+            /*if (!server.publishServer(net.minecraft.server.MinecraftServer.MultiplayerScope.LAN, server.getDefaultGameType(), server.getWorldData().isAllowCommands(), HttpUtil.getAvailablePort())) {
+            *///?} else {
+            if (!server.publishServer(server.getDefaultGameType(), server.getWorldData().isAllowCommands(), HttpUtil.getAvailablePort())) {
+            //?}
+                done.accept("Could not open the world");
+                return;
+            }
+        }
+        hosting = true;
+        // l'adresse e4mc est publique : seuls les invités passent (le propriétaire est toujours accepté par e4mc)
+        server.execute(() -> {
+            server.setUsingWhitelist(true);
+            server.getPlayerList().getWhiteList().add(new UserWhiteListEntry(new NameAndId(f.id(), f.name())));
+        });
+        EXEC.execute(() -> {
+            String err = null;
+            try {
+                // e4mc met quelques secondes à obtenir son adresse
+                for (int i = 0; domain == null && i < 100; i++) Thread.sleep(150);
+                String d = domain;
+                if (d == null) err = "e4mc tunnel did not start";
+                else if (!Friends.ensureSession()) err = Friends.status;
+                else {
+                    JsonObject b = new JsonObject();
+                    b.addProperty("to", f.id().toString().replace("-", ""));
+                    b.addProperty("address", d);
+                    Friends.Res r = Friends.http("POST", "/v2/host/invite", b);
+                    if (r.code() != 200) err = r.message();
+                    else INVITED.add(f.id());
+                }
+            } catch (Exception e) {
+                err = "Server unreachable";
+                AuroraClient.LOGGER.warn("Host : {}", e.toString());
+            }
+            String e2 = err;
+            mc.execute(() -> done.accept(e2));
+        });
+    }
+
+    /** Thread du jeu, chaque tick : les invitations tombent quand le monde se ferme. */
+    public static void tick(Minecraft mc) {
+        if (!hosting) return;
+        IntegratedServer server = mc.getSingleplayerServer();
+        if (server != null && server.isPublished()) return;
+        hosting = false;
+        domain = null;
+        INVITED.clear();
+        EXEC.execute(() -> {
+            try {
+                Friends.http("POST", "/v2/host/close", new JsonObject());
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    // ======================================================== invité
+
+    /** Invitations reçues (thread du jeu) : prévient pour chaque nouvelle. */
+    static void receive(Map<UUID, Invite> fresh) {
+        Minecraft mc = Minecraft.getInstance();
+        for (Map.Entry<UUID, Invite> e : fresh.entrySet()) {
+            if (invites.containsKey(e.getKey())) continue;
+            String name = e.getValue().name();
+            Toasts.push(Icons.GLOBE, name + " invites you", "Open Friends to join their world", true);
+            if (mc.player != null) mc.gui.getChat().addMessage(Component.empty()
+                    .append(Component.literal(name + " invites you to their world  ").withStyle(Style.EMPTY.withColor(0xBDB8D6)))
+                    .append(Component.literal("[Join]").withStyle(Style.EMPTY.withColor(0x5EE6A8).withBold(true)
+                            .withClickEvent(new ClickEvent.RunCommand("/paranoia joinworld " + name))
+                            .withHoverEvent(new HoverEvent.ShowText(Component.literal("Join " + name + "'s world"))))));
+        }
+        invites = Map.copyOf(fresh);
+    }
+
+    public static UUID findHost(String name) {
+        for (Map.Entry<UUID, Invite> e : invites.entrySet()) if (e.getValue().name().equalsIgnoreCase(name)) return e.getKey();
+        return null;
+    }
+
+    /** Rejoint le monde d'un ami qui nous a invité. Thread du jeu. */
+    public static void join(UUID host) {
+        Invite inv = invites.get(host);
+        if (inv == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null) mc.disconnectFromWorld(Component.literal("Join " + inv.name()));
+        ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), mc, ServerAddress.parseString(inv.address()),
+                new ServerData(inv.name(), inv.address(), ServerData.Type.OTHER), false, null);
+    }
+}

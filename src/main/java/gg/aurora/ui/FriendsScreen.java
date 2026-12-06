@@ -376,7 +376,29 @@ public class FriendsScreen extends SubScreen {
             Draw.centered(g, "Profile", bx + pw / 2, ry + 11.6f, 0.78f, Draw.withAlpha(Theme.TEXT, a));
             hit(bx, ry + 8, pw, 14, () -> minecraft.setScreen(ProfileScreen.open(host(), f.id())));
         }
-        if (f.server() != null) {
+        if (gg.aurora.Host.canHost() && f.online()) {
+            boolean done = gg.aurora.Host.invited(f.id());
+            String il = done ? "Invited" : "Invite";
+            float iw = Draw.width(il, 0.78f) + 14;
+            bx -= iw + 5;
+            boolean ih = !done && inside(mx, my, bx, ry + 8, iw, 14);
+            pointer |= ih;
+            Draw.glass(g, bx, ry + 8, iw, 14, 7, Draw.withAlpha(ih ? 0x5EE6A8 : Draw.lerpColor(Theme.ROW, 0x5EE6A8, done ? 0.12f : 0.35f), 0.95f * a),
+                    Draw.withAlpha(0x5EE6A8, (done ? 0.3f : 0.7f) * a));
+            Draw.centered(g, il, bx + iw / 2, ry + 11.6f, 0.78f, Draw.withAlpha(ih ? 0x0E2A1C : done ? Theme.TEXT_MUTED : 0xFFFFFF, a));
+            if (!done) hit(bx, ry + 8, iw, 14, () -> gg.aurora.Host.invite(f, err ->
+                    flash(err == null ? f.name() + " invited to your world" : err, err != null)));
+        }
+        if (gg.aurora.Host.invitedBy(f.id())) {
+            float jw = Draw.width("Join world", 0.78f) + 14;
+            bx -= jw + 5;
+            boolean jh = inside(mx, my, bx, ry + 8, jw, 14);
+            pointer |= jh;
+            Draw.glass(g, bx, ry + 8, jw, 14, 7, Draw.withAlpha(jh ? 0x5EE6A8 : Draw.lerpColor(Theme.ROW, 0x5EE6A8, 0.35f), 0.95f * a),
+                    Draw.withAlpha(0x5EE6A8, 0.7f * a));
+            Draw.centered(g, "Join world", bx + jw / 2, ry + 11.6f, 0.78f, Draw.withAlpha(jh ? 0x0E2A1C : 0xFFFFFF, a));
+            hit(bx, ry + 8, jw, 14, () -> gg.aurora.Host.join(f.id()));
+        } else if (f.server() != null) {
             float jw = Draw.width("Join", 0.78f) + 14;
             bx -= jw + 5;
             boolean jh = inside(mx, my, bx, ry + 8, jw, 14);

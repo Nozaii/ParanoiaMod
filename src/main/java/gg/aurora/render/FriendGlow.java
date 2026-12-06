@@ -196,8 +196,12 @@ public final class FriendGlow {
                 for (int i = 0; i < cp.n(); i++) {
                     pose.pushPose();
                     cp.shift(pose.last().pose(), i);
+                    //? if >=26.3 {
+                    /*c.submitModel((Model) args[0], args[1], pose, sil, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, cp.col()[i]);
+                    *///?} else {
                     c.submitModel((Model) args[0], args[1], pose, sil, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, cp.col()[i],
                             (TextureAtlasSprite) args[7], 0, null);
+                    //?}
                     pose.popPose();
                 }
             } else if (pt.length == 9 && pt[0] == PoseStack.class && pt[6] == List.class && pt[7] == RenderType.class) {
@@ -212,7 +216,7 @@ public final class FriendGlow {
                         cp.shift(moved.pose(), i);
                         int cc = cp.col()[i];
                         float a = (cc >>> 24) / 255f, r = ((cc >> 16) & 255) / 255f, g = ((cc >> 8) & 255) / 255f, b = (cc & 255) / 255f;
-                        for (BakedQuad quad : qa) vc.putBulkData(moved, quad, r, g, b, a, FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+                        for (BakedQuad quad : qa) gg.aurora.Compat.quad(vc, moved, quad, r, g, b, a, FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
                     }
                 });
             } else if (pt.length == 11 && pt[0] == ModelPart.class && pt[1] == PoseStack.class && pt[2] == RenderType.class) {
