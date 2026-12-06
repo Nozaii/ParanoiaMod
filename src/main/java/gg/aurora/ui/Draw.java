@@ -207,6 +207,14 @@ public final class Draw {
         return font().width(c) * scale;
     }
 
+    /** s cut with « … » to fit max (GUI units at this scale); "" when there is no room. */
+    public static String fit(String s, float scale, float max) {
+        if (max <= 0) return "";
+        if (width(s, scale) <= max) return s;
+        while (s.length() > 1 && width(s + "…", scale) > max) s = s.substring(0, s.length() - 1);
+        return s + "…";
+    }
+
     public static float width(String s, float scale) {
         return width(ui(s), scale);
     }

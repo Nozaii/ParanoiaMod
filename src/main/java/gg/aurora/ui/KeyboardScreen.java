@@ -1,5 +1,6 @@
 package gg.aurora.ui;
 
+import static gg.aurora.ui.Draw.fit;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import gg.aurora.Config;
@@ -471,12 +472,6 @@ public class KeyboardScreen extends Screen {
             out.add(line);
         }
         return out;
-    }
-
-    private static String fit(String s, float scale, float max) {
-        if (Draw.width(s, scale) <= max) return s;
-        while (s.length() > 1 && Draw.width(s + "…", scale) > max) s = s.substring(0, s.length() - 1);
-        return s + "…";
     }
 
     private static boolean inside(double mx, double my, float x, float y, float w, float h) {
