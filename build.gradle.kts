@@ -61,5 +61,10 @@ tasks {
             filter { it.replace("\"jars\": []", "\"jars\": [$jars]") }
         }
         from(bundled) { into("META-INF/jars") }
+        // empreinte du commit : tools/install.sh refuse un jar qui ne contient pas celui déjà installé
+        val commit = providers.exec { commandLine("git", "rev-parse", "HEAD"); isIgnoreExitValue = true }
+            .standardOutput.asText.map { it.trim() }
+        inputs.property("commit", commit)
+        doLast { destinationDir.resolve("paranoia-build.txt").writeText(commit.get()) }
     }
 }
