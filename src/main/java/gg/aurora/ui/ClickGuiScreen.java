@@ -34,7 +34,7 @@ import java.util.Set;
 public class ClickGuiScreen extends Screen {
     enum Tab {
         COMBAT("Combat", Icons.SWORD), COSMETIQUES("Visuals", Icons.SPARKLES), HUD("HUD", Icons.HUD), OPTIMISATION("Performance", Icons.BOLT), CONFORT("Utility", Icons.SLIDERS),
-        GARDE_ROBE("Wardrobe", Icons.CAPE), AMIS("Friends", Icons.FRIENDS), PICTURES("Pictures", Icons.IMAGE), REGLAGES("Settings", Icons.GEAR);
+        GARDE_ROBE("Wardrobe", Icons.CAPE), AMIS("Friends", Icons.FRIENDS), PICTURES("Pictures", Icons.IMAGE), MODS("Mods", Icons.LAYERS), PROFIL("Profile", Icons.PERSON), REGLAGES("Settings", Icons.GEAR);
 
         final String label, icon;
 
@@ -48,6 +48,7 @@ public class ClickGuiScreen extends Screen {
         }
     }
 
+    private static final net.minecraft.resources.Identifier EMBLEM = Draw.tex("ui/title_logo");
     private static final String[] FILTERS = {"All", "Enabled", "Favorites", "Heavy"};
     private static final String[] PRESETS = {"Quality", "Balanced", "High FPS"};
 
@@ -86,8 +87,8 @@ public class ClickGuiScreen extends Screen {
 
     private final Map<Object, Spring> hover = new HashMap<>();
     private final Map<Module, Spring> knobs = new HashMap<>();
-    private final Spring sideY = new Spring(0, 260, 0.85f);
-    private final Spring drawer = new Spring(0, 240, 0.9f);
+    private final Spring sideY = Motion.slide(0);
+    private final Spring drawer = Motion.panel(0);
     private final Segmented filters = new Segmented();
     private final RowPanel.Callbacks callbacks = new RowPanel.Callbacks() {
         public void pointer() {
@@ -133,8 +134,38 @@ public class ClickGuiScreen extends Screen {
     /** HUD masqué tant que le menu est ouvert (rendu propre, et la 3D n'a pas de bord visible). */
     private Boolean savedHideGui;
 
+    /**
+     * Zoom du panneau. Sa mise en page tient en 600 × 340 unités GUI : sur un grand écran en petite échelle GUI
+     * il resterait petit, avec un texte minuscule. On l'agrandit d'un bloc (au plus ×1,5) ; width et height
+     * deviennent les dimensions de cet espace zoomé, et les entrées souris y sont ramenées.
+     */
+    private float zoom = 1;
+
+    /** Dimensions GUI réelles, et zoomées : init() peut être rappelé sans redimensionnement (rebuildWidgets). */
+    private int realW = -1, realH = -1, zoomedW = -1, zoomedH = -1;
+
+    /** Vrai si le menu est déjà mis en page pour ces dimensions GUI réelles (avant zoom). */
+    public boolean hasRealSize(int w, int h) {
+        return realW == w && realH == h && width == zoomedW && height == zoomedH;
+    }
+
+    private void applyZoom() {
+        if (width != zoomedW || height != zoomedH) {
+            realW = width;
+            realH = height;
+        }
+        zoom = Math.max(1, Math.min(1.5f, Math.min((realW - 24) / 600f, (realH - 24) / 340f) * 0.94f));
+        width = zoomedW = Math.round(realW / zoom);
+        height = zoomedH = Math.round(realH / zoom);
+    }
+
+    private MouseButtonEvent unzoom(MouseButtonEvent e) {
+        return zoom == 1 ? e : new MouseButtonEvent(e.x() / zoom, e.y() / zoom, e.buttonInfo());
+    }
+
     @Override
     protected void init() {
+        applyZoom();
         if (page != null) page.embed(this, minecraft, width, height);
         if (savedHideGui == null && !WorldPanel.inHostedCall) {
             savedHideGui = minecraft.options.hideGui;
@@ -291,7 +322,7 @@ public class ClickGuiScreen extends Screen {
         // pendant l'arrivée en 3D, c'est le shader qui assombrit (sinon le fond serait inégal)
         if (cinema() && p < 1 && gg.aurora.render.Panel3D.available()) return;
         // en jeu, voile léger : la vue du joueur reste lisible derrière le panneau
-        g.fill(0, 0, width, height, Draw.withAlpha(0x05040C, (inWorld() ? 0.12f : 0.45f) * Draw.easeOutCubic(p)));
+        g.fill(0, 0, Math.round(width * zoom) + 1, Math.round(height * zoom) + 1, Draw.withAlpha(0x0A0A0A, (inWorld() ? 0.12f : 0.45f) * Draw.easeOutCubic(p)));
     }
 
     /** Ouvert en partie : panneau translucide, on voit le monde à travers. */
@@ -301,6 +332,13 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float partialTick) {
+        g.pose().pushMatrix();
+        g.pose().scale(zoom, zoom);
+        renderZoomed(g, Math.round(mx / zoom), Math.round(my / zoom), partialTick);
+        g.pose().popMatrix();
+    }
+
+    private void renderZoomed(GuiGraphics g, int mx, int my, float partialTick) {
         long nowNs = System.nanoTime();
         frameDt = Math.min(0.1f, (nowNs - lastFrame) / 1e9f);
         lastFrame = nowNs;
@@ -321,7 +359,7 @@ public class ClickGuiScreen extends Screen {
         cw = px + pw - 8 - cx;
 
         // 3D : tant que l'animation tourne, le panneau dessiné à plat est reprojeté en perspective
-        float scale = (float) minecraft.getWindow().getGuiScale();
+        float scale = (float) minecraft.getWindow().getGuiScale() * zoom;
         boolean flat = !cinema() || !gg.aurora.render.Panel3D.available();
         if (!flat && p < 1 && !WorldPanel.rendering) gg.aurora.render.Panel3D.set(px * scale, py * scale, pw * scale, ph * scale, 10 * scale, p, closing);
         else if (!WorldPanel.rendering) gg.aurora.render.Panel3D.clear();
@@ -343,8 +381,8 @@ public class ClickGuiScreen extends Screen {
         if (!WorldPanel.rendering) {
             boolean see = inWorld();
             if (p >= 1 || flat) Draw.glow(g, px, py + 10, pw, ph, 24, Draw.withAlpha(0x000000, (see ? 0.3f : 0.6f) * a));
-            // verre : le fond laisse passer le monde, les cartes et rangées gardent leur surface pour le texte
-            Draw.rrect(g, px, py, pw, ph, 10, Draw.withAlpha(Theme.PANEL, (see ? 0.6f : 0.97f) * a));        }
+            // surface pleine (DA Paranoia) : en jeu, à peine translucide, le texte garde son contraste sur un monde clair
+            Draw.rrect(g, px, py, pw, ph, 10, Draw.withAlpha(Theme.PANEL, (see ? 0.92f : 0.98f) * a));        }
         Draw.ring(g, px, py, pw, ph, 10, Draw.withAlpha(0xFFFFFF, (inWorld() ? 0.16f : 0.10f) * a));
         drawHeader(g, mx, my, a);
         drawSidebar(g, mx, my, a);
@@ -360,7 +398,7 @@ public class ClickGuiScreen extends Screen {
     private float menuAlpha = 1;
 
     private Spring hv(Object key, boolean on) {
-        Spring s = hover.computeIfAbsent(key, k -> new Spring(0, 320, 1f));
+        Spring s = hover.computeIfAbsent(key, k -> Motion.hover(0));
         s.update(frameDt, on ? 1 : 0);
         return s;
     }
@@ -369,8 +407,9 @@ public class ClickGuiScreen extends Screen {
 
     private void drawHeader(GuiGraphics g, int mx, int my, float a) {
         float hx = px + 14, hy = py + 8;
-        Draw.icon(g, Icons.EYE_LOGO, hx + 6, hy + 6.5f, 13, Draw.withAlpha(Theme.accent(), a));
-        Draw.text(g, "Paranoia", hx + 17, hy + 1.5f, 1.15f, Draw.withAlpha(Theme.TEXT, a));
+        // marque de la DA Paranoia : emblème fantôme + mot-symbole en Space Grotesk
+        Draw.image(g, EMBLEM, hx, hy, 14, 14, 256, 256, 0, 0, 256, 256, Draw.withAlpha(0xFFFFFF, a));
+        Draw.text(g, Draw.title("PARANOIA"), hx + 18, hy + 3.5f + 15.5f * 0.32f, 0.32f, Draw.withAlpha(Theme.TEXT, a));
         // fermer
         float bx = px + pw - 23, by = py + 7;
         boolean ch = inside(mx, my, bx, by, 15, 14);
@@ -449,7 +488,7 @@ public class ClickGuiScreen extends Screen {
         for (Tab t : Tab.values()) {
             if (t == Tab.GARDE_ROBE) out.add(null);
             Runnable r = switch (t) {
-                case GARDE_ROBE, AMIS, PICTURES -> () -> openPage(t);
+                case GARDE_ROBE, AMIS, PICTURES, MODS, PROFIL -> () -> openPage(t);
                 case REGLAGES -> () -> {
                     closePage();
                     settingsView = true;
@@ -540,8 +579,8 @@ public class ClickGuiScreen extends Screen {
             pointer |= ah;
             float ae = hv("edithud", ah).value;
             Draw.rrect(g, ax, y, actionW, 14, 4, Draw.withAlpha(Draw.lerpColor(Theme.accent(), 0xFFFFFF, 0.12f * ae), a));
-            Draw.icon(g, Icons.MOVE, ax + 8, y + 7, 7, Draw.withAlpha(0x0B0A12, a));
-            Draw.text(g, "Edit HUD", ax + 14, y + 3.6f, 0.78f, Draw.withAlpha(0x0B0A12, a));
+            Draw.icon(g, Icons.MOVE, ax + 8, y + 7, 7, Draw.withAlpha(Theme.onAccent(), a));
+            Draw.text(g, "Edit HUD", ax + 14, y + 3.6f, 0.78f, Draw.withAlpha(Theme.onAccent(), a));
             actionW += 6;
         }
         float sw = Math.max(60, cx + cw - actionW - fx), sx = fx;
@@ -655,7 +694,7 @@ public class ClickGuiScreen extends Screen {
             int bg = sel ? Theme.ROW_HOVER : Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, 0.6f * hvv);
             Draw.rrect(g, c.x, ry, c.w, CARD_H, 5, Draw.withAlpha(bg, 0.95f * ca));
             if (sel) Draw.ring(g, c.x, ry, c.w, CARD_H, 5, Draw.withAlpha(Theme.accent(), 0.55f * ca));
-            Spring kn = knobs.computeIfAbsent(m, mm -> new Spring(mm.enabled ? 1 : 0, 300, 0.55f));
+            Spring kn = knobs.computeIfAbsent(m, mm -> Motion.knob(mm.enabled ? 1 : 0));
             kn.update(frameDt, m.enabled ? 1 : 0);
             Draw.icon(g, m.icon, c.x + 10, ry + CARD_H / 2, 8, Draw.withAlpha(Draw.lerpColor(Theme.TEXT_DIM, Theme.accent(), Draw.clamp01(kn.value)), ca));
             boolean f = fav.contains(m.id);
@@ -733,7 +772,7 @@ public class ClickGuiScreen extends Screen {
         pointer |= xh;
         Draw.rrect(g, x + w - 17, y + 4, 13, 13, 4, Draw.withAlpha(Theme.ROW_HOVER, (xh ? 0.95f : 0.5f) * a));
         Draw.centered(g, "×", x + w - 10.5f, y + 6.3f, 0.95f, Draw.withAlpha(Theme.TEXT, a));
-        Spring kn = knobs.computeIfAbsent(m, mm -> new Spring(mm.enabled ? 1 : 0, 300, 0.55f));
+        Spring kn = knobs.computeIfAbsent(m, mm -> Motion.knob(mm.enabled ? 1 : 0));
         Draw.toggle(g, x + w - 43, y + 5.5f, kn.value, kn.velocity, a);
         boolean f = favorites().contains(m.id);
         Draw.icon(g, f ? Icons.STAR_FILL : Icons.STAR, x + w - 53, y + 11, 9, Draw.withAlpha(f ? 0xF5C84A : Theme.TEXT_MUTED, a));
@@ -752,6 +791,8 @@ public class ClickGuiScreen extends Screen {
         page = switch (t) {
             case GARDE_ROBE -> new WardrobeScreen(this);
             case AMIS -> new FriendsScreen(this);
+            case MODS -> new ModsScreen(this);
+            case PROFIL -> new ProfileScreen(this);
             default -> new PicturesScreen(this);
         };
         page.embed(this, minecraft, width, height);
@@ -803,7 +844,7 @@ public class ClickGuiScreen extends Screen {
     /** Rectangle du panneau (unités GUI), pour le menu dans le monde. */
     public float[] panelRect() {
         float w = Math.min(600, width - 24), h = Math.min(340, height - 24);
-        return new float[]{(width - w) / 2 - 2, (height - h) / 2 - 2, w + 4, h + 4};
+        return new float[]{((width - w) / 2 - 2) * zoom, ((height - h) / 2 - 2) * zoom, (w + 4) * zoom, (h + 4) * zoom};
     }
 
     /** Le panneau attend du texte (recherche, champ de réglage) : le menu dans le monde ouvre la saisie. */
@@ -827,7 +868,7 @@ public class ClickGuiScreen extends Screen {
 
     public void debugTab(int i) {
         Tab t = Tab.values()[i];
-        if (t == Tab.GARDE_ROBE || t == Tab.AMIS || t == Tab.PICTURES) {
+        if (t == Tab.GARDE_ROBE || t == Tab.AMIS || t == Tab.PICTURES || t == Tab.MODS || t == Tab.PROFIL) {
             openPage(t);
             return;
         }
@@ -857,6 +898,7 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (closing) return true;
+        event = unzoom(event);
         double mx = event.x(), my = event.y();
         if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick);
         if (presetOpen) {
@@ -988,6 +1030,8 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+        mx /= zoom;
+        my /= zoom;
         if (page != null) return page.mouseScrolled(mx, my, sx, sy);
         if (settingsView) return settingsPanel.scroll(mx, my, sy) || true;
         if (selected != null && detail.scroll(mx, my, sy)) return true;
@@ -1000,6 +1044,9 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        event = unzoom(event);
+        dx /= zoom;
+        dy /= zoom;
         if (page != null) return page.mouseDragged(event, dx, dy);
         if (settingsPanel.drag(event.x(), event.y()) || detail.drag(event.x(), event.y())) return true;
         return super.mouseDragged(event, dx, dy);
@@ -1007,6 +1054,7 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        event = unzoom(event);
         if (page != null) return page.mouseReleased(event);
         if (settingsPanel.release() | detail.release()) return true;
         return super.mouseReleased(event);

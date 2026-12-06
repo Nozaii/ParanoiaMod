@@ -30,6 +30,8 @@ loom {
     // dev only: -PhotAgent=<paranoia-agent.jar> runs the client with the Paranoia Dynamic Runtime's agent (hot mods tests)
     runs.named("client") {
         if (project.hasProperty("hotAgent")) vmArg("-javaagent:${project.property("hotAgent")}")
+        // dev only: -PdevProps="-Daurora.modshot=true ..." passes system properties to the dev client
+        project.findProperty("devProps")?.toString()?.split(' ')?.filter { it.isNotBlank() }?.forEach { vmArg(it) }
     }
 }
 

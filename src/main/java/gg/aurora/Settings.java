@@ -16,6 +16,9 @@ public final class Settings {
     // Interface
     public static boolean animations = true;
     public static boolean customTitle = true;
+    /** Dernier serveur rejoint (menu principal : « Jouer » le relance). */
+    public static String lastServerName = "", lastServerIp = "";
+    public static long lastServerAt = 0;
     public static boolean blur = true;
     public static float animSpeed = 1f;      // 0.5 .. 2
     public static boolean stars = true;

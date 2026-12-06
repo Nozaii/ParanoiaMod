@@ -44,7 +44,7 @@ public class PicturesScreen extends SubScreen {
 
     // visionneuse
     private Shot current;
-    private final Spring viewIn = new Spring(0, 220, 0.85f);
+    private final Spring viewIn = Motion.slide(0);
     private boolean sharing;
     private long confirmDeleteUntil;
     private String flash;
@@ -211,7 +211,7 @@ public class PicturesScreen extends SubScreen {
                 float in = animated() ? Draw.easeOutCubic(Draw.clamp01((t - index * 0.012f) / 0.25f)) : 1;
                 float ca = a * in;
                 boolean hv = inside(mx, my, tx, ty, tw, th) && inside(mx, my, gx, gy, gw, gh) && !sharing;
-                Spring hs = hover.computeIfAbsent(s, k -> new Spring(0, 320, 1f));
+                Spring hs = hover.computeIfAbsent(s, k -> Motion.hover(0));
                 hs.update(dt, hv ? 1 : 0);
                 pointer |= hv;
                 tile(g, s, tx, ty + (1 - in) * 4, tw, th, ca, hs.value);
@@ -732,7 +732,7 @@ public class PicturesScreen extends SubScreen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+    protected boolean onDragged(MouseButtonEvent event, double dx, double dy) {
         if (mode == Mode.EDITOR && editor != null) {
             if (painting && !editor.ops.isEmpty() && editor.ops.get(editor.ops.size() - 1) instanceof Editor.Stroke s) {
                 float px = Math.max(-50, Math.min(editor.w + 50, imgX(event.x()))), py = Math.max(-50, Math.min(editor.h + 50, imgY(event.y())));
@@ -749,18 +749,18 @@ public class PicturesScreen extends SubScreen {
                 return true;
             }
         }
-        return super.mouseDragged(event, dx, dy);
+        return super.onDragged(event, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
+    protected boolean onReleased(MouseButtonEvent event) {
         painting = false;
         cropDrag = false;
-        return super.mouseReleased(event);
+        return super.onReleased(event);
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+    protected boolean onScrolled(double mx, double my, double sx, double sy) {
         if (mode == Mode.GALLERY) {
             scrollTarget -= (float) sy * 30;
             return true;

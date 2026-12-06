@@ -16,6 +16,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.world.entity.EntityType;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
@@ -36,7 +38,7 @@ public class WardrobeScreen extends SubScreen {
 
     private int category;
     private float catTop, catX, catW, catRow = 21;
-    private final float[] profileCard = new float[4];
+    private final float[] profileCard = new float[4], nameChip = new float[4];
 
     // éditeur de nametag
     private final ColorPicker picker = new ColorPicker();
@@ -45,11 +47,11 @@ public class WardrobeScreen extends SubScreen {
     private final List<float[]> presetRects = new ArrayList<>();
     private final List<float[]> chipRects = new ArrayList<>();
     private float addX = -1, addY, delX = -1, delY;
-    private final Spring stopSlide = new Spring(0, 260, 0.7f);
+    private final Spring stopSlide = Motion.slide(0);
 
     private int tab;
     private int tabHover = -1;
-    private final Spring tabSlide = new Spring(0, 220, 0.75f);
+    private final Spring tabSlide = Motion.slide(0);
     private long tabShownAt = System.nanoTime();
 
     private final Spring yaw = new Spring(200, 90, 0.9f);
@@ -72,7 +74,7 @@ public class WardrobeScreen extends SubScreen {
     private static final String[] WEAR = {"Cape", "Elytra"};
     private final float[] wearRect = new float[4], importRect = new float[4];
     private int filter;
-    private final Spring filterSlide = new Spring(0, 260, 0.75f);
+    private final Spring filterSlide = Motion.slide(0);
     private final List<float[]> filterRects = new ArrayList<>();
     private final List<String> cardIds = new ArrayList<>();
     private float toastAt = -10;
@@ -192,7 +194,14 @@ public class WardrobeScreen extends SubScreen {
         // puce joueur à droite
         String name = minecraft.getUser().getName();
         float nw = Draw.width(name, 0.95f) + 30, nx = wx + ww - 8 - nw;
-        Draw.glass(g, nx, wy + 8, nw, 16, 8, Draw.withAlpha(Theme.ROW, 0.9f * a), Draw.withAlpha(0xFFFFFF, 0.18f * a));
+        // la puce ouvre ton profil
+        boolean chipHv = inside(mx, my, nx, wy + 8, nw, 16);
+        pointer |= chipHv;
+        nameChip[0] = nx;
+        nameChip[1] = wy + 8;
+        nameChip[2] = nw;
+        nameChip[3] = 16;
+        Draw.glass(g, nx, wy + 8, nw, 16, 8, Draw.withAlpha(chipHv ? Theme.ROW_HOVER : Theme.ROW, 0.9f * a), Draw.withAlpha(0xFFFFFF, (chipHv ? 0.4f : 0.18f) * a));
         if (minecraft.player != null) PlayerFaceRenderer.draw(g, minecraft.player.getSkin(), (int) (nx + 5), (int) (wy + 11), 10);
         else Draw.icon(g, Icons.PERSON, nx + 10, wy + 16, 9, Draw.withAlpha(Theme.accent(), a));
         Draw.text(g, name, nx + 19, wy + 12.2f, 0.95f, Draw.withAlpha(Theme.TEXT, a));
@@ -320,8 +329,11 @@ public class WardrobeScreen extends SubScreen {
         LocalPlayer player = minecraft.player;
         if (player != null) {
             renderPlayer(g, player, (int) px, (int) (py + 14), (int) (px + pw), (int) baseY + 2, 38 * zoom.value, yaw.value);
-        } else {
+        } else if (category == 0) {
             flatCape(g, px + pw / 2, py + (ph - 42) / 2 + 8, a);
+        } else {
+            // hors partie : le personnage (skin, cape) ; les cosmétiques ne se dessinent que sur le joueur en jeu
+            renderAvatar(g, (int) px, (int) (py + 14), (int) (px + pw), (int) baseY + 2, 38 * zoom.value, yaw.value);
         }
         // carte d'info
         String selName = itemName(selectedId());
@@ -331,16 +343,22 @@ public class WardrobeScreen extends SubScreen {
         Draw.text(g, categoryLabel(), px + 13, ib + 4, 0.75f, Draw.withAlpha(Theme.TEXT_DIM, a));
         String shownName = selName == null ? "None" : selName;
         if ("mini_skin".equals(selectedId()) && cosType() == Cosmetics.Type.PET) {
-            shownName += " · " + (Settings.petSkin.isBlank() ? minecraft.getUser().getName() : Settings.petSkin) + " (click the card to edit)";
+            shownName += " · " + (Settings.petSkin.isBlank() ? minecraft.getUser().getName() : Settings.petSkin);
+        }
+        float rw2 = selRarity == null ? 0 : Draw.width(selRarity.label, 0.75f) + 10;
+        // le nom s'arrête avant le badge de rareté
+        float nameMax = pw - 26 - (rw2 > 0 ? rw2 + 6 : 0);
+        if (Draw.width(shownName, 0.95f) > nameMax) {
+            while (shownName.length() > 1 && Draw.width(shownName + "…", 0.95f) > nameMax) shownName = shownName.substring(0, shownName.length() - 1);
+            shownName += "…";
         }
         Draw.text(g, shownName, px + 13, ib + 13, 0.95f, Draw.withAlpha(Theme.TEXT, a));
         if (selRarity != null) {
             String r = selRarity.label;
-            float rw2 = Draw.width(r, 0.75f) + 10;
             Draw.rrect(g, px + pw - 12 - rw2, ib + 8, rw2, 11, 5.5f, Draw.withAlpha(selRarity.color, 0.22f * a));
             Draw.text(g, r, px + pw - 7 - rw2, ib + 10.6f, 0.75f, Draw.withAlpha(selRarity.color, a));
         }
-        String hint = player != null ? "Drag to rotate" : "3D preview in game";
+        String hint = player != null ? "Drag to rotate" : "Shows on your player in game";
         if (category != 0) Draw.text(g, hint, px + pw - 8 - Draw.width(hint, 0.72f), py + 8, 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, a));
 
         // ---- droite : recherche + grille
@@ -373,7 +391,7 @@ public class WardrobeScreen extends SubScreen {
         if (ih) {
             String tip = "Click: file  ·  Ctrl+V: copied link (Tenor, Klipy, .gif, .png, .jpg)";
             float tw = Draw.width(tip, 0.72f) + 10, tx = Math.min(importRect[0] + importW - tw, wx + ww - tw - 6);
-            Draw.rrect(g, tx, fy - 15, tw, 12, 3, Draw.withAlpha(0x0B0A12, 0.96f * a));
+            Draw.rrect(g, tx, fy - 15, tw, 12, 3, Draw.withAlpha(0x0A0A0A, 0.96f * a));
             Draw.text(g, tip, tx + 5, fy - 12, 0.72f, Draw.withAlpha(Theme.TEXT, a));
         }
         filterSlide.update(dt, filter);
@@ -465,9 +483,9 @@ public class WardrobeScreen extends SubScreen {
         boolean selected = id.equals(Settings.cape);
         boolean hv = inside(mx, my, x, y, w, h) && my >= gy && my < gy + gh;
         pointer |= hv && !selected;
-        Spring hs = cardHover.computeIfAbsent(id, k -> new Spring(0, 320, 0.65f));
+        Spring hs = cardHover.computeIfAbsent(id, k -> Motion.lift(0));
         hs.update(dt, hv ? 1 : 0);
-        Spring pick = cardPick.computeIfAbsent(id, k -> new Spring(0, 380, 0.45f));
+        Spring pick = cardPick.computeIfAbsent(id, k -> Motion.pop(0));
         pick.update(dt, 0);
         float hvv = Draw.clamp01(hs.value);
         int rc = cape == null ? 0xFFFFFF : cape.rarity().color;
@@ -521,9 +539,9 @@ public class WardrobeScreen extends SubScreen {
         boolean hv = inside(mx, my, x, y, w, h) && my >= gy && my < gy + gh;
         pointer |= hv && !selected;
         String key = type + ":" + id;
-        Spring hs = cardHover.computeIfAbsent(key, k -> new Spring(0, 320, 0.65f));
+        Spring hs = cardHover.computeIfAbsent(key, k -> Motion.lift(0));
         hs.update(dt, hv ? 1 : 0);
-        Spring pick = cardPick.computeIfAbsent(key, k -> new Spring(0, 380, 0.45f));
+        Spring pick = cardPick.computeIfAbsent(key, k -> Motion.pop(0));
         pick.update(dt, 0);
         float hvv = Draw.clamp01(hs.value);
         int rc = item == null ? 0xFFFFFF : item.rarity().color;
@@ -696,6 +714,39 @@ public class WardrobeScreen extends SubScreen {
         g.pose().popMatrix();
     }
 
+    private final AvatarRenderState avatar = new AvatarRenderState();
+    private java.util.function.Supplier<net.minecraft.world.entity.player.PlayerSkin> skin;
+
+    /** Hors partie : le personnage du compte (skin du profil), même cadrage que le joueur en jeu. */
+    private void renderAvatar(GuiGraphics g, int x0, int y0, int x1, int y1, float scale, float yawDeg) {
+        var gp = minecraft.getGameProfile();
+        if (skin == null) skin = minecraft.getSkinManager().createLookup(gp, false);
+        AvatarRenderState s = avatar;
+        s.skin = skin.get();
+        s.entityType = EntityType.PLAYER;
+        s.id = gg.aurora.cosmetic.CosmeticsLayer.PREVIEW_ID;
+        s.showHat = s.showJacket = s.showLeftPants = s.showRightPants = s.showLeftSleeve = s.showRightSleeve = true;
+        s.showCape = true;
+        s.capeFlap = 0.15f;
+        s.capeLean = 4f;
+        s.ageInTicks = time() * 20;
+        s.scale = 1;
+        s.ageScale = 1;
+        s.boundingBoxWidth = 0.6f;
+        s.boundingBoxHeight = 1.8f;
+        s.eyeHeight = 1.62f;
+        s.lightCoords = 15728880;
+        s.outlineColor = 0;
+        s.nameTag = null;
+        s.bodyRot = 180f + yawDeg;
+        s.yRot = 0;
+        s.xRot = 0;
+        Quaternionf rot = new Quaternionf().rotateZ((float) Math.PI);
+        Quaternionf cam = new Quaternionf().rotateX((float) Math.toRadians(8));
+        rot.mul(cam);
+        Draw.entity3d(g, s, scale, new Vector3f(0, 0.9f + 0.0625f, 0), rot, cam, x0, y0, x1, y1);
+    }
+
     /** Joueur en 3D avec rotation libre (même principe que l'inventaire, sans suivre la souris). */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void renderPlayer(GuiGraphics g, LocalPlayer player, int x0, int y0, int x1, int y1, float scale, float yawDeg) {
@@ -719,12 +770,13 @@ public class WardrobeScreen extends SubScreen {
         Quaternionf cam = new Quaternionf().rotateX((float) Math.toRadians(8));
         rot.mul(cam);
         Vector3f translation = new Vector3f(0, state.boundingBoxHeight / 2f + 0.0625f, 0);
-        g.submitEntityRenderState(state, scale, translation, rot, cam, x0, y0, x1, y1);
+        Draw.entity3d(g, state, scale, translation, rot, cam, x0, y0, x1, y1);
     }
 
     @Override
     protected boolean clickPage(double mx, double my) {
-        if (tab == 0 && inside(mx, my, profileCard[0], profileCard[1], profileCard[2], profileCard[3])) {
+        if (inside(mx, my, nameChip[0], nameChip[1], nameChip[2], nameChip[3])
+                || tab == 0 && inside(mx, my, profileCard[0], profileCard[1], profileCard[2], profileCard[3])) {
             click(1.1f);
             minecraft.setScreen(new ProfileScreen(host()));
             return true;
@@ -814,7 +866,7 @@ public class WardrobeScreen extends SubScreen {
                         NametagSync.markDirty();
                         Config.save();
                         click(1.2f);
-                        cardPick.computeIfAbsent(type == null ? id : type + ":" + id, k -> new Spring(0, 380, 0.45f)).velocity += 9;
+                        cardPick.computeIfAbsent(type == null ? id : type + ":" + id, k -> Motion.pop(0)).velocity += 9;
                         String n = itemName(id);
                         toast = n == null ? categoryLabel() + " removed" : categoryLabel() + " equipped: " + n;
                         toastAt = time();
@@ -876,29 +928,29 @@ public class WardrobeScreen extends SubScreen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+    protected boolean onDragged(MouseButtonEvent event, double dx, double dy) {
         if (category == 1 && picker.drag(event.x(), event.y())) return true;
         if (category == 1 && nameRows.drag(event.x(), event.y())) return true;
         if (draggingPreview) {
             yaw.target += (float) dx * 2.2f;
             return true;
         }
-        return super.mouseDragged(event, dx, dy);
+        return super.onDragged(event, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
+    protected boolean onReleased(MouseButtonEvent event) {
         if (picker.dragging()) {
             picker.release();
             styleChanged();
         }
         nameRows.release();
         draggingPreview = false;
-        return super.mouseReleased(event);
+        return super.onReleased(event);
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+    protected boolean onScrolled(double mx, double my, double sx, double sy) {
         if (category == 1) return nameRows.scroll(mx, my, sy);
         if (tab == 0 && inside(mx, my, px, py, pw, ph)) {
             zoom.target = Math.max(0.6f, Math.min(1.8f, zoom.target + (float) sy * 0.12f));

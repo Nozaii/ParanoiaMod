@@ -1,6 +1,6 @@
 {
   "providers": [
-    {"type": "ttf", "file": "aurora:poppins-medium.ttf", "size": 8.0, "oversample": 6.0, "shift": [0.0, 1.0]},
+    {"type": "ttf", "file": "aurora:inter.ttf", "size": 8.0, "oversample": 4.0, "shift": [0.0, 0.5]},
     {"type": "reference", "id": "minecraft:default"}
   ]
 }

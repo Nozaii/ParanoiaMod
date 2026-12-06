@@ -25,6 +25,7 @@ final class DevShots {
     private static AuroraScreen screen;
     private static SettingsScreen settings;
     private static WardrobeScreen wardrobe;
+    private static gg.aurora.ui.ProfileScreen profile;
     private static HudEditScreen edit;
 
     static void tick(Minecraft mc) {
@@ -47,7 +48,22 @@ final class DevShots {
             case 130 -> shot(mc, "t_menu");
             case 132 -> title.debugMouse(0.5f, 0.56f);
             case 150 -> shot(mc, "t_menu_hover");
-            case 152 -> mc.stop();
+            case 152 -> mc.setScreen(wardrobe = new WardrobeScreen(title));
+            case 160 -> wardrobe.debugCategory(2);
+            case 200 -> shot(mc, "t_wardrobe_wings");
+            case 202 -> wardrobe.debugCategory(7);
+            case 230 -> shot(mc, "t_wardrobe_pets");
+            case 232 -> mc.setScreen(profile = new gg.aurora.ui.ProfileScreen(title));
+            case 235 -> shot(mc, "t_profile_enter");
+            case 280 -> shot(mc, "t_profile");
+            case 282 -> profile.debugTab(1);
+            case 310 -> shot(mc, "t_profile_scroll");
+            case 312 -> {
+                profile.debugTab(0);
+                profile.debugEdit();
+            }
+            case 345 -> shot(mc, "t_profile_edit");
+            case 347 -> mc.stop();
             default -> {}
         }
     }

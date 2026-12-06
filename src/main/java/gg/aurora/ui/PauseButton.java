@@ -25,6 +25,8 @@ import java.util.Set;
 public final class PauseButton {
     private PauseButton() {}
 
+    /** Largeur minimale d'un bouton remplaçable (les icônes du menu Échap 26.x font 20 px). */
+    private static final int MIN_W = 60;
     private static final Set<String> REPLACE = Set.of("menu.sendFeedback", "menu.feedback", "menu.reportBugs");
     private static final String MOD_MENU = "com.terraformersmc.modmenu";
 
@@ -40,47 +42,74 @@ public final class PauseButton {
             return;
         }
         AbstractWidget victim = null;
-        // un bouton caché (Mod Menu cache « Report Bugs ») ne compte pas
-        for (AbstractWidget b : buttons) if (b instanceof Button && b.visible && REPLACE.contains(key(b))) {
+        // un bouton caché (Mod Menu cache « Report Bugs ») ne compte pas, ni une petite icône (menu 26.x) :
+        // « Paranoia Client » n'y tiendrait pas
+        for (AbstractWidget b : buttons) if (b instanceof Button && b.visible && b.getWidth() >= MIN_W && REPLACE.contains(key(b))) {
             victim = b;
             break;
+        }
+        AbstractWidget bugs = null;
+        for (AbstractWidget b : buttons) if (b instanceof Button && b.visible && b.getWidth() >= MIN_W && "menu.reportBugs".equals(key(b))) bugs = b;
+        if (victim == null && bugs == null) {
+            // ni « Feedback » ni « Report Bugs » assez larges (serveur avec ses propres boutons, icônes du menu 26.x) :
+            // une ligne à nous, partagée « Paranoia Client | Mods »
+            int[] row = insertRow(buttons);
+            if (row == null) return;
+            int half = (row[2] - 4) / 2;
+            buttons.add(build(row[0], row[1], half, row[3]));
+            buttons.add(mods(row[0] + row[2] - half, row[1], half, row[3]));
+            ScreenEvents.beforeTick(screen).register(s -> replaceModMenu(Screens.getButtons(s), true));
+            return;
         }
         Button mine;
         if (victim != null) {
             mine = build(victim.getX(), victim.getY(), victim.getWidth(), victim.getHeight());
             buttons.remove(victim);
         } else {
-            // ligne supplémentaire, alignée sur la grille vanilla (largeur de « Back to Game ») : les boutons
-            // ajoutés par un serveur ou un autre mod sur les côtés ne comptent pas
-            AbstractWidget ref = null;
-            for (AbstractWidget b : buttons) if (b instanceof Button && "menu.returnToGame".equals(key(b))) ref = b;
-            if (ref == null) {
-                for (AbstractWidget b : buttons) if (b instanceof Button && (ref == null || b.getWidth() > ref.getWidth())) ref = b;
-            }
-            if (ref == null) return;
-            int x0 = ref.getX(), x1 = ref.getX() + ref.getWidth();
-            AbstractWidget bottom = null;
-            for (AbstractWidget b : buttons) {
-                if (!(b instanceof Button) || b.getX() < x0 - 2 || b.getX() + b.getWidth() > x1 + 2) continue;
-                if (bottom == null || b.getY() > bottom.getY()) bottom = b;
-            }
-            if (bottom == null) bottom = ref;
-            mine = build(x0, bottom.getY(), x1 - x0, bottom.getHeight());
-            bottom.setY(bottom.getY() + 24);
+            int[] row = insertRow(buttons);
+            if (row == null) return;
+            mine = build(row[0], row[1], row[2], row[3]);
         }
         buttons.add(mine);
 
         if (!replaceModMenu(buttons, true)) {
-            AbstractWidget bugs = null;
-            for (AbstractWidget b : buttons) if (b instanceof Button && "menu.reportBugs".equals(key(b))) bugs = b;
             if (bugs != null) {
                 buttons.remove(bugs);
                 buttons.add(mods(bugs.getX(), bugs.getY(), bugs.getWidth(), bugs.getHeight()));
+            } else {
+                // serveur avec ses propres boutons (Server Links, Player Reporting) : plus de « Report Bugs »
+                // à remplacer, « Mods » prend sa propre ligne
+                int[] row = insertRow(buttons);
+                if (row != null) buttons.add(mods(row[0], row[1], row[2], row[3]));
             }
         }
         // Mod Menu réorganise la ligne Feedback / Bugs après nous (et retire notre bouton au passage) :
         // on repasse au premier tick de l'écran
         ScreenEvents.beforeTick(screen).register(s -> replaceModMenu(Screens.getButtons(s), true));
+    }
+
+    /**
+     * Ajoute une ligne pleine largeur au-dessus du dernier bouton de la colonne vanilla (largeur de « Back to Game ») :
+     * ce dernier bouton descend d'une ligne. Les boutons ajoutés par un serveur ou un autre mod sur les côtés ne
+     * comptent pas. Renvoie x, y, largeur, hauteur de la ligne libérée, ou null sans repère.
+     */
+    private static int[] insertRow(List<AbstractWidget> buttons) {
+        AbstractWidget ref = null;
+        for (AbstractWidget b : buttons) if (b instanceof Button && "menu.returnToGame".equals(key(b))) ref = b;
+        if (ref == null) {
+            for (AbstractWidget b : buttons) if (b instanceof Button && (ref == null || b.getWidth() > ref.getWidth())) ref = b;
+        }
+        if (ref == null) return null;
+        int x0 = ref.getX(), x1 = ref.getX() + ref.getWidth();
+        AbstractWidget bottom = null;
+        for (AbstractWidget b : buttons) {
+            if (!(b instanceof Button) || b.getX() < x0 - 2 || b.getX() + b.getWidth() > x1 + 2) continue;
+            if (bottom == null || b.getY() > bottom.getY()) bottom = b;
+        }
+        if (bottom == null) bottom = ref;
+        int y = bottom.getY(), h = bottom.getHeight();
+        bottom.setY(y + 24);
+        return new int[]{x0, y, x1 - x0, h};
     }
 
     /** Écran titre vanilla (titre Paranoia désactivé) : seul le bouton de Mod Menu est remplacé. */

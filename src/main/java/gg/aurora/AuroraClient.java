@@ -155,6 +155,15 @@ public class AuroraClient implements ClientModInitializer {
 
         // statistiques de la page de joueur : envoyées en quittant un monde ou un serveur
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> PlayerStats.flush());
+        // menu principal : le dernier serveur rejoint devient l'action « Jouer »
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            var server = client.getCurrentServer();
+            if (server == null || server.isLan()) return;
+            Settings.lastServerName = server.name;
+            Settings.lastServerIp = server.ip;
+            Settings.lastServerAt = System.currentTimeMillis();
+            Config.save();
+        });
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
             Modules.restoreGamma();
             gg.aurora.media.MediaBridge.stop();

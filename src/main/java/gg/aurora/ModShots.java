@@ -34,31 +34,33 @@ final class ModShots {
                 mc.setScreen(gui);
             }
             case 80 -> shot(mc, "mods_rshift");
-            case 82 -> mc.setScreen(new PauseScreen(true));
-            case 110 -> shot(mc, "mods_pause");
-            case 112 -> {
+            case 81 -> ((ClickGuiScreen) mc.screen).debugTab(8);
+            case 81 + 30 -> shot(mc, "mods_rshift_mods");
+            case 81 + 32 -> mc.setScreen(new PauseScreen(true));
+            case 141 -> shot(mc, "mods_pause");
+            case 143 -> {
                 mods = new ModsScreen(mc.screen);
                 mc.setScreen(mods);
             }
-            case 170 -> shot(mc, "mods_installed");
-            case 171 -> mods.debugMenu();
-            case 180 -> shot(mc, "mods_menu");
-            case 181 -> mods.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(0, 0, new net.minecraft.client.input.MouseButtonInfo(0, 0)), false);
-            case 182 -> mods.debugPage(1, 0);
-            case 250 -> shot(mc, "mods_store");
-            case 252 -> {
+            case 201 -> shot(mc, "mods_installed");
+            case 202 -> mods.debugMenu();
+            case 211 -> shot(mc, "mods_menu");
+            case 212 -> mods.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(0, 0, new net.minecraft.client.input.MouseButtonInfo(0, 0)), false);
+            case 213 -> mods.debugPage(1, 0);
+            case 281 -> shot(mc, "mods_store");
+            case 283 -> {
                 mods.debugPage(0, 0);
                 mods.debugDialog();
             }
-            case 280 -> shot(mc, "mods_dialog");
-            case 282 -> {
+            case 311 -> shot(mc, "mods_dialog");
+            case 313 -> {
                 mc.setScreen(mods = new ModsScreen(new PauseScreen(true)));
                 mods.debugPage(4, 0);
             }
-            case 320 -> shot(mc, "mods_library");
-            case 322 -> gg.aurora.ui.ModConfigs.open("sodium", mods);
-            case 350 -> shot(mc, "mods_settings_opened");
-            case 354 -> mc.stop();
+            case 351 -> shot(mc, "mods_library");
+            case 353 -> gg.aurora.ui.ModConfigs.open("sodium", mods);
+            case 381 -> shot(mc, "mods_settings_opened");
+            case 385 -> mc.stop();
             default -> {}
         }
     }

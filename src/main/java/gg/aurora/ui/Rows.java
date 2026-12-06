@@ -51,7 +51,7 @@ public final class Rows {
 
     public abstract static class Row {
         public final String label, desc;
-        protected final Spring hover = new Spring(0, 320, 1f);
+        protected final Spring hover = Motion.hover(0);
 
         Row(String label, String desc) {
             this.label = label;
@@ -91,7 +91,7 @@ public final class Rows {
             super(label, desc);
             this.get = get;
             this.set = set;
-            this.knob = new Spring(get.get() ? 1 : 0, 300, 0.55f);
+            this.knob = Motion.knob(get.get() ? 1 : 0);
         }
 
         @Override
@@ -188,7 +188,7 @@ public final class Rows {
             this.options = options;
             this.get = get;
             this.set = set;
-            this.slide = new Spring(get.getAsInt(), 220, 0.75f);
+            this.slide = Motion.slide(get.getAsInt());
         }
 
         @Override
@@ -506,7 +506,7 @@ public final class Rows {
         final IntSupplier get;
         final IntConsumer set;
         final ColorPicker picker = new ColorPicker();
-        final Spring open = new Spring(0, 220, 0.85f);
+        final Spring open = Motion.slide(0);
         public boolean expanded;
         float pickX, pickY, pickW, pickH;
 
@@ -576,7 +576,7 @@ public final class Rows {
 
     /** Aperçu de l'accent : les composants réels (interrupteurs, bouton, sélection, puce) recolorés en direct. */
     public static class ThemePreview extends Row {
-        private final Spring demo = new Spring(1, 300, 0.55f);
+        private final Spring demo = Motion.knob(1);
         private long flip = System.nanoTime();
 
         public ThemePreview() {
@@ -607,7 +607,7 @@ public final class Rows {
             Draw.toggle(g, x + 36, ry + 3, 1, 0, a);
             // bouton principal
             Draw.rrect(g, x + 66, ry, 52, 16, 4, Draw.withAlpha(Theme.accent(), a));
-            Draw.centered(g, "Equip", x + 92, ry + 4.4f, 0.8f, Draw.withAlpha(0x0B0A12, a));
+            Draw.centered(g, "Equip", x + 92, ry + 4.4f, 0.8f, Draw.withAlpha(Theme.onAccent(), a));
             // élément sélectionné dans une liste
             Draw.rrect(g, x + 126, ry, 84, 16, 5, Draw.withAlpha(Theme.ROW_HOVER, a));
             Draw.rrect(g, x + 128, ry + 4, 2, 8, 1, Draw.withAlpha(Theme.accent(), a));
@@ -630,7 +630,7 @@ public final class Rows {
 
         public Swatches() {
             super("Accent color", null);
-            for (int i = 0; i < grow.length; i++) grow[i] = new Spring(i == Settings.accent ? 1 : 0, 300, 0.6f);
+            for (int i = 0; i < grow.length; i++) grow[i] = Motion.knob(i == Settings.accent ? 1 : 0);
         }
 
         @Override
@@ -658,7 +658,7 @@ public final class Rows {
                 Draw.rrect(g, ox, oy, ss, ss, ss / 2, Draw.withAlpha(c, a));
                 if (i == Settings.accent) {
                     Draw.ring(g, ox - 2.5f, oy - 2.5f, ss + 5, ss + 5, (ss + 5) / 2, Draw.withAlpha(0xFFFFFF, 0.9f * a));
-                    Draw.icon(g, Icons.CHECK, gx + s / 2, gy + s / 2, 9, Draw.withAlpha(0x15122A, a * Draw.clamp01(e)));
+                    Draw.icon(g, Icons.CHECK, gx + s / 2, gy + s / 2, 9, Draw.withAlpha(Theme.on(c), a * Draw.clamp01(e)));
                 }
             }
         }

@@ -21,10 +21,11 @@ public abstract class SubScreen extends Screen {
     protected final AuroraBackground background;
 
     protected final Spring open = new Spring(0, 150, 0.8f);
-    protected final Spring backHover = new Spring(0, 320, 1f);
+    protected final Spring backHover = Motion.hover(0);
     private final long openedAt = System.nanoTime();
     private long lastFrame = System.nanoTime();
     private boolean closing;
+    private long closeAt;
     protected float dt;
     protected boolean pointer;
 
@@ -90,6 +91,65 @@ public abstract class SubScreen extends Screen {
         background.skipIntro();
     }
 
+    /**
+     * Zoom de la fenêtre. Les pages sont mises en page pour maxW × maxH unités GUI : en petite échelle GUI sur un
+     * grand écran, elles restaient petites avec un texte minuscule. Hors coque, on les agrandit d'un bloc (au plus
+     * ×1,5) ; width et height deviennent les dimensions de cet espace zoomé, et les entrées souris y sont ramenées
+     * avant d'atteindre les pages (onClicked, onDragged, onReleased, onScrolled).
+     */
+    protected float uiZoom = 1;
+    /** Dimensions GUI réelles, et zoomées : init() peut être rappelé sans redimensionnement. */
+    private int realW = -1, realH = -1, zoomedW = -1, zoomedH = -1;
+
+    @Override
+    protected void init() {
+        // une page de menu affichée seule (setScreen vers elle) redevient une page normale : sinon ni Retour ni Échap
+        if (embedded && minecraft != null && minecraft.screen == this) embedded = false;
+        if (width != zoomedW || height != zoomedH) {
+            realW = width;
+            realH = height;
+        }
+        uiZoom = embedded ? 1 : Math.max(1, Math.min(1.5f, Math.min((realW - 32) / maxW(), (realH - 28) / maxH()) * 0.94f));
+        width = zoomedW = Math.round(realW / uiZoom);
+        height = zoomedH = Math.round(realH / uiZoom);
+    }
+
+    /** Vrai si la page est déjà mise en page pour ces dimensions GUI réelles (avant uiZoom). */
+    public boolean hasRealSize(int w, int h) {
+        return realW == w && realH == h && width == zoomedW && height == zoomedH;
+    }
+
+    private MouseButtonEvent unzoom(MouseButtonEvent e) {
+        return uiZoom == 1 ? e : new MouseButtonEvent(e.x() / uiZoom, e.y() / uiZoom, e.buttonInfo());
+    }
+
+    @Override
+    public final boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        return onDragged(unzoom(event), dx / uiZoom, dy / uiZoom);
+    }
+
+    @Override
+    public final boolean mouseReleased(MouseButtonEvent event) {
+        return onReleased(unzoom(event));
+    }
+
+    @Override
+    public final boolean mouseScrolled(double mx, double my, double sx, double sy) {
+        return onScrolled(mx / uiZoom, my / uiZoom, sx, sy);
+    }
+
+    protected boolean onDragged(MouseButtonEvent event, double dx, double dy) {
+        return super.mouseDragged(event, dx, dy);
+    }
+
+    protected boolean onReleased(MouseButtonEvent event) {
+        return super.mouseReleased(event);
+    }
+
+    protected boolean onScrolled(double mx, double my, double sx, double sy) {
+        return super.mouseScrolled(mx, my, sx, sy);
+    }
+
     @Override
     public boolean isPauseScreen() {
         return false;
@@ -114,17 +174,28 @@ public abstract class SubScreen extends Screen {
         boolean inWorld = minecraft.level != null;
         if (inWorld && seeThrough()) { // verre dépoli : la vue du joueur reste là, floutée (pas de blocs pixelisés derrière le texte)
             renderBlurredBackground(g);
-            g.fill(0, 0, width, height, Draw.withAlpha(0x05040C, 0.28f * Draw.clamp01(open.value)));
+            g.fill(0, 0, Math.round(width * uiZoom) + 1, Math.round(height * uiZoom) + 1, Draw.withAlpha(0x0A0A0A, 0.28f * Draw.clamp01(open.value)));
             return;
         }
         if (inWorld && Settings.blur) renderBlurredBackground(g);
-        background.render(g, width, height, inWorld ? 0.8f : 1f, 0, 0);
+        background.render(g, Math.round(width * uiZoom), Math.round(height * uiZoom), inWorld ? 0.8f : 1f, 0, 0);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        open.update(dt, closing ? 0 : 1);
-        if (closing && (open.value < 0.04f || !animated())) {
+        g.pose().pushMatrix();
+        g.pose().scale(uiZoom, uiZoom);
+        renderZoomed(g, Math.round(mouseX / uiZoom), Math.round(mouseY / uiZoom), partialTick);
+        g.pose().popMatrix();
+    }
+
+    private void renderZoomed(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // ouverture : fondu + échelle 0.97 → 1 en courbe douce ; fermeture plus courte, en accélérant
+        float f = Math.max(0.05f, Settings.animFactor());
+        if (!animated()) open.set(closing ? 0 : 1);
+        else if (closing) open.set(1 - Draw.easeInOut(Math.min(1, (System.nanoTime() - closeAt) / 1e9f / (Motion.CLOSE / f))));
+        else open.set(Draw.easeOutCubic(Math.min(1, (System.nanoTime() - openedAt) / 1e9f / (Motion.OPEN / f))));
+        if (closing && (open.value <= 0 || !animated())) {
             minecraft.setScreen(parent);
             return;
         }
@@ -133,8 +204,8 @@ public abstract class SubScreen extends Screen {
         wx = (width - ww) / 2;
         wy = (height - wh) / 2;
         float a = Draw.clamp01(open.value);
-        float lift = (1 - open.value) * 26;
-        float sc = 0.96f + 0.04f * open.value;
+        float lift = closing ? 0 : (1 - open.value) * 8;
+        float sc = 0.97f + 0.03f * open.value;
         pointer = false;
 
         g.pose().pushMatrix();
@@ -146,7 +217,7 @@ public abstract class SubScreen extends Screen {
             Draw.glow(g, wx, wy + 6, ww, wh, 20, Draw.withAlpha(0x000000, 0.6f * a));
             Draw.glow(g, wx, wy, ww, wh, 12, Draw.withAlpha(Theme.accent(), 0.07f * a));
             boolean see = seeThrough() && minecraft.level != null;
-            Draw.glass(g, wx, wy, ww, wh, see ? 14 : 10, Draw.withAlpha(Theme.PANEL, (see ? 0.72f : 0.88f) * a), Draw.withAlpha(0xFFFFFF, (see ? 0.14f : 0.38f) * a));
+            Draw.glass(g, wx, wy, ww, wh, see ? 14 : 10, Draw.withAlpha(Theme.PANEL, (see ? 0.92f : 0.97f) * a), Draw.withAlpha(0xFFFFFF, (see ? 0.14f : 0.38f) * a));
         }
 
         if (ownChrome()) {
@@ -202,7 +273,7 @@ public abstract class SubScreen extends Screen {
 
     /** Fenêtre de la page (unités GUI), utilisée par le menu dans le monde. */
     public float[] panelRect() {
-        return new float[]{wx, wy, ww, wh};
+        return new float[]{wx * uiZoom, wy * uiZoom, ww * uiZoom, wh * uiZoom};
     }
 
     /** Contenu de la page, dans la fenêtre (wx, wy, ww, wh). L'en-tête occupe les 30 premières unités. */
@@ -212,7 +283,11 @@ public abstract class SubScreen extends Screen {
     protected abstract boolean clickPage(double mx, double my);
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+    public final boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        return onClicked(unzoom(event), doubleClick);
+    }
+
+    protected boolean onClicked(MouseButtonEvent event, boolean doubleClick) {
         if (closing || event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick);
         double mx = event.x(), my = event.y();
         float bw = Draw.width("Back", 1f) + 26;
@@ -238,6 +313,7 @@ public abstract class SubScreen extends Screen {
     public void onClose() {
         Config.save();
         if (embedded) return; // la coque gère la navigation
+        if (!closing) closeAt = System.nanoTime();
         closing = true;
     }
 

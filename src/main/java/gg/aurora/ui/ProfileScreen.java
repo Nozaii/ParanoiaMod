@@ -18,6 +18,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.PlayerSkin;
 import org.joml.Quaternionf;
@@ -40,14 +41,14 @@ import java.util.UUID;
  * poses, statistiques, badges, Discord). Sa propre page s'édite dans un tiroir avec aperçu en direct.
  */
 public class ProfileScreen extends SubScreen {
-    private static final float HEAD_Y = 30, DRAWER_W = 214;
+    private static final float DRAWER_W = 214;
     private static final DateTimeFormatter SINCE = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH);
 
     private final String key;
     private Page page;
     private final Spring yaw = new Spring(200, 90, 0.9f);
     private final Spring scroll = new Spring(0, 260, 1f);
-    private final Spring drawer = new Spring(0, 240, 0.9f);
+    private final Spring drawer = Motion.panel(0);
     private float scrollTarget, bodyY, bodyH, skinX, skinY, skinW, skinH;
     private boolean draggingSkin;
     private int pose = -1;
@@ -121,6 +122,8 @@ public class ProfileScreen extends SubScreen {
     }
 
     private void hit(float x, float y, float w, float h, Runnable r) {
+        // en mode édition, un clic choisit ce qu'on modifie : seuls la barre et le tiroir gardent leurs boutons
+        if (editing && !chromeDraw) return;
         hits.add(new Object[]{x, y, w, h, r});
     }
 
@@ -141,14 +144,6 @@ public class ProfileScreen extends SubScreen {
         String title = titleIdx <= 0 || titleIdx > page.badges().size() ? null : page.badges().get(titleIdx - 1).id();
         return new Look(PlayerPages.BG_TYPES[bgType], bg1, bg2, page.look() == null ? null : page.look().background(),
                 PlayerPages.FRAMES[frame], title, status, new LinkedHashMap<>(links), privateMode, showcase, accent, cardStyle, cardAlpha, radius);
-    }
-
-    private int color1(Look l) {
-        return l.bg1() >= 0 ? l.bg1() : Draw.lerpColor(acc(), 0x0A0912, 0.55f);
-    }
-
-    private int color2(Look l) {
-        return l.bg2() >= 0 ? l.bg2() : 0x0B0A14;
     }
 
     // ======================================================================= skin 3D
@@ -177,21 +172,40 @@ public class ProfileScreen extends SubScreen {
         }
     }
 
+    private final AvatarRenderState offline = new AvatarRenderState();
+
     private void renderSkin(GuiGraphics g, float x0, float y0, float x1, float y1) {
         if (shownSkin == null) return;
+        EntityRenderState state;
         if (minecraft.level == null) {
-            float s = Math.min(x1 - x0, y1 - y0) * 0.55f;
-            PlayerFaceRenderer.draw(g, shownSkin, Math.round(x0 + (x1 - x0 - s) / 2), Math.round(y0 + (y1 - y0 - s) / 2), Math.round(s));
-            return;
+            // hors du monde : pas d'entité, on remplit l'état de rendu à la main
+            AvatarRenderState s = offline;
+            s.entityType = EntityType.PLAYER;
+            s.showHat = s.showJacket = s.showLeftPants = s.showRightPants = s.showLeftSleeve = s.showRightSleeve = true;
+            s.scale = 1;
+            s.ageScale = 1;
+            s.boundingBoxWidth = 0.6f;
+            s.boundingBoxHeight = 1.8f;
+            s.eyeHeight = 1.62f;
+            s.isCrouching = false;
+            s.isFallFlying = false;
+            s.walkAnimationPos = 0;
+            //? if >=26.3 {
+            /*s.swingAnimation = 0;
+            *///?} else {
+            s.attackTime = 0;
+            //?}
+            state = s;
+        } else {
+            if (poser == null || poser.level() != minecraft.level) poser = new Poser(minecraft.level);
+            poser.skin = shownSkin;
+            poser.tickCount++;
+            poser.avatarState().tick(poser.position(), net.minecraft.world.phys.Vec3.ZERO);
+            var renderer = minecraft.getEntityRenderDispatcher().getRenderer(poser);
+            state = renderer.createRenderState(poser, 1f);
         }
-        if (poser == null || poser.level() != minecraft.level) poser = new Poser(minecraft.level);
-        poser.skin = shownSkin;
-        poser.tickCount++;
-        poser.avatarState().tick(poser.position(), net.minecraft.world.phys.Vec3.ZERO);
-        var renderer = minecraft.getEntityRenderDispatcher().getRenderer(poser);
-        EntityRenderState state = renderer.createRenderState(poser, 1f);
         state.lightCoords = 15728880;
-        state.shadowPieces.clear();
+        if (state.shadowPieces != null) state.shadowPieces.clear();
         state.outlineColor = 0;
         state.nameTag = null;
         state.distanceToCameraSq = 0;
@@ -233,23 +247,28 @@ public class ProfileScreen extends SubScreen {
         rot.mul(cam);
         float tall = pose == 2 ? 1.5f : pose == 4 ? 1.2f : 1.85f;
         float scale = (y1 - y0) / (tall * 1.35f);
-        g.submitEntityRenderState(state, scale, new Vector3f(0, tall / 2f + 0.0625f, 0), rot, cam, Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1));
+        Draw.entity3d(g, state, scale, new Vector3f(0, tall / 2f + 0.0625f, 0), rot, cam, Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1));
     }
 
     // ======================================================================= rendu
 
+    /** Bas de l'en-tête (bannière, identité) : le corps et le tiroir d'édition commencent dessous. */
+    private float headBottom;
+
     @Override
     protected void renderPage(GuiGraphics g, int mx, int my, float a) {
         hits.clear();
+        targets.clear();
         tip = null;
         if (page == null) page = PlayerPages.get(key);
         if (page == null || page.failed()) {
-            Draw.text(g, "Profile", wx + 8 + Draw.width("Back", 1f) + 36, wy + 11, 1.05f, Draw.withAlpha(Theme.TEXT, a));
-            String msg = page == null ? "Loading…" : page.error();
-            Draw.centered(g, msg, wx + ww / 2, wy + wh / 2 - 4, 0.95f, Draw.withAlpha(page == null ? Theme.TEXT_DIM : 0xF07878, a));
+            backButton(g, mx, my, a);
+            String msg = page == null ? "Loading profile…" : page.error();
+            Draw.centered(g, Draw.title(page == null ? "Profile" : "Profile unavailable"), wx + ww / 2, wy + wh / 2 - 22 + 15.5f * 0.42f, 0.42f, Draw.withAlpha(Theme.TEXT, a));
+            Draw.centered(g, msg, wx + ww / 2, wy + wh / 2 + 2, 0.95f, Draw.withAlpha(page == null ? Theme.TEXT_DIM : 0xF07878, a));
             if (page != null) {
-                float bw = Draw.width("Retry", 0.85f) + 20, bx = wx + (ww - bw) / 2, by = wy + wh / 2 + 12;
-                button(g, bx, by, "Retry", null, false, mx, my, a, () -> {
+                float bw = Draw.width("Retry", 0.9f) + 28, bx = wx + (ww - bw) / 2, by = wy + wh / 2 + 18;
+                button(g, bx, by, "Retry", null, true, mx, my, a, () -> {
                     PlayerPages.refresh(key);
                     page = null;
                 });
@@ -264,58 +283,72 @@ public class ProfileScreen extends SubScreen {
         }
         if (!draggingSkin && animated()) yaw.target += dt * 10;
         yaw.update(dt);
-        drawer.update(dt, editing ? 1 : 0);
+        drawer.update(dt, editing && editKey != null ? 1 : 0);
         Look l = look();
         cur = l;
 
         background(g, l, a);
-        backButton(g, mx, my, a);
         if (page.hidden()) {
-            Draw.icon(g, Icons.LOCK, wx + ww / 2, wy + wh / 2 - 16, 16, Draw.withAlpha(Theme.TEXT_DIM, a));
-            Draw.centered(g, page.name(), wx + ww / 2, wy + wh / 2 + 2, 1.2f, Draw.withAlpha(Theme.TEXT, a));
-            Draw.centered(g, "This profile is visible to friends only", wx + ww / 2, wy + wh / 2 + 18, 0.85f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            backButton(g, mx, my, a);
+            Draw.icon(g, Icons.LOCK, wx + ww / 2, wy + wh / 2 - 22, 16, Draw.withAlpha(Theme.TEXT_DIM, a));
+            Draw.centered(g, Draw.title(page.name()), wx + ww / 2, wy + wh / 2 - 6 + 15.5f * 0.42f, 0.42f, Draw.withAlpha(Theme.TEXT, a));
+            Draw.centered(g, "This profile is visible to friends only", wx + ww / 2, wy + wh / 2 + 16, 0.9f, Draw.withAlpha(Theme.TEXT_DIM, a));
             return;
         }
-        topActions(g, mx, my, a);
         header(g, l, mx, my, a);
+        backButton(g, mx, my, a);
 
-        // ---- corps défilant, deux colonnes
+        // ---- corps : deux colonnes qui défilent ensemble (apparence à gauche comme NameMC, identité à droite)
         float drawerW = DRAWER_W * Draw.clamp01(drawer.value);
-        bodyY = wy + HEAD_Y + 62;
-        bodyH = wy + wh - 8 - bodyY;
-        float x0 = wx + 12, full = ww - 24 - drawerW;
-        float rw = Math.max(150, full * 0.36f), lw = full - rw - GAP, rx = x0 + lw + GAP;
+        float barH = editing ? 34 : 0;
+        bodyY = headBottom + 14;
+        bodyH = wy + wh - 14 - barH - bodyY;
+        float x0 = wx + 16, full = ww - 32 - drawerW;
+        float lw = Math.max(140, Math.min(210, full * 0.33f)), rx = x0 + lw + GAP, rw = full - lw - GAP;
         scroll.update(dt, scrollTarget);
-        g.enableScissor((int) x0 - 2, (int) bodyY, (int) (x0 + full + 2), (int) (bodyY + bodyH));
+        g.enableScissor((int) x0 - 4, (int) bodyY, (int) (x0 + full + 4), (int) (bodyY + bodyH));
         float y0 = bodyY - scroll.value;
         float lh = leftColumn(g, l, x0, y0, lw, mx, my, a);
         float rh = rightColumn(g, l, rx, y0, rw, mx, my, a);
+        if (editing) editOverlays(g, mx, my, a, true);
         g.disableScissor();
         float content = Math.max(lh, rh);
         scrollTarget = Math.max(0, Math.min(Math.max(0, content - bodyH), scrollTarget));
         if (content > bodyH) {
-            float barH = Math.max(14, bodyH * bodyH / content), by = bodyY + (bodyH - barH) * (scroll.value / Math.max(1, content - bodyH));
-            Draw.rrect(g, x0 + full + 3, by, 2, barH, 1, Draw.withAlpha(0xFFFFFF, 0.2f * a));
+            float sbH = Math.max(14, bodyH * bodyH / content), by = bodyY + (bodyH - sbH) * (scroll.value / Math.max(1, content - bodyH));
+            Draw.rrect(g, x0 + full + 5, by, 2, sbH, 1, Draw.withAlpha(0xFFFFFF, 0.2f * a));
         }
-
+        if (editing) {
+            editOverlays(g, mx, my, a, false);
+            saveBar(g, x0, wy + wh - 12 - 26, full, mx, my, a);
+        }
         if (drawer.value > 0.01f) editDrawer(g, mx, my, a);
 
-        if (tip != null) {
-            float tw = Draw.width(tip, 0.75f) + 12, tx = Math.min(mx + 10, width - tw - 4), ty = my + 12;
-            Draw.rrect(g, tx, ty, tw, 13, 4, Draw.withAlpha(0x0A0912, 0.96f));
-            Draw.text(g, tip, tx + 6, ty + 3, 0.75f, Theme.TEXT | 0xFF000000);
+        // infobulle : après 400 ms immobile sur le même élément, puis fondu de 100 ms
+        if (!java.util.Objects.equals(tip, shownTip)) {
+            shownTip = tip;
+            tipSince = time();
+        }
+        float te = animated() ? Draw.clamp01((time() - tipSince - Motion.TIP_DELAY) / 0.1f) : 1;
+        if (tip != null && te > 0) {
+            float tw = Draw.width(tip, 0.8f) + 14, tx = Math.min(mx + 10, wx + ww - tw - 4), ty = my + 12 + (1 - te) * 3;
+            Draw.rrect(g, tx, ty, tw, 15, 7.5f, Draw.withAlpha(0x0A0A0A, 0.96f * te));
+            Draw.ring(g, tx, ty, tw, 15, 7.5f, Draw.withAlpha(0xFFFFFF, 0.12f * te));
+            Draw.text(g, tip, tx + 7, ty + 4, 0.8f, Draw.withAlpha(Theme.TEXT, te));
         }
         if (flash != null && time() - flashAt < 2.4f) {
             float e = Draw.clamp01(Math.min((time() - flashAt) * 6, (2.4f - (time() - flashAt)) * 4));
-            float fw = Draw.width(flash, 0.9f) + 20, fx = wx + (ww - fw) / 2, fy = wy + wh - 24 + (1 - e) * 6;
-            Draw.rrect(g, fx, fy, fw, 15, 7.5f, Draw.withAlpha(flashError ? 0x3A1C22 : Theme.ROW_HOVER, 0.97f * e));
-            Draw.text(g, flash, fx + 10, fy + 4, 0.9f, Draw.withAlpha(flashError ? 0xF07878 : Theme.TEXT, e));
+            float fw = Draw.width(flash, 0.9f) + 24, fx = wx + (ww - fw) / 2, fy = wy + wh - 28 - (editing ? 34 : 0) + (1 - e) * 6;
+            Draw.rrect(g, fx, fy, fw, 17, 8.5f, Draw.withAlpha(flashError ? 0x3A1C22 : 0xFFFFFF, 0.97f * e));
+            Draw.text(g, flash, fx + 12, fy + 5, 0.9f, Draw.withAlpha(flashError ? 0xF07878 : 0x000000, e));
         }
     }
 
-    /** Fond de toute la fenêtre : couleur, dégradé vertical ou image (couvrante), puis un voile pour la lisibilité. */
+    /**
+     * Fond de la fenêtre. Par défaut la surface plate de la DA ; un fond choisi (couleur, dégradé, image) reste
+     * possible, voilé pour garder le texte lisible.
+     */
     private void background(GuiGraphics g, Look l, float a) {
-        int c1 = color1(l), c2 = color2(l);
         String type = l.bgType();
         Anim img = "image".equals(type) ? PlayerPages.pageImage(page, "background") : null;
         if (img != null && !img.failed() && !img.frames().isEmpty()) {
@@ -324,135 +357,191 @@ public class ProfileScreen extends SubScreen {
             Draw.image(g, img.at(System.currentTimeMillis() - openedAt), wx + (ww - iw) / 2, wy + (wh - ih) / 2, iw, ih, img.w(), img.h(), 0, 0, img.w(), img.h(),
                     Draw.withAlpha(0xFFFFFF, a));
             g.disableScissor();
-            Draw.rrect(g, wx, wy, ww, wh, 10, Draw.withAlpha(0x07060D, 0.5f * a));
-        } else if ("color".equals(type)) {
-            Draw.rrect(g, wx, wy, ww, wh, 10, Draw.withAlpha(c1, a));
-            Draw.rrect(g, wx, wy, ww, wh, 10, Draw.withAlpha(0x07060D, 0.35f * a));
-        } else {
-            // dégradé : bandes arrondies en haut et en bas, fondu au milieu
+            Draw.rrect(g, wx, wy, ww, wh, 10, Draw.withAlpha(0x000000, 0.6f * a));
+        } else if ("color".equals(type) && l.bg1() >= 0) {
+            Draw.rrect(g, wx, wy, ww, wh, 10, Draw.withAlpha(l.bg1(), a));
+            Draw.rrect(g, wx, wy, ww, wh, 10, Draw.withAlpha(0x000000, 0.5f * a));
+        } else if ("gradient".equals(type) && l.bg1() >= 0) {
+            int c1 = Draw.lerpColor(l.bg1(), 0x000000, 0.45f), c2 = l.bg2() >= 0 ? Draw.lerpColor(l.bg2(), 0x000000, 0.45f) : Theme.PANEL;
             Draw.rrect(g, wx, wy, ww, 20, 10, Draw.withAlpha(c1, a));
             Draw.rrect(g, wx, wy + wh - 20, ww, 20, 10, Draw.withAlpha(c2, a));
-            g.fillGradient(Math.round(wx), Math.round(wy + 10), Math.round(wx + ww), Math.round(wy + wh - 10),
-                    Draw.withAlpha(c1, a), Draw.withAlpha(c2, a));
-            Draw.rrect(g, wx, wy, ww, wh, 10, Draw.withAlpha(0x07060D, 0.2f * a));
+            g.fillGradient(Math.round(wx), Math.round(wy + 10), Math.round(wx + ww), Math.round(wy + wh - 10), Draw.withAlpha(c1, a), Draw.withAlpha(c2, a));
+        } else {
+            Draw.rrect(g, wx, wy, ww, wh, 10, Draw.withAlpha(Theme.PANEL, a));
         }
         Draw.ring(g, wx, wy, ww, wh, 10, Draw.withAlpha(0xFFFFFF, 0.08f * a));
     }
 
     private void backButton(GuiGraphics g, int mx, int my, float a) {
-        float bx = wx + 8, by = wy + 8, bw = Draw.width("Back", 1f) + 26;
-        boolean hv = inside(mx, my, bx, by, bw, 16);
-        Draw.rrect(g, bx, by, bw, 16, 8, Draw.withAlpha(hv ? Theme.ROW_HOVER : 0x000000, (hv ? 0.95f : 0.35f) * a));
-        Draw.icon(g, Icons.ARROW_LEFT, bx + 10, by + 8, 9, Draw.withAlpha(Theme.TEXT, a));
-        Draw.text(g, "Back", bx + 18, by + 4.2f, 1f, Draw.withAlpha(Theme.TEXT, a));
-        pointer |= hv;
+        float bx = wx + 10, by = wy + 10, bw = Draw.width("Back", 0.95f) + 28, bh = 18;
+        boolean on = inside(mx, my, bx, by, bw, bh);
+        float k = hv("back", on), p = pr("back", bx, by, bw, bh);
+        squeeze(g, bx + bw / 2, by + bh / 2, 1 - 0.04f * p);
+        Draw.rrect(g, bx, by, bw, bh, bh / 2, Draw.withAlpha(Draw.lerpColor(0x000000, 0x272727, k), (0.45f + 0.5f * k) * a));
+        // la flèche recule un peu au survol : elle dit où mène le bouton
+        Draw.icon(g, Icons.ARROW_LEFT, bx + 10 - 1.5f * k, by + bh / 2, 9, Draw.withAlpha(Theme.TEXT, a));
+        Draw.text(g, "Back", bx + 18, by + 5.5f, 0.95f, Draw.withAlpha(Theme.TEXT, a));
+        g.pose().popMatrix();
+        pointer |= on;
     }
 
     private float button(GuiGraphics g, float x, float y, String label, String icon, boolean primary, int mx, int my, float a, Runnable r) {
-        float w = Draw.width(label, 0.85f) + (icon == null ? 16 : 26), h = 16;
-        boolean hv = inside(mx, my, x, y, w, h);
-        int bg = primary ? Draw.lerpColor(acc(), 0xFFFFFF, hv ? 0.1f : 0) : hv ? Theme.ROW_HOVER : 0x000000;
-        Draw.rrect(g, x, y, w, h, 5, Draw.withAlpha(bg, (primary || hv ? 0.95f : 0.4f) * a));
-        float tx = x + 8;
-        if (icon != null) {
-            Draw.icon(g, icon, x + 10, y + 8, 8, Draw.withAlpha(primary ? 0xFFFFFF : Theme.TEXT, a));
-            tx = x + 18;
+        return pill(g, label, x, y, label, icon, primary, mx, my, a, r);
+    }
+
+    /**
+     * Bouton en pilule (DA) : primary = blanc plein, texte noir ; sinon gris avec un fin contour. Survol adouci,
+     * léger enfoncement sous le clic. Renvoie la largeur.
+     */
+    private float pill(GuiGraphics g, String key, float x, float y, String label, String icon, boolean primary, int mx, int my, float a, Runnable r) {
+        float h = 18, w = Draw.width(label, 0.9f) + (icon == null ? 24 : 34);
+        boolean on = inside(mx, my, x, y, w, h);
+        float k = hv(key, on), p = pr(key, x, y, w, h);
+        squeeze(g, x + w / 2, y + h / 2, 1 - 0.04f * p);
+        if (primary) {
+            Draw.rrect(g, x, y, w, h, h / 2, Draw.withAlpha(Draw.lerpColor(0xFFFFFF, 0xDADADA, k), a));
+        } else {
+            Draw.rrect(g, x, y, w, h, h / 2, Draw.withAlpha(Draw.lerpColor(0x272727, 0x333333, k), 0.95f * a));
+            Draw.ring(g, x, y, w, h, h / 2, Draw.withAlpha(0xFFFFFF, (0.14f + 0.16f * k) * a));
         }
-        Draw.text(g, label, tx, y + 4, 0.85f, Draw.withAlpha(primary ? 0xFFFFFF : Theme.TEXT, a));
+        int ink = primary ? 0x000000 : Theme.TEXT;
+        float tx = x + 12;
+        if (icon != null) {
+            Draw.icon(g, icon, x + 14, y + h / 2, 8, Draw.withAlpha(ink, a));
+            tx = x + 22;
+        }
+        Draw.text(g, label, tx, y + 5.5f, 0.9f, Draw.withAlpha(ink, a));
+        g.pose().popMatrix();
         hit(x, y, w, h, r);
-        pointer |= hv;
+        pointer |= on;
         return w;
     }
 
-    private void topActions(GuiGraphics g, int mx, int my, float a) {
-        float x = wx + ww - 10, y = wy + 8;
+    /** Actions à droite de l'identité : éditer / enregistrer (sa page), aimer (celle d'un autre). */
+    private void actions(GuiGraphics g, float right, float y, int mx, int my, float a) {
+        float x = right;
         if (mine()) {
             if (editing) {
-                float sw = Draw.width("Save", 0.85f) + 26;
-                x -= sw;
+                x -= Draw.width("Save", 0.9f) + 34;
                 button(g, x, y, "Save", Icons.CHECK, true, mx, my, a, this::save);
-                float cw = Draw.width("Cancel", 0.85f) + 16;
-                x -= cw + 6;
+                x -= Draw.width("Cancel", 0.9f) + 24 + 6;
                 button(g, x, y, "Cancel", null, false, mx, my, a, () -> {
                     editing = false;
                     editPanel.focus(null);
                     click(0.9f);
                 });
             } else {
-                float ew = Draw.width("Edit profile", 0.85f) + 26;
-                x -= ew;
-                button(g, x, y, "Edit profile", Icons.PENCIL, false, mx, my, a, this::startEdit);
+                x -= Draw.width("Edit profile", 0.9f) + 34;
+                button(g, x, y, "Edit profile", Icons.PENCIL, true, mx, my, a, this::startEdit);
             }
         } else {
             String l = String.valueOf(page.likes());
-            float lw = Draw.width(l, 0.85f) + 28;
+            float lw = Draw.width(l, 0.9f) + 34, h = 18;
             x -= lw;
-            boolean hv = inside(mx, my, x, y, lw, 16);
-            Draw.rrect(g, x, y, lw, 16, 5, Draw.withAlpha(hv ? Theme.ROW_HOVER : 0x000000, (hv ? 0.95f : 0.4f) * a));
-            Draw.icon(g, page.liked() ? Icons.HEART_FILL : Icons.HEART, x + 10, y + 8, 9, Draw.withAlpha(page.liked() ? 0xF06A8A : Theme.TEXT, a));
-            Draw.text(g, l, x + 19, y + 4, 0.85f, Draw.withAlpha(Theme.TEXT, a));
-            Page p = page;
-            hit(x, y, lw, 16, () -> {
-                click(p.liked() ? 0.9f : 1.3f);
-                PlayerPages.like(p.uuid(), err -> {
+            boolean on = inside(mx, my, x, y, lw, h), liked = page.liked();
+            float k = hv("like", on), p = pr("like", x, y, lw, h);
+            likePop.update(dt, 0);
+            squeeze(g, x + lw / 2, y + h / 2, 1 - 0.04f * p);
+            Draw.rrect(g, x, y, lw, h, h / 2, Draw.withAlpha(liked ? 0xFFFFFF : Draw.lerpColor(0x272727, 0x333333, k), 0.95f * a));
+            if (!liked) Draw.ring(g, x, y, lw, h, h / 2, Draw.withAlpha(0xFFFFFF, (0.14f + 0.16f * k) * a));
+            // le cœur bondit quand on aime : la réponse se voit là où on a cliqué
+            float hs = 9 * (1 + 0.35f * likePop.value);
+            Draw.icon(g, liked ? Icons.HEART_FILL : Icons.HEART, x + 14, y + h / 2, hs, Draw.withAlpha(liked ? 0xE2466A : Theme.TEXT, a));
+            Draw.text(g, l, x + 22, y + 5.5f, 0.9f, Draw.withAlpha(liked ? 0x000000 : Theme.TEXT, a));
+            g.pose().popMatrix();
+            Page p0 = page;
+            hit(x, y, lw, h, () -> {
+                click(p0.liked() ? 0.9f : 1.3f);
+                if (!p0.liked()) likePop.velocity += 14;
+                PlayerPages.like(p0.uuid(), err -> {
                     if (err != null) say(err, true);
                     page = null;
                 });
             });
+            boolean hv = on;
             pointer |= hv;
         }
     }
 
-    /** Avatar encadré, nom, titre, statut, infos et liens. */
+    /**
+     * En-tête : bannière pleine largeur (image du joueur, sinon un aplat de son accent, comme le bloc violet de la
+     * DA), tête qui la chevauche, nom en police titre, titre, statut, présence et liens, actions à droite.
+     */
     private void header(GuiGraphics g, Look l, int mx, int my, float a) {
-        float ax = wx + 14, ay = wy + HEAD_Y, as = 52;
+        float bh = Math.max(64, Math.min(96, wh * 0.21f));
+        Anim banner = PlayerPages.pageImage(page, "banner");
+        boolean has = banner != null && !banner.failed() && !banner.frames().isEmpty();
+        g.enableScissor((int) wx, (int) wy, (int) Math.ceil(wx + ww), (int) (wy + bh));
+        if (has) {
+            float k = Math.max(ww / banner.w(), bh / banner.h()), iw = banner.w() * k, ih = banner.h() * k;
+            Draw.image(g, banner.at(now()), wx + (ww - iw) / 2, wy + (bh - ih) / 2, iw, ih, banner.w(), banner.h(), 0, 0, banner.w(), banner.h(),
+                    Draw.withAlpha(0xFFFFFF, a));
+        } else {
+            Draw.rrect(g, wx, wy, ww, bh + 20, 10, Draw.withAlpha(acc(), a));
+            // le fantôme du studio, coupé par la bannière (comme la carte CLIENT. du menu principal)
+            float gs = bh * 1.5f;
+            Draw.image(g, GHOST, wx + ww - gs * 0.9f, wy + bh * 0.12f, gs, gs, 256, 256, 0, 0, 256, 256, Draw.withAlpha(0xFFFFFF, 0.16f * a));
+            if (mine() && !editing) Draw.text(g, "Add a banner in Edit profile", wx + ww - 14 - Draw.width("Add a banner in Edit profile", 0.78f), wy + bh - 14, 0.78f,
+                    Draw.withAlpha(Theme.on(acc()), 0.7f * a));
+        }
+        g.disableScissor();
+        editable("banner", wx, wy, ww, bh, false);
+
+        // tête : découpée dans la surface, elle chevauche la bannière
+        float as = 58, ax = wx + 18, ay = wy + bh - as * 0.45f;
+        // la tête arrive un peu après la bannière, en grandissant légèrement
+        float he = Motion.enter(time() - 0.04f, 0);
+        squeeze(g, ax + as / 2, ay + as / 2, 0.92f + 0.08f * he);
+        Draw.rrect(g, ax - 4, ay - 4, as + 8, as + 8, 14, Draw.withAlpha(Theme.PANEL, a));
         avatarFrame(g, l.frame(), ax, ay, as, a);
-        Draw.rrect(g, ax + 3, ay + 3, as - 6, as - 6, 4, Draw.withAlpha(0x0A0912, a));
+        Draw.rrect(g, ax + 3, ay + 3, as - 6, as - 6, 6, Draw.withAlpha(0x0A0A0A, a));
         if (shownSkin != null) PlayerFaceRenderer.draw(g, shownSkin, Math.round(ax + 6), Math.round(ay + 6), Math.round(as - 12));
-        float tx = ax + as + 12, ty = ay + 2;
-        Draw.text(g, page.name(), tx, ty, 1.5f, Draw.withAlpha(Theme.TEXT, a));
-        float nx = tx + Draw.width(page.name(), 1.5f) + 8;
+        if (page.online()) {
+            Draw.rrect(g, ax + as - 9, ay + as - 9, 13, 13, 6.5f, Draw.withAlpha(Theme.PANEL, a));
+            Draw.rrect(g, ax + as - 6, ay + as - 6, 7, 7, 3.5f, Draw.withAlpha(0x5EE6A8, a));
+        }
+        g.pose().popMatrix();
+        editable("avatar", ax - 2, ay - 2, as + 4, as + 4, false);
+
+        // identité
+        float tx = ax + as + 14, ny = wy + bh + 7, nameScale = 0.56f;
+        float right = wx + ww - 14;
+        if (!editing) actions(g, right, wy + bh + 8, mx, my, a);
+        Draw.text(g, Draw.title(page.name()), tx, ny + CAP_ABOVE * nameScale, nameScale, Draw.withAlpha(Theme.TEXT, a));
+        float nx = tx + Draw.width(Draw.title(page.name()), nameScale) + 8;
         Badge title = null;
         if (l.title() != null) for (Badge b : page.badges()) if (b.id().equals(l.title())) title = b;
         if (title != null) {
-            float cw = Draw.width(title.name(), 0.75f) + 16;
-            Draw.rrect(g, nx, ty + 2, cw, 12, 6, Draw.withAlpha(title.color(), 0.18f * a));
-            Draw.rrect(g, nx + 5, ty + 6.5f, 3, 3, 1.5f, Draw.withAlpha(title.color(), a));
-            Draw.text(g, title.name(), nx + 11, ty + 4.5f, 0.75f, Draw.withAlpha(title.color(), a));
+            float cw = Draw.width(title.name(), 0.78f) + 14;
+            Draw.rrect(g, nx, ny + 1, cw, 13, 6.5f, Draw.withAlpha(title.color(), 0.18f * a));
+            Draw.text(g, title.name(), nx + 7, ny + 4, 0.78f, Draw.withAlpha(title.color(), a));
+            nx += cw;
+        } else if (editing) {
+            float cw = Draw.width("Add a title", 0.78f) + 14;
+            Draw.rrect(g, nx, ny + 1, cw, 13, 6.5f, Draw.withAlpha(0xFFFFFF, 0.08f * a));
+            Draw.text(g, "Add a title", nx + 7, ny + 4, 0.78f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            nx += cw;
         }
-        String st = l.status() == null || l.status().isBlank() ? (mine() ? "Set a status in Edit profile" : "") : l.status();
-        if (!st.isEmpty()) Draw.text(g, fit(st, 0.9f, ww - (tx - wx) - 160), tx, ty + 17, 0.9f,
-                Draw.withAlpha(l.status() == null || l.status().isBlank() ? Theme.TEXT_MUTED : Theme.TEXT_DIM, a));
-        // infos : présence, ancienneté, vues
+        editable("name", tx - 4, ny - 3, nx - tx + 8, CAP * nameScale + 6, false);
+        boolean noStatus = l.status() == null || l.status().isBlank();
+        String st = noStatus ? (editing ? "Add a status" : "") : l.status();
+        float lineY = ny + CAP * nameScale + 9;
+        if (!st.isEmpty()) {
+            Draw.text(g, fit(st, 0.95f, right - tx - 120), tx, lineY, 0.95f, Draw.withAlpha(noStatus ? Theme.TEXT_MUTED : Theme.TEXT_DIM, a));
+            editable("status", tx - 4, lineY - 4, Math.max(120, Draw.width(st, 0.95f)) + 8, 16, false);
+            lineY += 15;
+        }
         String presence = page.online() ? "Online" : page.lastSeen() > 0 ? "Seen " + ago(page.lastSeen()) : "Offline";
-        String since = page.created() > 0 ? "Member since " + SINCE.format(Instant.ofEpochMilli(page.created()).atZone(ZoneId.systemDefault())) : "";
-        float ix = tx;
-        Draw.rrect(g, ix, ty + 31.5f, 5, 5, 2.5f, Draw.withAlpha(page.online() ? 0x5EE6A8 : Theme.TEXT_MUTED, a));
-        ix += 9;
-        String info = presence + (since.isEmpty() ? "" : "  ·  " + since) + "  ·  " + page.views() + (page.views() == 1 ? " view" : " views")
+        String info = presence + "  ·  " + page.views() + (page.views() == 1 ? " view" : " views")
                 + "  ·  " + page.likes() + (page.likes() == 1 ? " like" : " likes");
-        Draw.text(g, info, ix, ty + 30, 0.75f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        // liens
-        float lx = tx, ly = ty + 43;
-        for (int i = 0; i < PlayerPages.LINK_SITES.length; i++) {
-            String site = PlayerPages.LINK_SITES[i], handle = l.links().get(site);
-            if (handle == null || handle.isBlank()) continue;
-            String label = PlayerPages.LINK_NAMES[i];
-            float cw = Draw.width(label, 0.72f) + 12;
-            if (lx + cw > wx + ww - 12) break;
-            boolean hv = inside(mx, my, lx, ly, cw, 12);
-            Draw.rrect(g, lx, ly, cw, 12, 4, Draw.withAlpha(hv ? Theme.ROW_HOVER : 0x000000, (hv ? 0.95f : 0.35f) * a));
-            Draw.text(g, label, lx + 6, ly + 2.6f, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, a));
-            if (hv) tip = linkUrl(site, handle);
-            String url = linkUrl(site, handle);
-            hit(lx, ly, cw, 12, () -> minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmLinkScreen(ok -> {
-                if (ok) net.minecraft.util.Util.getPlatform().openUri(url);
-                minecraft.setScreen(this);
-            }, url, true)));
-            pointer |= hv;
-            lx += cw + 4;
-        }
+        Draw.text(g, fit(info, 0.8f, right - tx), tx, lineY, 0.8f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        lineY += 11;
+        headBottom = Math.max(ay + as + 4, lineY);
     }
+
+    private static final net.minecraft.resources.Identifier GHOST = Draw.tex("ui/title_logo");
+    /** Police titre : hauteur des capitales et dépassement au-dessus du y reçu (unités de police). */
+    private static final float CAP = 22.5f, CAP_ABOVE = 15.5f;
 
     private static String linkUrl(String site, String h) {
         return switch (site) {
@@ -479,7 +568,7 @@ public class ProfileScreen extends SubScreen {
             case "gold" -> {
                 Draw.rrect(g, x - 2, y - 2, s + 4, s + 4, 9, Draw.withAlpha(0xC8963E, a));
                 Draw.rrect(g, x - 1, y - 1, s + 2, s + 2, 8.5f, Draw.withAlpha(0xF5D27A, a));
-                Draw.rrect(g, x + 1, y + 1, s - 2, s - 2, 7, Draw.withAlpha(0x0A0912, a));
+                Draw.rrect(g, x + 1, y + 1, s - 2, s - 2, 7, Draw.withAlpha(0x0A0A0A, a));
             }
             case "neon" -> {
                 Draw.glow(g, x, y, s, s, 8, Draw.withAlpha(acc(), 0.35f * pulse * a));
@@ -506,126 +595,250 @@ public class ProfileScreen extends SubScreen {
 
     // ---- cartes
 
-    /** Écart entre les cartes (compact). */
-    private static final float GAP = 5;
+    /** Écart entre les cartes. */
+    private static final float GAP = 12;
 
     private float radius() {
-        return cur == null ? 6 : new float[]{2, 6, 10}[Math.max(0, Math.min(2, cur.radius()))];
+        return cur == null ? 10 : new float[]{4, 10, 14}[Math.max(0, Math.min(2, cur.radius()))];
     }
 
-    /** Fond d'une carte selon le style de la page : verre, plein, contour ou transparent. */
+    /** Fond d'une carte selon le style choisi : plein (défaut, surface plate de la DA), clair, contour ou transparent. */
     private void cardBg(GuiGraphics g, float x, float y, float w, float h, float a) {
         float r = radius(), op = cur == null ? 0.55f : cur.cardAlpha() / 100f;
         int style = cur == null ? 0 : cur.cardStyle();
         switch (style) {
-            case 1 -> {
-                Draw.rrect(g, x, y, w, h, r, Draw.withAlpha(Draw.lerpColor(Theme.PANEL, acc(), 0.06f), (0.35f + 0.65f * op) * a));
-                Draw.ring(g, x, y, w, h, r, Draw.withAlpha(0xFFFFFF, 0.05f * a));
-            }
+            case 1 -> Draw.rrect(g, x, y, w, h, r, Draw.withAlpha(Theme.ROW, (0.5f + 0.5f * op) * a));
             case 2 -> {
                 if (op > 0) Draw.rrect(g, x, y, w, h, r, Draw.withAlpha(0x000000, 0.3f * op * a));
-                Draw.ring(g, x, y, w, h, r, Draw.withAlpha(acc(), (0.25f + 0.5f * op) * a));
+                Draw.ring(g, x, y, w, h, r, Draw.withAlpha(acc(), (0.3f + 0.5f * op) * a));
             }
             case 3 -> {
             }
-            default -> {
-                Draw.rrect(g, x, y, w, h, r, Draw.withAlpha(0x000000, 0.6f * op * a));
-                Draw.ring(g, x, y, w, h, r, Draw.withAlpha(0xFFFFFF, 0.07f * a));
-            }
+            default -> Draw.rrect(g, x, y, w, h, r, Draw.withAlpha(Theme.TILE, (0.6f + 0.4f * op) * a));
         }
     }
 
+    /** Carte avec titre (police titre) et une mention à droite. Renvoie le y où commence son contenu. */
     private float card(GuiGraphics g, float x, float y, float w, float h, String title, String meta, float a) {
         cardBg(g, x, y, w, h, a);
-        if (title != null) {
-            Draw.rrect(g, x + 8, y + 7.5f, 2, 7, 1, Draw.withAlpha(acc(), a));
-            Draw.text(g, title, x + 13, y + 7, 0.82f, Draw.withAlpha(Theme.TEXT, a));
-            if (meta != null) Draw.text(g, meta, x + w - 8 - Draw.width(meta, 0.68f), y + 8, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-            return y + 19;
-        }
-        return y + 7;
+        if (title == null) return y + PAD;
+        Draw.text(g, Draw.title(title), x + PAD, y + 12 + CAP_ABOVE * 0.32f, 0.32f, Draw.withAlpha(Theme.TEXT, a));
+        if (meta != null) Draw.text(g, meta, x + w - PAD - Draw.width(meta, 0.75f), y + 12.5f, 0.75f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        return y + 30;
     }
 
-    /** Colonne gauche : vitrine (bannière ou visuel), bio, cosmétiques, historique des skins. Retourne la hauteur. */
+    /** Vrai si la souris est sur ce rectangle et dans la zone visible du corps. */
+    private boolean over(int mx, int my, float x, float y, float w, float h) {
+        return inside(mx, my, x, y, w, h) && my >= bodyY && my < bodyY + bodyH;
+    }
+
+    /** Colonne du skin : modèle 3D (glisser pour tourner) et choix de la pose. */
+    private void skinColumn(GuiGraphics g, float x, float y, float w, float h, int mx, int my, float a) {
+        cardBg(g, x, y, w, h, a);
+        float py = y + h - 26;
+        skinX = x;
+        skinY = y;
+        skinW = w;
+        skinH = py - y;
+        g.enableScissor((int) x, (int) y, (int) (x + w), (int) py);
+        renderSkin(g, x + 6, y + 8, x + w - 6, py - 8);
+        g.disableScissor();
+        boolean overSkin = inside(mx, my, x, y, w, py - y);
+        pointer |= overSkin;
+        if (overSkin && !draggingSkin) tip = "Drag to rotate";
+        // pose : ‹ nom ›
+        float bs = 18, by = py + 2;
+        String name = PlayerPages.POSE_NAMES[pose];
+        float pe = Draw.easeOutCubic(Draw.clamp01((time() - poseChangedAt) / 0.18f));
+        Draw.centered(g, name, x + w / 2, by + 5.5f + (1 - pe) * 4, 0.9f, Draw.withAlpha(Theme.TEXT, a * pe));
+        for (int dir = -1; dir <= 1; dir += 2) {
+            float bx = dir < 0 ? x + 8 : x + w - 8 - bs;
+            boolean hv = inside(mx, my, bx, by, bs, bs);
+            float k = hv("pose" + dir, hv), p = pr("pose" + dir, bx, by, bs, bs);
+            squeeze(g, bx + bs / 2, by + bs / 2, 1 - 0.08f * p);
+            Draw.rrect(g, bx, by, bs, bs, bs / 2, Draw.withAlpha(Draw.lerpColor(0x272727, 0x3A3A3A, k), 0.95f * a));
+            Draw.centered(g, dir < 0 ? "‹" : "›", bx + bs / 2 + dir * 1f * k, by + 4.5f, 1.1f, Draw.withAlpha(Theme.TEXT, a));
+            g.pose().popMatrix();
+            int d = dir;
+            hit(bx, by, bs, bs, () -> {
+                pose = Math.floorMod(pose + d, PlayerPages.POSES.length);
+                // le modèle pivote dans le sens de la flèche : on voit que la pose a changé
+                yaw.velocity += 320 * d;
+                poseChangedAt = time();
+                click(1.05f);
+            });
+            pointer |= hv;
+        }
+    }
+
+    // ---- mouvement
+
+    private final Map<String, Spring> hovers = new java.util.HashMap<>(), presses = new java.util.HashMap<>();
+    private final Spring likePop = Motion.pop(0);
+    private boolean mouseDown;
+    private float downX, downY;
+    private int secOpen;
+    private float poseChangedAt = -1;
+    private String shownTip;
+    private float tipSince;
+
+    /** Survol adouci d'un élément (0 → 1). */
+    private float hv(String key, boolean on) {
+        return hovers.computeIfAbsent(key, k -> Motion.hover(0)).update(dt, on ? 1 : 0);
+    }
+
+    /** Enfoncement d'un élément tant que le clic qui a commencé dessus est tenu (0 → 1). */
+    private float pr(String key, float x, float y, float w, float h) {
+        boolean on = mouseDown && inside(downX, downY, x, y, w, h);
+        return presses.computeIfAbsent(key, k -> Motion.press(0)).update(dt, on ? 1 : 0);
+    }
+
+    /** Réduit légèrement ce qui suit autour de (cx, cy) ; à refermer par popMatrix. */
+    private static void squeeze(GuiGraphics g, float cx, float cy, float k) {
+        g.pose().pushMatrix();
+        g.pose().translate(cx, cy);
+        g.pose().scale(k, k);
+        g.pose().translate(-cx, -cy);
+    }
+
+    /** Une carte de plus dans la cascade d'entrée : décalée de 8 px vers le bas, puis en place. Renvoie son opacité. */
+    private float section(GuiGraphics g, int i, float a0) {
+        endSections(g);
+        float e = Motion.enter(time() - 0.06f, i);
+        g.pose().pushMatrix();
+        g.pose().translate(0, (1 - e) * 8);
+        secOpen++;
+        return a0 * e;
+    }
+
+    private void endSections(GuiGraphics g) {
+        if (secOpen > 0) {
+            g.pose().popMatrix();
+            secOpen--;
+        }
+    }
+
+    // ---- Discord et groupe
+
+    /** Bleu de Discord, quand le profil Discord n'a ni bannière ni couleur. */
+    private static final int BLURPLE = 0x5865F2;
+
+    /**
+     * Carte Discord, mise en avant comme un mini profil Discord : bannière (image ou couleur du compte), avatar qui la
+     * chevauche avec sa décoration, nom en police titre, pseudo, badges et copie du pseudo. Renvoie sa hauteur.
+     */
+    private static float squadH() {
+        return 40 + 17 + 8 + 28 + 12;
+    }
+
+    /**
+     * Carte de groupe : bannière du groupe (image ou couleur) et têtes des membres qui la chevauchent, comme les
+     * pastilles rondes d'un profil duo. Cliquer une tête ouvre la page du membre. Renvoie sa hauteur.
+     */
+    private float squadCard(GuiGraphics g, PlayerPages.Squad q, float x, float y, float w, float minH, int mx, int my, float a) {
+        float bh = 40, hs = 34, h = Math.max(minH, squadH());
+        cardBg(g, x, y, w, h, a);
+        float r = radius();
+        int col = q.color() >= 0 ? q.color() : acc();
+        g.enableScissor((int) x, (int) y, (int) Math.ceil(x + w), (int) (y + bh));
+        Anim ban = q.banner() == null ? null : PlayerPages.remoteImage(q.banner());
+        if (ban != null && !ban.failed() && !ban.frames().isEmpty()) {
+            float k = Math.max(w / ban.w(), bh / ban.h()), iw = ban.w() * k, ih = ban.h() * k;
+            Draw.image(g, ban.at(now()), x + (w - iw) / 2, y + (bh - ih) / 2, iw, ih, ban.w(), ban.h(), 0, 0, ban.w(), ban.h(), Draw.withAlpha(0xFFFFFF, a));
+        } else {
+            Draw.rrect(g, x, y, w, bh + r * 2, r, Draw.withAlpha(col, a));
+        }
+        g.disableScissor();
+        // type de groupe sur la bannière
+        String kind = q.kind() + "  ·  " + q.members().size() + "/" + PlayerPages.Squad.MAX;
+        float kw = Draw.width(kind, 0.75f) + 14;
+        Draw.rrect(g, x + w - 10 - kw, y + 8, kw, 14, 7, Draw.withAlpha(0x000000, 0.45f * a));
+        Draw.text(g, kind, x + w - 3 - kw, y + 11.5f, 0.75f, Draw.withAlpha(0xFFFFFF, 0.9f * a));
+        // têtes des membres, en rang, à cheval sur la bannière
+        float hx = x + 14, hy = y + bh - hs / 2;
+        String hoverName = null;
+        for (int i = 0; i < q.members().size(); i++) {
+            PlayerPages.Member m = q.members().get(i);
+            float px = hx + i * (hs + 8);
+            boolean over = over(mx, my, px - 3, hy - 3, hs + 6, hs + 6);
+            float k = hv("sq" + i, over), p = pr("sq" + i, px, hy, hs, hs);
+            squeeze(g, px + hs / 2, hy + hs / 2, 1 + 0.06f * k - 0.05f * p);
+            Draw.rrect(g, px - 3, hy - 3, hs + 6, hs + 6, 10, Draw.withAlpha(Draw.lerpColor(Theme.TILE, 0xFFFFFF, 0.25f * k), a));
+            Draw.rrect(g, px, hy, hs, hs, 7, Draw.withAlpha(0x0A0A0A, a));
+            PlayerSkin sk = gg.aurora.Friends.skin(m.uuid(), m.name());
+            if (sk == null) sk = net.minecraft.client.resources.DefaultPlayerSkin.get(m.uuid());
+            PlayerFaceRenderer.draw(g, sk, Math.round(px + 3), Math.round(hy + 3), Math.round(hs - 6));
+            if (m.online()) {
+                Draw.rrect(g, px + hs - 7, hy + hs - 7, 11, 11, 5.5f, Draw.withAlpha(Theme.TILE, a));
+                Draw.rrect(g, px + hs - 4.5f, hy + hs - 4.5f, 6, 6, 3, Draw.withAlpha(0x5EE6A8, a));
+            }
+            g.pose().popMatrix();
+            if (over) hoverName = m.name() + (m.online() ? "  ·  online" : "");
+            boolean self = page.uuid() != null && page.uuid().equals(m.uuid());
+            if (!self) {
+                UUID id = m.uuid();
+                hit(px, Math.max(bodyY, hy), hs, hs, () -> {
+                    click(1.1f);
+                    minecraft.setScreen(ProfileScreen.open(host(), id));
+                });
+                pointer |= over;
+            }
+        }
+        if (hoverName != null) tip = hoverName;
+        // nom et tag
+        float ty = hy + hs + 8;
+        Draw.text(g, Draw.title(fitTitle(q.name(), 0.4f, w - 80)), x + 14, ty + CAP_ABOVE * 0.4f, 0.4f, Draw.withAlpha(Theme.TEXT, a));
+        if (q.tag() != null && !q.tag().isBlank()) {
+            float nx = x + 14 + Draw.width(Draw.title(fitTitle(q.name(), 0.4f, w - 80)), 0.4f) + 8;
+            float tw = Draw.width(q.tag(), 0.78f) + 12;
+            Draw.rrect(g, nx, ty + 1, tw, 13, 6.5f, Draw.withAlpha(col, 0.22f * a));
+            Draw.text(g, q.tag(), nx + 6, ty + 4, 0.78f, Draw.withAlpha(Draw.lerpColor(col, 0xFFFFFF, 0.35f), a));
+        }
+        String names = String.join(", ", q.members().stream().map(PlayerPages.Member::name).toList());
+        Draw.text(g, fit(names, 0.8f, w - 28), x + 14, ty + CAP * 0.4f + 4, 0.8f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        return h;
+    }
+
+    private static String fitTitle(String s, float scale, float max) {
+        if (s == null) return "";
+        if (Draw.width(Draw.title(s), scale) <= max) return s;
+        while (s.length() > 1 && Draw.width(Draw.title(s + "…"), scale) > max) s = s.substring(0, s.length() - 1);
+        return s + "…";
+    }
+
+    /** Marge intérieure des cartes. */
+    private static final float PAD = 16;
+    private static final DateTimeFormatter JOINED = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+
+    /** Colonne gauche, l'apparence (comme NameMC) : skin 3D, historique des skins, cosmétiques. Renvoie la hauteur. */
     private float leftColumn(GuiGraphics g, Look l, float x, float y0, float w, int mx, int my, float a) {
-        float y = y0;
-        long now = System.currentTimeMillis() - openedAt;
-        // vitrine
-        Anim banner = PlayerPages.pageImage(page, "banner");
-        Anim visual = PlayerPages.pageImage(page, "visual");
-        Anim show = banner != null && !banner.failed() && !banner.frames().isEmpty() ? banner
-                : visual != null && !visual.failed() && !visual.frames().isEmpty() ? visual : null;
-        boolean loading = banner == null || visual == null;
-        if (show != null || loading || mine()) {
-            // sans image : une simple ligne d'invitation, pas un grand cadre vide
-            float h = show != null ? Math.min(120, w * 0.38f) : 30;
-            cardBg(g, x, y, w, h, a);
-            if (show != null) {
-                float k = Math.max(w / show.w(), h / show.h()), iw = show.w() * k, ih = show.h() * k;
-                // ciseaux imbriqués : la pile intersecte avec la zone du corps, on referme seulement le nôtre
-                g.enableScissor((int) x, (int) y, (int) (x + w), (int) (y + h));
-                Draw.image(g, show.at(now), x + (w - iw) / 2, y + (h - ih) / 2, iw, ih, show.w(), show.h(), 0, 0, show.w(), show.h(), Draw.withAlpha(0xFFFFFF, a));
-                g.disableScissor();
-            } else {
-                Draw.centered(g, loading ? "Loading…" : "Add a banner in Edit profile", x + w / 2, y + h / 2 - 4, 0.85f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-            }
-            Draw.ring(g, x, y, w, h, 8, Draw.withAlpha(0xFFFFFF, 0.08f * a));
-            y += h + 3;
-            if (show == visual && show != null && page.caption() != null && !page.caption().isBlank()) {
-                Draw.centered(g, fit(page.caption(), 0.75f, w), x + w / 2, y, 0.75f, Draw.withAlpha(Theme.TEXT_DIM, a));
-                y += 11;
-            }
-            y += 6;
-        }
-        // bio
-        String bioText = page.bio() == null || page.bio().isBlank() ? (mine() ? "Write a few words about you in Edit profile." : "No bio yet.") : page.bio();
-        List<String> lines = wrap(editing ? (bio.isBlank() ? bioText : bio) : bioText, w - 20, 0.9f, 6);
-        float h = 22 + lines.size() * 11 + 6;
-        float cy = card(g, x, y, w, h, "About", null, a);
-        boolean empty = (editing ? bio : page.bio()) == null || (editing ? bio : page.bio()).isBlank();
-        for (String line : lines) {
-            Draw.text(g, line, x + 10, cy, 0.9f, Draw.withAlpha(empty ? Theme.TEXT_MUTED : Theme.TEXT, a));
-            cy += 11;
-        }
-        y += h + GAP;
-        // cosmétiques portés
-        if (l.shows(Look.SHOW_COSMETICS) && !page.cosmetics().isEmpty()) {
-            float ch = 22 + chipsHeight(page.cosmetics().size(), w) + 6;
-            cy = card(g, x, y, w, ch, "Cosmetics", page.cosmetics().size() + " equipped", a);
-            float cx = x + 10;
-            for (var e : page.cosmetics().entrySet()) {
-                String[] info = cosmetic(e.getKey(), e.getValue());
-                float cw = Draw.width(info[0], 0.78f) + 22;
-                if (cx + cw > x + w - 10) {
-                    cx = x + 10;
-                    cy += 16;
-                }
-                int col = Integer.parseInt(info[1]);
-                Draw.rrect(g, cx, cy, cw, 13, 4, Draw.withAlpha(Theme.ROW, 0.9f * a));
-                Draw.rrect(g, cx + 6, cy + 5, 4, 4, 2, Draw.withAlpha(col, a));
-                Draw.text(g, info[0], cx + 14, cy + 3, 0.78f, Draw.withAlpha(Theme.TEXT, a));
-                if (inside(mx, my, cx, cy, cw, 13) && my >= bodyY && my < bodyY + bodyH) tip = info[2];
-                cx += cw + 4;
-            }
-            y += ch + GAP;
-        }
+        float y = y0, a0 = a;
+        int sec = 0;
+        a = section(g, sec++, a0);
+        // le skin et sa pose tiennent dans la partie visible à l'ouverture
+        float sh = Math.max(170, Math.min(Math.min(250, w * 1.3f), bodyH));
+        skinColumn(g, x, y, w, sh, mx, my, a);
+        editable("skin", x, y, w, sh, true);
+        y += sh + GAP;
         // historique des skins
-        if (l.shows(Look.SHOW_SKINS) && !page.skins().isEmpty()) {
-            float fs = 24, gap = 5;
-            int per = Math.max(1, (int) ((w - 20 + gap) / (fs + gap)));
-            int rows = Math.min(2, (page.skins().size() + per - 1) / per);
-            float sh = 22 + rows * (fs + gap) + 4;
-            cy = card(g, x, y, w, sh, "Skin history", page.skins().size() + (page.skins().size() == 1 ? " skin" : " skins"), a);
-            for (int i = 0; i < Math.min(per * 2, page.skins().size()); i++) {
+        boolean showSk = l.shows(Look.SHOW_SKINS);
+        if ((showSk || editing) && !page.skins().isEmpty()) {
+            a = section(g, sec++, a0) * (showSk ? 1 : 0.4f);
+            float fs = 26, gap = 6;
+            int per = Math.max(1, (int) ((w - PAD * 2 + gap) / (fs + gap)));
+            int n = Math.min(per * 3, page.skins().size()), rows = (n + per - 1) / per;
+            float ch = 30 + rows * (fs + gap) - gap + PAD;
+            float cy = card(g, x, y, w, ch, "Skins", showSk ? String.valueOf(page.skins().size()) : "Hidden", a);
+            for (int i = 0; i < n; i++) {
                 PlayerPages.Skin s = page.skins().get(i);
-                float fx = x + 10 + (i % per) * (fs + gap), fy = cy + (i / per) * (fs + gap);
+                float fx = x + PAD + (i % per) * (fs + gap), fy = cy + (i / per) * (fs + gap);
                 boolean on = s == historySkin || historySkin == null && i == 0;
-                boolean hv = inside(mx, my, fx, fy, fs, fs) && my >= bodyY && my < bodyY + bodyH;
-                Draw.rrect(g, fx, fy, fs, fs, 4, Draw.withAlpha(Theme.ROW, a));
+                boolean hv = !editing && over(mx, my, fx, fy, fs, fs);
+                float k = Math.max(on ? 1 : 0, hv("skin" + i, hv));
+                Draw.rrect(g, fx, fy, fs, fs, 6, Draw.withAlpha(Draw.lerpColor(Theme.ROW, 0x333333, k), a));
                 PlayerSkin sk = PlayerPages.skinOf(s);
-                if (sk != null) PlayerFaceRenderer.draw(g, sk, Math.round(fx + 3), Math.round(fy + 3), (int) fs - 6);
-                if (on) Draw.ring(g, fx, fy, fs, fs, 4, Draw.withAlpha(acc(), 0.9f * a));
-                else if (hv) Draw.ring(g, fx, fy, fs, fs, 4, Draw.withAlpha(0xFFFFFF, 0.3f * a));
+                if (sk != null) PlayerFaceRenderer.draw(g, sk, Math.round(fx + 4), Math.round(fy + 4), (int) fs - 8);
+                if (on) Draw.ring(g, fx, fy, fs, fs, 6, Draw.withAlpha(0xFFFFFF, 0.8f * a));
                 if (hv) tip = "Since " + SINCE.format(Instant.ofEpochMilli(s.first()).atZone(ZoneId.systemDefault()));
                 hit(fx, Math.max(bodyY, fy), fs, fs, () -> {
                     historySkin = s;
@@ -634,14 +847,261 @@ public class ProfileScreen extends SubScreen {
                 });
                 pointer |= hv;
             }
-            y += sh + GAP;
+            editable("skins", x, y, w, ch, true);
+            y += ch + GAP;
         }
-        return y - y0;
+        // cosmétiques portés
+        boolean showCo = l.shows(Look.SHOW_COSMETICS);
+        if ((showCo || editing) && !page.cosmetics().isEmpty()) {
+            a = section(g, sec++, a0) * (showCo ? 1 : 0.4f);
+            List<String[]> cs = new ArrayList<>();
+            for (var e : page.cosmetics().entrySet()) cs.add(cosmetic(e.getKey(), e.getValue()));
+            float ch = 30 + chips(g, cs.size(), i -> cs.get(i)[0], i -> Integer.parseInt(cs.get(i)[1]), i -> cs.get(i)[2], x, y + 30, w, mx, my, a, false) + PAD;
+            card(g, x, y, w, ch, "Cosmetics", showCo ? String.valueOf(cs.size()) : "Hidden", a);
+            chips(g, cs.size(), i -> cs.get(i)[0], i -> Integer.parseInt(cs.get(i)[1]), i -> cs.get(i)[2], x, y + 30, w, mx, my, a, true);
+            editable("cosmetics", x, y, w, ch, true);
+            y += ch + GAP;
+        }
+        endSections(g);
+        return y - y0 - GAP;
     }
 
-    private float chipsHeight(int n, float w) {
-        int per = Math.max(1, (int) ((w - 20) / 92));
-        return ((n + per - 1) / per) * 16f;
+    /**
+     * Colonne droite, l'identité (comme un profil Discord) : à propos et connexions d'abord, puis groupe, badges,
+     * image ; les statistiques ferment la marche, en une ligne. Renvoie la hauteur.
+     */
+    private float rightColumn(GuiGraphics g, Look l, float x, float y0, float w, int mx, int my, float a) {
+        float y = y0, a0 = a;
+        int sec = 0;
+        a = section(g, sec++, a0);
+        y += aboutCard(g, l, x, y, w, mx, my, a) + GAP;
+        if (page.squad() != null) {
+            a = section(g, sec++, a0);
+            y += squadCard(g, page.squad(), x, y, w, 0, mx, my, a) + GAP;
+        }
+        // badges
+        boolean showBa = l.shows(Look.SHOW_BADGES);
+        if (showBa || editing) {
+            a = section(g, sec++, a0) * (showBa ? 1 : 0.4f);
+            List<Badge> bs = page.badges();
+            float ch = bs.isEmpty() ? 30 + 12 + PAD
+                    : 30 + chips(g, bs.size(), i -> bs.get(i).name(), i -> bs.get(i).color(), i -> "", x, y + 30, w, mx, my, a, false) + PAD;
+            card(g, x, y, w, ch, "Badges", showBa ? String.valueOf(bs.size()) : "Hidden", a);
+            chips(g, bs.size(), i -> bs.get(i).name(), i -> bs.get(i).color(), i -> bs.get(i).desc() + "  ·  " + Badge.RARITY[Math.max(0, Math.min(3, bs.get(i).rarity()))],
+                    x, y + 30, w, mx, my, a, true);
+            if (bs.isEmpty()) Draw.text(g, "Badges come from playing: duels, building, friends.", x + PAD, y + 30, 0.88f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            editable("badges", x, y, w, ch, true);
+            y += ch + GAP;
+        }
+        // image mise en avant
+        Anim visual = PlayerPages.pageImage(page, "visual");
+        boolean hasPic = visual != null && !visual.failed() && !visual.frames().isEmpty();
+        if (hasPic) {
+            a = section(g, sec++, a0);
+            String capText = editing ? caption : page.caption();
+            boolean cap = capText != null && !capText.isBlank();
+            float ih = Math.min(180, w * 0.5f), ch = ih + (cap ? 26 : 0);
+            cardBg(g, x, y, w, ch, a);
+            float k = Math.max(w / visual.w(), ih / visual.h()), iw = visual.w() * k, ihh = visual.h() * k;
+            g.enableScissor((int) x, (int) Math.max(bodyY, y), (int) (x + w), (int) Math.min(bodyY + bodyH, y + ih));
+            Draw.image(g, visual.at(now()), x + (w - iw) / 2, y + (ih - ihh) / 2, iw, ihh, visual.w(), visual.h(), 0, 0, visual.w(), visual.h(), Draw.withAlpha(0xFFFFFF, a));
+            g.disableScissor();
+            if (cap) Draw.text(g, fit(capText, 0.88f, w - PAD * 2), x + PAD, y + ih + 9, 0.88f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            editable("picture", x, y, w, ch, true);
+            y += ch + GAP;
+        } else if (editing) {
+            a = section(g, sec++, a0) * 0.6f;
+            float ch = 44;
+            cardBg(g, x, y, w, ch, a);
+            Draw.centered(g, "Add a picture", x + w / 2, y + ch / 2 - 4, 0.92f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            editable("picture", x, y, w, ch, true);
+            y += ch + GAP;
+        }
+        // statistiques : une ligne, pas des tuiles
+        boolean showSt = l.shows(Look.SHOW_STATS);
+        if (showSt || editing) {
+            a = section(g, sec++, a0) * (showSt ? 1 : 0.4f);
+            var s = page.stats();
+            String[][] cells = {{playtime(s.playtime()), "played"}, {s.kd(), "K/D"}, {String.valueOf(s.kills()), "kills"},
+                    {String.valueOf(s.deaths()), "deaths"}, {String.valueOf(s.bestStreak()), "best streak"}};
+            // mesure puis dessin, en passant à la ligne quand la paire ne tient plus
+            float lineH = 14, cx = x + PAD, rows = 1;
+            float[][] pos = new float[cells.length][];
+            for (int i = 0; i < cells.length; i++) {
+                float pw = Draw.width(cells[i][0], 0.95f) + 4 + Draw.width(cells[i][1], 0.85f);
+                if (cx + pw > x + w - PAD && cx > x + PAD) {
+                    cx = x + PAD;
+                    rows++;
+                }
+                pos[i] = new float[]{cx, rows - 1};
+                cx += pw + 18;
+            }
+            float ch = 30 + rows * lineH - 2 + PAD;
+            float cy = card(g, x, y, w, ch, "Stats", showSt ? "Counted by Paranoia" : "Hidden", a);
+            for (int i = 0; i < cells.length; i++) {
+                float px = pos[i][0], py = cy + pos[i][1] * lineH;
+                Draw.text(g, cells[i][0], px, py, 0.95f, Draw.withAlpha(Theme.TEXT, a));
+                Draw.text(g, cells[i][1], px + Draw.width(cells[i][0], 0.95f) + 4, py + 0.8f, 0.85f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            }
+            editable("stats", x, y, w, ch, true);
+            y += ch + GAP;
+        }
+        endSections(g);
+        return y - y0 - GAP;
+    }
+
+    /** Carte « à propos » : bio, ancienneté, connexions (Discord d'abord, en ligne riche). Renvoie sa hauteur. */
+    private float aboutCard(GuiGraphics g, Look l, float x, float y, float w, int mx, int my, float a) {
+        String bioText = editing ? bio : page.bio();
+        boolean empty = bioText == null || bioText.isBlank();
+        String shown = empty ? (mine() ? "Write a few words about you." : "No bio yet.") : bioText;
+        List<String> lines = wrap(shown, w - PAD * 2, 0.95f, 8);
+        PlayerPages.Discord d = page.discord();
+        boolean dc = d != null && ((editing ? showDiscord : page.showDiscord()) || mine());
+        List<String> sites = new ArrayList<>();
+        for (String site : PlayerPages.LINK_SITES) {
+            String h = l.links().get(site);
+            if (h != null && !h.isBlank()) sites.add(site);
+        }
+        boolean conn = dc || !sites.isEmpty() || mine();
+        boolean discBadges = dc && d.badges() != null && !d.badges().isEmpty();
+        float dRow = dc ? 40 + (discBadges ? 20 : 0) : 0;
+        float connH = !conn ? 0 : 16 + 11 + 7 + (dc ? dRow + 5 : 0) + sites.size() * 27 + (!dc && sites.isEmpty() ? 12 : 0);
+        float sinceH = page.created() > 0 ? 16 + 11 + 7 + 12 : 0;
+        float h = PAD + 11 + 7 + lines.size() * 13 + sinceH + connH + PAD - 2;
+        cardBg(g, x, y, w, h, a);
+        float cy = y + PAD;
+        // bio
+        float bioTop = cy;
+        label(g, "Bio", x + PAD, cy, a);
+        cy += 18;
+        for (String line : lines) {
+            Draw.text(g, line, x + PAD, cy, 0.95f, Draw.withAlpha(empty ? Theme.TEXT_MUTED : Theme.TEXT, a));
+            cy += 13;
+        }
+        editable("about", x + PAD - 6, bioTop - 5, w - PAD * 2 + 12, cy - bioTop + 6, true);
+        // ancienneté
+        if (page.created() > 0) {
+            cy += 16;
+            label(g, "Member since", x + PAD, cy, a);
+            cy += 18;
+            Draw.text(g, JOINED.format(Instant.ofEpochMilli(page.created()).atZone(ZoneId.systemDefault())), x + PAD, cy, 0.95f, Draw.withAlpha(Theme.TEXT, a));
+            cy += 12;
+        }
+        // connexions
+        if (conn) {
+            cy += 16;
+            float connTop = cy;
+            label(g, "Connections", x + PAD, cy, a);
+            cy += 18;
+            float rx = x + PAD, rw = w - PAD * 2;
+            if (dc) {
+                discordRow(g, d, rx, cy, rw, dRow, discBadges, mx, my, a);
+                cy += dRow + 5;
+            }
+            Screen back = host();
+            for (String site : sites) {
+                String handle = l.links().get(site), url = linkUrl(site, handle);
+                String name = PlayerPages.LINK_NAMES[java.util.Arrays.asList(PlayerPages.LINK_SITES).indexOf(site)];
+                boolean on = !editing && over(mx, my, rx, cy, rw, 22);
+                float k = hv("link" + site, on);
+                Draw.rrect(g, rx, cy, rw, 22, 8, Draw.withAlpha(Draw.lerpColor(Theme.ROW, 0x333333, k), a));
+                Draw.text(g, name, rx + 10, cy + 7, 0.92f, Draw.withAlpha(Theme.TEXT, a));
+                Draw.text(g, fit(handle, 0.85f, rw - Draw.width(name, 0.92f) - 44), rx + 18 + Draw.width(name, 0.92f), cy + 7.6f, 0.85f,
+                        Draw.withAlpha(Theme.TEXT_MUTED, a));
+                // la flèche dit que le lien sort du jeu
+                Draw.text(g, "↗", rx + rw - 16 + 1.5f * k, cy + 6.5f - 1.5f * k, 0.95f, Draw.withAlpha(k > 0.5f ? Theme.TEXT : Theme.TEXT_MUTED, a));
+                if (on) tip = url;
+                hit(rx, Math.max(bodyY, cy), rw, 22, () -> minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmLinkScreen(ok -> {
+                    if (ok) net.minecraft.util.Util.getPlatform().openUri(url);
+                    minecraft.setScreen(back);
+                }, url, true)));
+                pointer |= on;
+                cy += 27;
+            }
+            if (!dc && sites.isEmpty()) {
+                Draw.text(g, "Add YouTube, Twitch and more in Edit profile.", x + PAD, cy, 0.88f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+                cy += 12;
+            }
+            editable("connections", x + PAD - 6, connTop - 5, w - PAD * 2 + 12, cy - connTop + 2, true);
+        }
+        return h;
+    }
+
+    /** Petit intitulé de rubrique, comme ceux d'un profil Discord. */
+    private void label(GuiGraphics g, String s, float x, float y, float a) {
+        Draw.text(g, s, x, y, 0.8f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+    }
+
+    /** Connexion Discord : teintée de la couleur du compte, avatar, nom, pseudo, badges, copie du pseudo. */
+    private void discordRow(GuiGraphics g, PlayerPages.Discord d, float x, float y, float w, float h, boolean badges, int mx, int my, float a) {
+        int col = d.accent() >= 0 ? d.accent() : BLURPLE;
+        Draw.rrect(g, x, y, w, h, 10, Draw.withAlpha(Draw.lerpColor(Theme.ROW, col, 0.22f), a));
+        float as = 26, ax = x + 8, ay = y + 7;
+        Anim av = d.avatar() == null ? null : PlayerPages.remoteImage(d.avatar());
+        if (av != null && !av.failed() && !av.frames().isEmpty()) {
+            Draw.image(g, av.at(0), ax, ay, as, as, av.w(), av.h(), 0, 0, av.w(), av.h(), Draw.withAlpha(0xFFFFFF, a));
+        } else {
+            Draw.rrect(g, ax, ay, as, as, as / 2, Draw.withAlpha(col, a));
+            String n = d.name() == null || d.name().isBlank() ? d.username() : d.name();
+            if (n != null && !n.isEmpty()) Draw.centered(g, n.substring(0, 1).toUpperCase(Locale.ROOT), ax + as / 2, ay + as / 2 - 4, 1f, Draw.withAlpha(0xFFFFFF, a));
+        }
+        Anim deco = d.decoration() == null ? null : PlayerPages.remoteImage(d.decoration());
+        if (deco != null && !deco.failed() && !deco.frames().isEmpty()) {
+            float ds = as * 1.2f;
+            Draw.image(g, deco.at(now()), ax - (ds - as) / 2, ay - (ds - as) / 2, ds, ds, deco.w(), deco.h(), 0, 0, deco.w(), deco.h(), Draw.withAlpha(0xFFFFFF, a));
+        }
+        float copyW = Draw.width("Copy", 0.9f) + 34;
+        String name = d.name() == null || d.name().isBlank() ? d.username() : d.name();
+        float tx = ax + as + 10, room = x + w - 8 - copyW - 8 - tx;
+        Draw.text(g, fit(name, 0.95f, room), tx, y + 9, 0.95f, Draw.withAlpha(Theme.TEXT, a));
+        String sub = "@" + d.username() + "  ·  Discord" + (mine() && !(editing ? showDiscord : page.showDiscord()) ? "  ·  only you" : "");
+        Draw.text(g, fit(sub, 0.8f, room), tx, y + 22, 0.8f, Draw.withAlpha(Theme.TEXT_DIM, a));
+        String user = d.username();
+        pill(g, "dcopy", x + w - 8 - copyW, y + 11, "Copy", Icons.COPY, false, mx, my, a, () -> {
+            minecraft.keyboardHandler.setClipboard(user);
+            say("Discord username copied", false);
+            click(1.2f);
+        });
+        if (badges) {
+            float bx = tx, by = y + 39;
+            for (String b : d.badges()) {
+                float bw = Draw.width(b, 0.75f) + 14;
+                if (bx + bw > x + w - 8) break;
+                Draw.rrect(g, bx, by, bw, 14, 7, Draw.withAlpha(0x000000, 0.28f * a));
+                Draw.text(g, b, bx + 7, by + 3.8f, 0.75f, Draw.withAlpha(Theme.TEXT, 0.85f * a));
+                bx += bw + 4;
+            }
+        }
+    }
+
+    /**
+     * Pastilles qui passent à la ligne : point de couleur et nom, infobulle au survol. Avec draw faux, mesure
+     * seulement. Renvoie la hauteur occupée.
+     */
+    private float chips(GuiGraphics g, int n, java.util.function.IntFunction<String> name, java.util.function.IntUnaryOperator color,
+                        java.util.function.IntFunction<String> tipOf, float x, float y, float w, int mx, int my, float a, boolean draw) {
+        if (n == 0) return 0;
+        float cx = x + PAD, cy = y, ch = 18;
+        for (int i = 0; i < n; i++) {
+            String label = name.apply(i);
+            float cw = Draw.width(label, 0.85f) + 26;
+            if (cx + cw > x + w - PAD && cx > x + PAD) {
+                cx = x + PAD;
+                cy += ch + 5;
+            }
+            if (draw) {
+                boolean hv = over(mx, my, cx, cy, cw, ch);
+                int col = color.applyAsInt(i);
+                float k = hv("chip" + label + i, hv);
+                Draw.rrect(g, cx, cy, cw, ch, ch / 2, Draw.withAlpha(Draw.lerpColor(Theme.ROW, 0x333333, k), a));
+                Draw.rrect(g, cx + 8, cy + ch / 2 - 3, 6, 6, 3, Draw.withAlpha(col, a));
+                Draw.text(g, label, cx + 18, cy + 5.5f, 0.85f, Draw.withAlpha(Theme.TEXT, a));
+                if (hv) tip = tipOf.apply(i);
+            }
+            cx += cw + 5;
+        }
+        return cy + ch - y;
     }
 
     /** Nom affiché, couleur et infobulle d'un cosmétique du profil. */
@@ -675,104 +1135,6 @@ public class ProfileScreen extends SubScreen {
             return new String[]{"Imported cape", String.valueOf(0xD7DCE5), "Cape  ·  Imported"};
         }
         return new String[]{label, String.valueOf(Theme.TEXT_DIM), label};
-    }
-
-    /** Colonne droite : skin 3D et poses, statistiques, badges, Discord. Retourne la hauteur. */
-    private float rightColumn(GuiGraphics g, Look l, float x, float y0, float w, int mx, int my, float a) {
-        float y = y0;
-        // skin
-        float sh = 128;
-        card(g, x, y, w, sh, null, null, a);
-        skinX = x;
-        skinY = y;
-        skinW = w;
-        skinH = sh - 26;
-        g.enableScissor((int) x, (int) y, (int) (x + w), (int) (y + sh - 26));
-        renderSkin(g, x + 8, y + 6, x + w - 8, y + sh - 26);
-        g.disableScissor();
-        pointer |= inside(mx, my, x, y, w, sh - 26) && my >= bodyY && my < bodyY + bodyH;
-        float py = y + sh - 20;
-        Draw.text(g, PlayerPages.POSE_NAMES[pose], x + 10, py + 1, 0.75f, Draw.withAlpha(Theme.TEXT_DIM, a));
-        for (int i = PlayerPages.POSES.length - 1; i >= 0; i--) {
-            int idx = i;
-            float dx = x + w - 14 - (PlayerPages.POSES.length - 1 - i) * 12, dy = py + 4;
-            boolean on = i == pose, hv = inside(mx, my, dx - 5, dy - 5, 10, 10) && my >= bodyY && my < bodyY + bodyH;
-            Draw.rrect(g, dx - (on ? 3 : 2), dy - (on ? 3 : 2), on ? 6 : 4, on ? 6 : 4, on ? 3 : 2,
-                    Draw.withAlpha(on ? acc() : hv ? Theme.TEXT_DIM : Theme.TEXT_MUTED, a));
-            if (hv) tip = PlayerPages.POSE_NAMES[i];
-            hit(dx - 5, dy - 5, 10, 10, () -> {
-                pose = idx;
-                click(1.05f);
-            });
-            pointer |= hv;
-        }
-        y += sh + GAP;
-        // statistiques
-        if (l.shows(Look.SHOW_STATS)) {
-            var s = page.stats();
-            String[][] cells = {{"Playtime", playtime(s.playtime())}, {"K/D", s.kd()}, {"Kills", String.valueOf(s.kills())},
-                    {"Deaths", String.valueOf(s.deaths())}, {"Best streak", String.valueOf(s.bestStreak())}};
-            float ch = 22 + 3 * 26 + 2;
-            float cy = card(g, x, y, w, ch, "Stats", "Counted by Paranoia", a);
-            float cw = (w - 20 - 6) / 2;
-            for (int i = 0; i < cells.length; i++) {
-                float cx = x + 10 + (i % 2) * (cw + 6), yy = cy + (i / 2) * 26;
-                Draw.rrect(g, cx, yy, cw, 22, 5, Draw.withAlpha(Theme.ROW, 0.85f * a));
-                Draw.text(g, cells[i][1], cx + 7, yy + 3, 1f, Draw.withAlpha(Theme.TEXT, a));
-                Draw.text(g, cells[i][0], cx + 7, yy + 13, 0.65f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-            }
-            y += ch + GAP;
-        }
-        // badges
-        if (l.shows(Look.SHOW_BADGES)) {
-            List<Badge> bs = page.badges();
-            float rows = bs.isEmpty() ? 1 : bs.size();
-            float ch = 22 + Math.min(8, rows) * 15 + 4;
-            float cy = card(g, x, y, w, ch, "Badges", String.valueOf(bs.size()), a);
-            if (bs.isEmpty()) Draw.text(g, "None yet", x + 10, cy + 2, 0.78f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-            for (int i = 0; i < Math.min(8, bs.size()); i++) {
-                Badge b = bs.get(i);
-                float by = cy + i * 15;
-                boolean hv = inside(mx, my, x + 6, by - 1, w - 12, 14) && my >= bodyY && my < bodyY + bodyH;
-                if (hv) Draw.rrect(g, x + 6, by - 1, w - 12, 14, 4, Draw.withAlpha(Theme.ROW, a));
-                Draw.rrect(g, x + 11, by + 3, 6, 6, 3, Draw.withAlpha(b.color(), a));
-                Draw.text(g, b.name(), x + 22, by + 2, 0.8f, Draw.withAlpha(Theme.TEXT, a));
-                String r = Badge.RARITY[Math.max(0, Math.min(3, b.rarity()))];
-                Draw.text(g, r, x + w - 10 - Draw.width(r, 0.68f), by + 2.6f, 0.68f, Draw.withAlpha(b.color(), 0.85f * a));
-                if (hv) tip = b.desc();
-            }
-            y += ch + GAP;
-        }
-        // Discord
-        PlayerPages.Discord d = page.discord();
-        if (d != null && (page.showDiscord() || mine())) {
-            float ch = 22 + 34 + (d.badges() == null || d.badges().isEmpty() ? 0 : 16) + 4;
-            float cy = card(g, x, y, w, ch, "Discord", mine() && !page.showDiscord() ? "Only you" : null, a);
-            float as = 28;
-            Anim av = d.avatar() == null ? null : PlayerPages.remoteImage(d.avatar());
-            Draw.rrect(g, x + 10, cy, as, as, as / 2, Draw.withAlpha(Theme.ROW, a));
-            if (av != null && !av.failed() && !av.frames().isEmpty())
-                Draw.image(g, av.at(0), x + 10, cy, as, as, av.w(), av.h(), 0, 0, av.w(), av.h(), Draw.withAlpha(0xFFFFFF, a));
-            Anim deco = d.decoration() == null ? null : PlayerPages.remoteImage(d.decoration());
-            if (deco != null && !deco.failed() && !deco.frames().isEmpty()) {
-                float ds = as * 1.2f;
-                Draw.image(g, deco.at(now()), x + 10 - (ds - as) / 2, cy - (ds - as) / 2, ds, ds, deco.w(), deco.h(), 0, 0, deco.w(), deco.h(), Draw.withAlpha(0xFFFFFF, a));
-            }
-            Draw.text(g, fit(d.name() == null ? d.username() : d.name(), 1f, w - as - 30), x + 10 + as + 8, cy + 4, 1f, Draw.withAlpha(Theme.TEXT, a));
-            Draw.text(g, "@" + d.username(), x + 10 + as + 8, cy + 16, 0.75f, Draw.withAlpha(Theme.TEXT_DIM, a));
-            if (d.badges() != null && !d.badges().isEmpty()) {
-                float bx = x + 10, by = cy + as + 6;
-                for (String b : d.badges()) {
-                    float bw = Draw.width(b, 0.68f) + 10;
-                    if (bx + bw > x + w - 10) break;
-                    Draw.rrect(g, bx, by, bw, 12, 4, Draw.withAlpha(Theme.ROW, a));
-                    Draw.text(g, b, bx + 5, by + 2.8f, 0.68f, Draw.withAlpha(Theme.TEXT_DIM, a));
-                    bx += bw + 4;
-                }
-            }
-            y += ch + GAP;
-        }
-        return y - y0;
     }
 
     private long now() {
@@ -810,8 +1172,9 @@ public class ProfileScreen extends SubScreen {
         privateMode = l.privateMode();
         showcase = l.showcase();
         bgType = Math.max(0, java.util.Arrays.asList(PlayerPages.BG_TYPES).indexOf(l.bgType()));
-        bg1 = l.bg1() >= 0 ? l.bg1() : color1(l);
-        bg2 = l.bg2() >= 0 ? l.bg2() : color2(l);
+        // -1 : fond par défaut (surface de la DA) tant que le joueur ne choisit pas de couleur
+        bg1 = l.bg1();
+        bg2 = l.bg2();
         frame = Math.max(0, java.util.Arrays.asList(PlayerPages.FRAMES).indexOf(l.frame()));
         accent = l.accent() >= 0 ? l.accent() : Theme.accent();
         cardStyle = l.cardStyle();
@@ -822,54 +1185,13 @@ public class ProfileScreen extends SubScreen {
         links.clear();
         links.putAll(l.links());
 
-        String[] titles = new String[page.badges().size() + 1];
-        titles[0] = "None";
-        for (int i = 0; i < page.badges().size(); i++) titles[i + 1] = page.badges().get(i).name();
-
-        List<Rows.Row> rows = new ArrayList<>();
-        rows.add(new Section("Background"));
-        rows.add(new Rows.Choice("Style", new String[]{"Color", "Gradient", "Image"}, () -> bgType, i -> bgType = i));
-        rows.add(new Rows.ColorRow("Color", () -> bg1, v -> bg1 = v));
-        rows.add(new Rows.ColorRow("Second color", () -> bg2, v -> bg2 = v));
-        rows.add(new Rows.Button(page.look() != null && page.look().background() != null ? "Replace image" : "Background image",
-                "PNG or GIF, 512 KB", Icons.IMAGE, () -> upload("background")));
-        rows.add(new Section("Style"));
-        rows.add(new Rows.ColorRow("Accent", () -> accent, v -> accent = v));
-        rows.add(new Rows.Choice("Cards", Look.CARD_STYLES, () -> cardStyle, i -> cardStyle = i));
-        rows.add(new Rows.Slider("Card opacity", null, 0, 100, 5, () -> cardAlpha, v -> cardAlpha = (int) Math.round(v), v -> Math.round(v) + " %"));
-        rows.add(new Rows.Choice("Corners", Look.RADII, () -> radius, i -> radius = i));
-        rows.add(new Section("Avatar and title"));
-        rows.add(new Rows.Choice("Frame", PlayerPages.FRAME_NAMES, () -> frame, i -> frame = i));
-        rows.add(new Rows.Choice("Title", titles, () -> titleIdx, i -> titleIdx = i));
-        rows.add(new Rows.TextField("Status", "What are you up to", 48, () -> status, v -> status = v));
-        rows.add(new Rows.TextField("Bio", "A few words about you", 160, () -> bio, v -> bio = v));
-        rows.add(new Rows.Choice("Skin pose", PlayerPages.POSE_NAMES, () -> pose, i -> pose = i));
-        rows.add(new Section("Showcase"));
-        rows.add(new Rows.Button(page.banner() == null ? "Banner" : "Replace banner", "PNG or GIF, 512 KB, 24 frames", Icons.IMAGE, () -> upload("banner")));
-        if (page.banner() != null) rows.add(new Rows.Button("Remove banner", null, Icons.TRASH, () -> remove("banner")));
-        rows.add(new Rows.Button(page.visual() == null ? "Picture" : "Replace picture", "Shown when there is no banner", Icons.IMAGE, () -> upload("visual")));
-        if (page.visual() != null) rows.add(new Rows.Button("Remove picture", null, Icons.TRASH, () -> remove("visual")));
-        rows.add(new Rows.TextField("Caption", "Under the picture", 60, () -> caption, v -> caption = v));
-        rows.add(new Rows.Toggle("Cosmetics", null, () -> (showcase & Look.SHOW_COSMETICS) != 0, v -> showcase = v ? showcase | Look.SHOW_COSMETICS : showcase & ~Look.SHOW_COSMETICS));
-        rows.add(new Rows.Toggle("Stats", null, () -> (showcase & Look.SHOW_STATS) != 0, v -> showcase = v ? showcase | Look.SHOW_STATS : showcase & ~Look.SHOW_STATS));
-        rows.add(new Rows.Toggle("Badges", null, () -> (showcase & Look.SHOW_BADGES) != 0, v -> showcase = v ? showcase | Look.SHOW_BADGES : showcase & ~Look.SHOW_BADGES));
-        rows.add(new Rows.Toggle("Skin history", null, () -> (showcase & Look.SHOW_SKINS) != 0, v -> showcase = v ? showcase | Look.SHOW_SKINS : showcase & ~Look.SHOW_SKINS));
-        if (page.discord() != null) rows.add(new Rows.Toggle("Discord", "Name, avatar and badges", () -> showDiscord, v -> showDiscord = v));
-        rows.add(new Section("Links"));
-        for (int i = 0; i < PlayerPages.LINK_SITES.length; i++) {
-            String site = PlayerPages.LINK_SITES[i];
-            rows.add(new Rows.TextField(PlayerPages.LINK_NAMES[i], "Username", 30, () -> links.getOrDefault(site, ""), v -> {
-                if (v.isBlank()) links.remove(site);
-                else links.put(site, v.trim());
-            }));
-        }
-        rows.add(new Section("Privacy"));
-        rows.add(new Rows.Choice("Visible to", new String[]{"Everyone", "Friends"}, () -> privateMode ? 1 : 0, i -> privateMode = i == 1));
-        editPanel.setRows(rows);
+        editKey = null;
+        draftAtStart = draftKey();
         click(1.1f);
     }
 
     private void upload(String kind) {
+        reopenKey = editKey;
         PlayerPages.pickAndUpload(kind, err -> {
             say(err == null ? "Picture updated" : err, err != null);
             if (err == null) {
@@ -897,20 +1219,222 @@ public class ProfileScreen extends SubScreen {
             else editing = true;
         });
         editing = false;
+        editKey = null;
         editPanel.focus(null);
         Config.save();
         click(1.2f);
     }
 
+    /** Tiroir des réglages de l'élément choisi. */
     private void editDrawer(GuiGraphics g, int mx, int my, float a) {
         float e = Draw.clamp01(drawer.value);
-        float dx = wx + ww - 8 - DRAWER_W * e, dy = wy + HEAD_Y + 60, dh = wy + wh - 8 - dy;
-        Draw.rrect(g, dx, dy, DRAWER_W, dh, 8, Draw.withAlpha(Theme.PANEL, 0.97f * a * e));
-        Draw.ring(g, dx, dy, DRAWER_W, dh, 8, Draw.withAlpha(0xFFFFFF, 0.08f * a * e));
-        Draw.text(g, "Edit profile", dx + 10, dy + 7, 0.95f, Draw.withAlpha(Theme.TEXT, a * e));
-        Draw.text(g, "Live preview", dx + DRAWER_W - 10 - Draw.width("Live preview", 0.68f), dy + 8.5f, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, a * e));
-        hit(dx, dy, DRAWER_W, dh, () -> {});
-        editPanel.render(g, dx + 2, dy + 20, DRAWER_W - 4, dh - 22, mx, my, a * e);
+        float dx = wx + ww - 8 - DRAWER_W * e, dy = bodyY, dh = wy + wh - 12 - dy;
+        Draw.rrect(g, dx, dy, DRAWER_W, dh, 10, Draw.withAlpha(Theme.TILE, 0.98f * a * e));
+        Draw.ring(g, dx, dy, DRAWER_W, dh, 10, Draw.withAlpha(0xFFFFFF, 0.1f * a * e));
+        Draw.text(g, Draw.title(targetName(drawerKey)), dx + 12, dy + 11 + CAP_ABOVE * 0.32f, 0.32f, Draw.withAlpha(Theme.TEXT, a * e));
+        chromeDraw = true;
+        float cs = 18, cx = dx + DRAWER_W - 10 - cs, cy = dy + 8;
+        boolean on = inside(mx, my, cx, cy, cs, cs);
+        float k = hv("drawerClose", on);
+        Draw.rrect(g, cx, cy, cs, cs, cs / 2, Draw.withAlpha(Draw.lerpColor(0x272727, 0x3A3A3A, k), a * e));
+        Draw.centered(g, "×", cx + cs / 2, cy + 4.5f, 1f, Draw.withAlpha(Theme.TEXT, a * e));
+        hit(cx, cy, cs, cs, () -> select(null));
+        pointer |= on;
+        chromeDraw = false;
+        editPanel.render(g, dx + 2, dy + 32, DRAWER_W - 4, dh - 34, mx, my, a * e);
+    }
+
+    // ---- mode édition : on clique ce qu'on veut changer, puis on enregistre
+
+    /** Zones modifiables de cette image : x, y, w, h, clé, dans le corps (défilant) ou non. */
+    private final List<Object[]> targets = new ArrayList<>();
+    /** Élément en cours de modification, et le dernier (pour le titre du tiroir pendant qu'il se referme). */
+    private String editKey, drawerKey;
+    private String draftAtStart = "";
+    /** Pendant le dessin de la barre d'enregistrement et du tiroir : leurs boutons restent cliquables. */
+    private boolean chromeDraw;
+    private String reopenKey;
+
+    private void editable(String key, float x, float y, float w, float h, boolean body) {
+        if (editing) targets.add(new Object[]{x, y, w, h, key, body});
+    }
+
+    /** Zone modifiable sous la souris : la plus petite qui la contient. */
+    private String targetAt(double mx, double my) {
+        String best = null;
+        float area = Float.MAX_VALUE;
+        for (Object[] t : targets) {
+            float x = (float) t[0], y = (float) t[1], w = (float) t[2], h = (float) t[3];
+            if ((boolean) t[5] && (my < bodyY || my >= bodyY + bodyH)) continue;
+            if (inside(mx, my, x, y, w, h) && w * h < area) {
+                area = w * h;
+                best = (String) t[4];
+            }
+        }
+        return best;
+    }
+
+    /** Contours des zones modifiables : discret au repos, net au survol, plein sur l'élément choisi. */
+    private void editOverlays(GuiGraphics g, int mx, int my, float a, boolean body) {
+        String over = drawerOpenAt(mx, my) ? null : targetAt(mx, my);
+        for (Object[] t : targets) {
+            if ((boolean) t[5] != body) continue;
+            float x = (float) t[0], y = (float) t[1], w = (float) t[2], h = (float) t[3];
+            String key = (String) t[4];
+            boolean sel = key.equals(editKey), on = key.equals(over);
+            float k = hv("edit" + key, on || sel);
+            Draw.ring(g, x - 2, y - 2, w + 4, h + 4, 9, Draw.withAlpha(0xFFFFFF, (sel ? 0.9f : 0.1f + 0.45f * k) * a));
+            if (on && !sel) {
+                String lbl = "Edit";
+                float cw = Draw.width(lbl, 0.78f) + 24, cx = x + w - cw - 4, cy = y + 4;
+                Draw.rrect(g, cx, cy, cw, 15, 7.5f, Draw.withAlpha(0xFFFFFF, k * a));
+                Draw.icon(g, Icons.PENCIL, cx + 9, cy + 7.5f, 7, Draw.withAlpha(0x000000, k * a));
+                Draw.text(g, lbl, cx + 16, cy + 4, 0.78f, Draw.withAlpha(0x000000, k * a));
+            }
+            if (on) pointer = true;
+        }
+    }
+
+    private boolean drawerOpenAt(double mx, double my) {
+        if (drawer.value < 0.5f) return false;
+        float dx = wx + ww - 8 - DRAWER_W;
+        return inside(mx, my, dx, bodyY, DRAWER_W, wy + wh - 12 - bodyY);
+    }
+
+    /** Barre du bas en mode édition : état des changements, style de page, annuler, enregistrer. */
+    private void saveBar(GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
+        chromeDraw = true;
+        float h = 26;
+        Draw.rrect(g, x, y, w, h, h / 2, Draw.withAlpha(0x0A0A0A, 0.96f * a));
+        Draw.ring(g, x, y, w, h, h / 2, Draw.withAlpha(0xFFFFFF, 0.1f * a));
+        boolean dirty = !draftKey().equals(draftAtStart);
+        float bx = x + w - 4;
+        bx -= Draw.width("Save", 0.9f) + 34;
+        pill(g, "barSave", bx, y + 4, "Save", Icons.CHECK, true, mx, my, a, this::save);
+        bx -= Draw.width("Cancel", 0.9f) + 24 + 6;
+        pill(g, "barCancel", bx, y + 4, "Cancel", null, false, mx, my, a, this::cancelEdit);
+        bx -= Draw.width("Page style", 0.9f) + 34 + 6;
+        pill(g, "barStyle", bx, y + 4, "Page style", Icons.PALETTE, false, mx, my, a, () -> select("page"));
+        String msg = dirty ? "You have unsaved changes" : "Click any part of your profile to change it";
+        Draw.text(g, fit(msg, 0.9f, bx - x - 26), x + 14, y + 9, 0.9f, Draw.withAlpha(dirty ? Theme.TEXT : Theme.TEXT_DIM, a));
+        chromeDraw = false;
+    }
+
+    /** État du brouillon, pour savoir s'il reste des changements à enregistrer. */
+    private String draftKey() {
+        return look() + "|" + bio + "|" + caption + "|" + pose + "|" + showDiscord;
+    }
+
+    private void cancelEdit() {
+        editing = false;
+        editKey = null;
+        editPanel.focus(null);
+        click(0.9f);
+    }
+
+    /** Ouvre le tiroir sur un élément, avec seulement ses réglages. */
+    private void select(String key) {
+        if (key == null) {
+            editKey = null;
+            editPanel.focus(null);
+            return;
+        }
+        if (key.equals(editKey)) return;
+        editKey = drawerKey = key;
+        List<Rows.Row> rows = rowsFor(key);
+        editPanel.setRows(rows);
+        editPanel.focus(null);
+        for (Rows.Row r : rows) {
+            if (r instanceof Rows.TextField f) {
+                editPanel.focus(f);
+                break;
+            }
+        }
+        click(1.1f);
+    }
+
+    private static String targetName(String key) {
+        return switch (key == null ? "" : key) {
+            case "banner" -> "Banner";
+            case "avatar" -> "Avatar frame";
+            case "name" -> "Title";
+            case "status" -> "Status";
+            case "about" -> "Bio";
+            case "connections" -> "Connections";
+            case "skin" -> "Skin";
+            case "skins" -> "Skin history";
+            case "cosmetics" -> "Cosmetics";
+            case "badges" -> "Badges";
+            case "picture" -> "Picture";
+            case "stats" -> "Stats";
+            default -> "Page style";
+        };
+    }
+
+    private Rows.Toggle showRow(String label, int flag) {
+        return new Rows.Toggle(label, null, () -> (showcase & flag) != 0, v -> showcase = v ? showcase | flag : showcase & ~flag);
+    }
+
+    private Rows.Choice titleRow() {
+        String[] titles = new String[page.badges().size() + 1];
+        titles[0] = "None";
+        for (int i = 0; i < page.badges().size(); i++) titles[i + 1] = page.badges().get(i).name();
+        return new Rows.Choice("Title", titles, () -> titleIdx, i -> titleIdx = i);
+    }
+
+    /** Réglages de l'élément choisi. */
+    private List<Rows.Row> rowsFor(String key) {
+        List<Rows.Row> rows = new ArrayList<>();
+        switch (key) {
+            case "banner" -> {
+                rows.add(new Rows.Button(page.banner() == null ? "Upload a banner" : "Replace banner", "PNG or GIF, 512 KB, 24 frames", Icons.IMAGE, () -> upload("banner")));
+                if (page.banner() != null) rows.add(new Rows.Button("Remove banner", null, Icons.TRASH, () -> remove("banner")));
+                rows.add(new Rows.ColorRow("Color without image", () -> accent, v -> accent = v));
+            }
+            case "avatar" -> rows.add(new Rows.Choice("Frame", PlayerPages.FRAME_NAMES, () -> frame, i -> frame = i));
+            case "name" -> rows.add(titleRow());
+            case "status" -> rows.add(new Rows.TextField("Status", "What are you up to", 48, () -> status, v -> status = v));
+            case "about" -> rows.add(new Rows.TextField("Bio", "A few words about you", 160, () -> bio, v -> bio = v));
+            case "connections" -> {
+                if (page.discord() != null) rows.add(new Rows.Toggle("Show Discord", "Everyone sees your Discord name and badges", () -> showDiscord, v -> showDiscord = v));
+                for (int i = 0; i < PlayerPages.LINK_SITES.length; i++) {
+                    String site = PlayerPages.LINK_SITES[i];
+                    rows.add(new Rows.TextField(PlayerPages.LINK_NAMES[i], "Username", 30, () -> links.getOrDefault(site, ""), v -> {
+                        if (v.isBlank()) links.remove(site);
+                        else links.put(site, v.trim());
+                    }));
+                }
+            }
+            case "skin" -> rows.add(new Rows.Choice("Pose", PlayerPages.POSE_NAMES, () -> pose, i -> pose = i));
+            case "skins" -> rows.add(showRow("Show skin history", Look.SHOW_SKINS));
+            case "cosmetics" -> rows.add(showRow("Show cosmetics", Look.SHOW_COSMETICS));
+            case "badges" -> {
+                rows.add(showRow("Show badges", Look.SHOW_BADGES));
+                rows.add(titleRow());
+            }
+            case "stats" -> rows.add(showRow("Show stats", Look.SHOW_STATS));
+            case "picture" -> {
+                rows.add(new Rows.Button(page.visual() == null ? "Upload a picture" : "Replace picture", "PNG or GIF, 512 KB", Icons.IMAGE, () -> upload("visual")));
+                if (page.visual() != null) rows.add(new Rows.Button("Remove picture", null, Icons.TRASH, () -> remove("visual")));
+                rows.add(new Rows.TextField("Caption", "Under the picture", 60, () -> caption, v -> caption = v));
+            }
+            default -> {
+                rows.add(new Section("Background"));
+                rows.add(new Rows.Choice("Style", new String[]{"Color", "Gradient", "Image"}, () -> bgType, i -> bgType = i));
+                rows.add(new Rows.ColorRow("Color", () -> bg1 < 0 ? Theme.PANEL : bg1, v -> bg1 = v));
+                rows.add(new Rows.ColorRow("Second color", () -> bg2 < 0 ? Theme.PANEL : bg2, v -> bg2 = v));
+                rows.add(new Rows.Button(page.look() != null && page.look().background() != null ? "Replace image" : "Background image",
+                        "PNG or GIF, 512 KB", Icons.IMAGE, () -> upload("background")));
+                rows.add(new Section("Cards"));
+                rows.add(new Rows.ColorRow("Accent", () -> accent, v -> accent = v));
+                rows.add(new Rows.Choice("Cards", Look.CARD_STYLES, () -> cardStyle, i -> cardStyle = i));
+                rows.add(new Rows.Slider("Card opacity", null, 0, 100, 5, () -> cardAlpha, v -> cardAlpha = (int) Math.round(v), v -> Math.round(v) + " %"));
+                rows.add(new Rows.Choice("Corners", Look.RADII, () -> radius, i -> radius = i));
+                rows.add(new Section("Privacy"));
+                rows.add(new Rows.Choice("Visible to", new String[]{"Everyone", "Friends"}, () -> privateMode ? 1 : 0, i -> privateMode = i == 1));
+            }
+        }
+        return rows;
     }
 
     // ======================================================================= utilitaires
@@ -957,24 +1481,30 @@ public class ProfileScreen extends SubScreen {
         if (reopenEditor && page != null && !page.failed()) {
             reopenEditor = false;
             startEdit();
+            if (reopenKey != null) select(reopenKey);
         }
     }
 
     @Override
     protected boolean clickPage(double mx, double my) {
-        if (editing && drawer.value > 0.5f) {
-            float dx = wx + ww - 8 - DRAWER_W, dy = wy + HEAD_Y + 60;
-            if (inside(mx, my, dx, dy, DRAWER_W, wy + wh - 8 - dy)) {
-                editPanel.click(mx, my);
-                return true;
-            }
-        }
+        mouseDown = true;
+        downX = (float) mx;
+        downY = (float) my;
         for (int i = hits.size() - 1; i >= 0; i--) {
             Object[] h = hits.get(i);
             if (inside(mx, my, (float) h[0], (float) h[1], (float) h[2], (float) h[3])) {
                 ((Runnable) h[4]).run();
                 return true;
             }
+        }
+        if (editing) {
+            if (drawerOpenAt(mx, my)) {
+                editPanel.click(mx, my);
+                return true;
+            }
+            // un clic sur un élément l'ouvre dans le tiroir ; ailleurs, referme le tiroir
+            select(targetAt(mx, my));
+            return true;
         }
         if (inside(mx, my, skinX, skinY - scroll.value * 0, skinW, skinH) && my >= bodyY && my < bodyY + bodyH) {
             draggingSkin = true;
@@ -984,25 +1514,26 @@ public class ProfileScreen extends SubScreen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+    protected boolean onDragged(MouseButtonEvent event, double dx, double dy) {
         if (editing && editPanel.drag(event.x(), event.y())) return true;
         if (draggingSkin) {
             yaw.target += (float) dx * 2.2f;
             return true;
         }
-        return super.mouseDragged(event, dx, dy);
+        return super.onDragged(event, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
+    protected boolean onReleased(MouseButtonEvent event) {
         editPanel.release();
         draggingSkin = false;
-        return super.mouseReleased(event);
+        mouseDown = false;
+        return super.onReleased(event);
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        if (editing && mx >= wx + ww - 8 - DRAWER_W) return editPanel.scroll(mx, my, sy);
+    protected boolean onScrolled(double mx, double my, double sx, double sy) {
+        if (editing && drawerOpenAt(mx, my)) return editPanel.scroll(mx, my, sy);
         scrollTarget -= (float) sy * 30;
         return true;
     }
@@ -1018,7 +1549,8 @@ public class ProfileScreen extends SubScreen {
         if (editing) {
             if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
                 if (editPanel.focused() != null) editPanel.focus(null);
-                else editing = false;
+                else if (editKey != null) select(null);
+                else cancelEdit();
                 return true;
             }
             if (editPanel.keyPressed(event.key(), event.modifiers())) return true;
@@ -1029,7 +1561,10 @@ public class ProfileScreen extends SubScreen {
     // ----------------------------------------------------------------------- outils de dev
 
     public void debugEdit() {
-        if (page != null && !page.failed()) startEdit();
+        if (page != null && !page.failed()) {
+            startEdit();
+            select("about");
+        }
     }
 
     public void debugTab(int t) {

@@ -55,7 +55,7 @@ public final class ExtraModules {
 
     // ===================================================================== HUD
 
-    public static final HudModule WATERMARK = Modules.register(new HudModule("watermark", "Watermark", Icons.EYE_LOGO, false, 0.5f, 0.01f,
+    public static final HudModule WATERMARK = Modules.register(new HudModule("watermark", "Watermark", Icons.GHOST, false, 0.5f, 0.01f,
             () -> {
                 Minecraft mc = mc();
                 String server = mc.getCurrentServer() != null ? mc.getCurrentServer().ip : mc.hasSingleplayerServer() ? "Singleplayer" : "Menu";

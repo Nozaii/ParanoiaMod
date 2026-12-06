@@ -8,6 +8,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
 
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import org.joml.Quaternionf;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -22,6 +27,34 @@ public final class Draw {
     private static final Identifier FILL = tex("ui/fill"), RING = tex("ui/ring"), GLOW = tex("ui/glow");
     public static final FontDescription UI_FONT = new FontDescription.Resource(Identifier.fromNamespaceAndPath("aurora", "ui"));
     private static final FontDescription TITLE_FONT = new FontDescription.Resource(Identifier.fromNamespaceAndPath("aurora", "title"));
+    /**
+     * Même police titre, atlas moins suréchantillonné, pour les petites tailles. Les atlas des polices sont lissés
+     * (SmoothFontMixins) : chacun doit rester réduit à l'écran, jamais agrandi, sinon les lettres voisines bavent.
+     */
+    private static final FontDescription TITLE_SMALL_FONT = font("title_s"), TITLE_TINY_FONT = font("title_xs");
+    /** Inter à 2 et 1 de suréchantillonnage (ui_m, ui_s) : sans mipmaps, un atlas trop réduit perd ses traits fins. */
+    private static final FontDescription UI_MEDIUM_FONT = font("ui_m"), UI_SMALL_FONT = font("ui_s");
+    /** Suréchantillonnage des atlas titre (title.json, title_s.json). */
+    private static final float TITLE_OVERSAMPLE = 6f;
+
+    private static FontDescription font(String name) {
+        return new FontDescription.Resource(Identifier.fromNamespaceAndPath("aurora", name));
+    }
+
+    /**
+     * Variante d'atlas pour un texte affiché à ratio pixels réels par unité de police : réduit au plus ×2, pour que
+     * l'échantillonnage lissé touche chaque ligne de texels (sinon le bas d'un « E » ou d'un « L » disparaît).
+     */
+    private static FontDescription variant(FontDescription f, float ratio) {
+        if (TITLE_FONT.equals(f)) return ratio >= 3 ? f : ratio >= 1 ? TITLE_SMALL_FONT : TITLE_TINY_FONT;
+        if (UI_FONT.equals(f)) return ratio >= 2 ? f : ratio >= 1 ? UI_MEDIUM_FONT : UI_SMALL_FONT;
+        return f;
+    }
+
+    /** Plus grande échelle de texte titre affichable sans agrandir son atlas. */
+    public static float maxTitleScale() {
+        return TITLE_OVERSAMPLE / gs();
+    }
     private static final Map<String, Identifier> ICON_CACHE = new HashMap<>();
 
     static Identifier tex(String path) {
@@ -52,10 +85,14 @@ public final class Draw {
         nine(g, RING, 64, 24, x, y, w, h, r, argb);
     }
 
-    /** Halo doux de taille spread autour du rectangle. */
+    /**
+     * Ombre douce de taille spread autour du rectangle. DA Paranoia : surfaces plates, la lumière ne sert pas
+     * à hiérarchiser. Seules les ombres noires restent (élévation des panneaux flottants, HUD) ; les halos
+     * colorés ne sont plus dessinés.
+     */
     public static void glow(GuiGraphics g, float x, float y, float w, float h, float spread, int argb) {
-        // halos discrets : la hiérarchie vient des surfaces et du texte, pas de la lumière
-        argb = withAlpha(argb & 0xFFFFFF, (argb >>> 24) / 255f * 0.4f);
+        if ((argb & 0xFFFFFF) != 0) return;
+        argb = withAlpha(0x000000, (argb >>> 24) / 255f * 0.4f);
         if ((argb >>> 24) < 2) return;
         // texture : 24 de marge + rayon 12 = coin de 36 texels
         float m = spread;
@@ -106,10 +143,10 @@ public final class Draw {
     }
 
     /**
-     * Arrondis sobres : les formes en pilule (interrupteurs, puces) gardent leur forme, les panneaux
-     * et cartes passent à un petit rayon (style épuré, moins « client de cheat »).
+     * Arrondis de la DA Paranoia : grands rayons sur les panneaux et cartes (comme le launcher), les formes
+     * en pilule (interrupteurs, puces) gardent leur forme.
      */
-    public static float radiusScale = 0.4f;
+    public static float radiusScale = 0.75f;
 
     /**
      * Square mode (Minecraft look): while above 0, rounded shapes are drawn with sharp corners and
@@ -180,6 +217,8 @@ public final class Draw {
     /** Icône centrée en (cx, cy), taille en unités GUI. */
     public static void icon(GuiGraphics g, String name, float cx, float cy, float size, int argb) {
         if ((argb >>> 24) == 0) return;
+        // l'emblème fantôme garde ses couleurs (corps blanc, yeux noirs, marque violette) : seule l'opacité suit
+        if (Icons.GHOST.equals(name)) argb = withAlpha(0xFFFFFF, (argb >>> 24) / 255f);
         float s = gs();
         int px = Math.round(size * s);
         boolean small = px <= 36;
@@ -196,7 +235,7 @@ public final class Draw {
         float w = 20, h = 10.5f;
         float c = clamp01(t);
         // piste : gris neutre à l'arrêt (pas de teinte accent en OFF), accent en ON ; la position du bouton suffit à lire l'état
-        int bg = lerpColor(0x2B2A3C, Theme.accent(), c);
+        int bg = lerpColor(0x333333, Theme.accent(), c);
         rrect(g, x, y, w, h, h / 2, withAlpha(bg, alpha));
         if (c < 0.99f) ring(g, x, y, w, h, h / 2, withAlpha(0xFFFFFF, alpha * 0.10f * (1 - c)));
         // anneau unique au passage ON : visible seulement pendant le dépassement du ressort
@@ -205,7 +244,7 @@ public final class Draw {
         float knob = h - 3;
         float stretch = Math.min(3f, Math.abs(vel) * 0.3f);
         float kx = x + 1.5f + c * (w - knob - 3) - (vel > 0 ? stretch : 0);
-        int kc = lerpColor(0xC9C9D8, 0xFFFFFF, c);
+        int kc = lerpColor(0xBFBFBF, 0xFFFFFF, c);
         rrect(g, kx, y + 1.5f, knob + stretch, knob, knob / 2, withAlpha(kc, alpha));
     }
 
@@ -246,6 +285,10 @@ public final class Draw {
         g.pose().pushMatrix();
         g.pose().translate(Math.round(x * s) / s, Math.round(y * s) / s);
         g.pose().scale(scale, scale);
+        // échelle réelle : celle du texte, du zoom des menus (pose) et de l'échelle GUI
+        float ratio = scale * s * (float) Math.hypot(g.pose().m00(), g.pose().m01());
+        FontDescription f = c.getStyle().getFont(), v = variant(f, ratio);
+        if (v != f) c = c.copy().withStyle(st -> st.withFont(v));
         g.drawString(font(), c, 0, 0, argb, false);
         g.pose().popMatrix();
     }
@@ -299,5 +342,16 @@ public final class Draw {
         float k = 1f - (float) Math.exp(-speed * dt);
         float v = cur + (target - cur) * k;
         return Math.abs(target - v) < 0.0005f ? target : v;
+    }
+
+    /**
+     * Rendu 3D d'une entité dans le rectangle (x0, y0) - (x1, y1). Le rendu « image dans l'image » du jeu ignore la
+     * matrice de pose : on y applique nous-mêmes la pose courante (zoom des menus, animation d'ouverture).
+     */
+    public static void entity3d(GuiGraphics g, EntityRenderState state, float scale, Vector3f translation, Quaternionf rot,
+                                Quaternionf cam, float x0, float y0, float x1, float y1) {
+        Vector2f a = g.pose().transformPosition(new Vector2f(x0, y0)), b = g.pose().transformPosition(new Vector2f(x1, y1));
+        float k = (float) Math.hypot(g.pose().m00(), g.pose().m01());
+        g.submitEntityRenderState(state, scale * k, translation, rot, cam, Math.round(a.x), Math.round(a.y), Math.round(b.x), Math.round(b.y));
     }
 }

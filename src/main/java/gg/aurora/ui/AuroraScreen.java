@@ -41,8 +41,8 @@ public class AuroraScreen extends Screen {
     /** Rectangle animé (position, taille, opacité) piloté par ressorts. */
     private static final class Box {
         final Spring x, y, w, h, alpha;
-        final Spring hover = new Spring(0, 320, 0.62f);
-        final Spring press = new Spring(0, 420, 0.5f);
+        final Spring hover = Motion.lift(0);
+        final Spring press = Motion.press(0);
 
         Box(float x, float y, float w, float h, float a) {
             this.x = new Spring(x, 170, 0.8f);
@@ -85,9 +85,9 @@ public class AuroraScreen extends Screen {
     private final Spring titleY = new Spring(0, 150, 0.85f), titleScale = new Spring(1.05f, 150, 0.85f);
     private final Spring barY = new Spring(0, 160, 0.82f);
     private final Spring scroll = new Spring(0, 260, 1f);
-    private final Spring editHover = new Spring(0, 320, 1f), backHover = new Spring(0, 320, 0.7f);
+    private final Spring editHover = Motion.hover(0), backHover = Motion.lift(0);
     private final Spring parX = new Spring(0, 30, 1f), parY = new Spring(0, 30, 1f);
-    private final Spring toastY = new Spring(0, 200, 0.7f);
+    private final Spring toastY = Motion.panel(0);
     private final Map<Module, Spring> knobs = new HashMap<>();
     private final Map<Module, Spring> rowHover = new HashMap<>();
 
@@ -111,7 +111,7 @@ public class AuroraScreen extends Screen {
     public AuroraScreen() {
         super(Component.literal(Theme.NAME));
         for (int i = 0; i < tiles.length; i++) tiles[i] = new Box(0, 0, TILE_W, TILE_H, 1);
-        for (int i = 0; i < bottomHover.length; i++) bottomHover[i] = new Spring(0, 320, 0.62f);
+        for (int i = 0; i < bottomHover.length; i++) bottomHover[i] = Motion.lift(0);
     }
 
     @Override
@@ -448,9 +448,9 @@ public class AuroraScreen extends Screen {
             }
             boolean hv = my >= listY && my < listY + listH && inside(mx, my, innerX, ry, innerW, ROW_H);
             pointer |= hv;
-            Spring rh = rowHover.computeIfAbsent(m, k -> new Spring(0, 320, 1f));
+            Spring rh = rowHover.computeIfAbsent(m, k -> Motion.hover(0));
             rh.update(dt, hv ? 1 : 0);
-            Spring kn = knobs.computeIfAbsent(m, k -> new Spring(k.enabled ? 1 : 0, 300, 0.55f));
+            Spring kn = knobs.computeIfAbsent(m, k -> Motion.knob(k.enabled ? 1 : 0));
             kn.update(dt, m.enabled ? 1 : 0);
 
             float sw = innerW - (maxScroll > 0 ? 6 : 0);
@@ -465,7 +465,7 @@ public class AuroraScreen extends Screen {
                 float gxx = rx + sw - 44, gyy = ry + 2.5f;
                 boolean gh = inside(mx, my, gxx, gyy, 12, 12) && my >= listY && my < listY + listH;
                 pointer |= gh;
-                Spring gs = gearHover.computeIfAbsent(m, k -> new Spring(0, 320, 0.6f));
+                Spring gs = gearHover.computeIfAbsent(m, k -> Motion.lift(0));
                 gs.update(dt, gh ? 1 : 0);
                 if (gs.value > 0.01f) Draw.rrect(g, gxx, gyy, 12, 12, 4, Draw.withAlpha(Theme.tileHover(), Draw.clamp01(gs.value) * ra));
                 g.pose().pushMatrix();
@@ -572,7 +572,7 @@ public class AuroraScreen extends Screen {
 
     private final Map<Module, Spring> gearHover = new HashMap<>();
     private final Map<Module, float[]> gearRects = new HashMap<>();
-    private final Spring modalOpen = new Spring(0, 220, 0.78f);
+    private final Spring modalOpen = Motion.panel(0);
     private Module modalModule;
     private boolean modalPointer;
     private final RowPanel modalRows = new RowPanel(() -> frameDt, new RowPanel.Callbacks() {
@@ -625,7 +625,7 @@ public class AuroraScreen extends Screen {
         if (a < 0.01f) return false;
         Module m = modalModule;
         modalPointer = false;
-        g.fill(0, 0, width, height, Draw.withAlpha(0x05040C, 0.55f * a));
+        g.fill(0, 0, width, height, Draw.withAlpha(0x0A0A0A, 0.55f * a));
         float content = 0;
         if (m != null) for (Rows.Row r : modalRows.rows()) content += r.height() + 4;
         mW = Math.min(260, width - 40);

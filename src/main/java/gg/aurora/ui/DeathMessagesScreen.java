@@ -82,18 +82,18 @@ public class DeathMessagesScreen extends SubScreen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        return panel.drag(event.x(), event.y()) || super.mouseDragged(event, dx, dy);
+    protected boolean onDragged(MouseButtonEvent event, double dx, double dy) {
+        return panel.drag(event.x(), event.y()) || super.onDragged(event, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
+    protected boolean onReleased(MouseButtonEvent event) {
         panel.release();
-        return super.mouseReleased(event);
+        return super.onReleased(event);
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+    protected boolean onScrolled(double mx, double my, double sx, double sy) {
         panel.scroll(mx, my, sy);
         return true;
     }

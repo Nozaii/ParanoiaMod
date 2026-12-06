@@ -40,8 +40,6 @@ public final class SettingsSections {
                 new Rows.Slider("Animation speed", null, 0.5, 2.0, 0.1, () -> Settings.animSpeed, v -> Settings.animSpeed = (float) v,
                         v -> String.format(Locale.ROOT, "%.1fx", v)),
                 new Rows.Toggle("Background blur", "Blurs the world behind the menu", () -> Settings.blur, v -> Settings.blur = v),
-                new Rows.Toggle("Stars", null, () -> Settings.stars, v -> Settings.stars = v),
-                new Rows.Toggle("Shooting stars", null, () -> Settings.shootingStars, v -> Settings.shootingStars = v),
                 new Rows.Toggle("Menu sounds", "Small click on buttons", () -> Settings.sounds, v -> Settings.sounds = v))));
         sections.add(new Section("Rendering", Icons.GAUGE, List.of(
                 new Rows.Choice("Performance profile", gg.aurora.render.PerfProfiles.NAMES, () -> Settings.perfProfile, i -> {

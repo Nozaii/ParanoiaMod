@@ -41,6 +41,17 @@ public final class PlayerPages {
 
     public record Skin(String url, String model, long first, long seen) {}
 
+    /** Groupe de 2 à 4 joueurs qui partagent un nom, une couleur et une bannière. */
+    public record Squad(String id, String name, String tag, int color, String banner, List<Member> members) {
+        public static final int MAX = 4;
+
+        public String kind() {
+            return members.size() <= 2 ? "Duo" : members.size() == 3 ? "Trio" : "Squad";
+        }
+    }
+
+    public record Member(UUID uuid, String name, boolean online) {}
+
     /** Apparence de la page : fond, cadre d'avatar, titre, statut, liens, vitrine, confidentialité. */
     public record Look(String bgType, int bg1, int bg2, String background, String frame, String title, String status,
                        Map<String, String> links, boolean privateMode, int showcase, int accent, int cardStyle, int cardAlpha, int radius) {
@@ -78,7 +89,7 @@ public final class PlayerPages {
     public record Page(UUID uuid, String name, String bio, String pose, String caption, boolean showDiscord, String banner, String visual,
                        int views, int likes, boolean liked, Discord discord, List<Skin> skins, String error,
                        Look look, Stats stats, List<Badge> badges, long created, boolean online, long lastSeen,
-                       Map<String, String> cosmetics, boolean hidden) {
+                       Map<String, String> cosmetics, boolean hidden, Squad squad) {
         public boolean failed() {
             return error != null;
         }
@@ -115,8 +126,34 @@ public final class PlayerPages {
         return p != null && p.uuid() != null && p.uuid().equals(me());
     }
 
+    /** Outil de dev : page fictive pour les captures (-Daurora.demopage=true). Jamais active en jeu normal. */
+    private static final boolean DEMO = Boolean.getBoolean("aurora.demopage");
+
+    private static Page demo() {
+        long day = 86_400_000L, now = System.currentTimeMillis();
+        Map<String, String> cos = new java.util.LinkedHashMap<>();
+        cos.put("wings", "angel");
+        cos.put("aura", "givre");
+        cos.put("halo", "or");
+        return new Page(me(), Minecraft.getInstance().getUser().getName(),
+                "Crystal PvP main, builder on weekends. Ask me about redstone doors.", "stand", "My base, season 4", true,
+                null, null, 1284, 213, false,
+                new Discord(Minecraft.getInstance().getUser().getName(), "paranoia.player", null, null, 0x3D96DF, null, List.of("Nitro", "HypeSquad Bravery", "Quest completed")),
+                List.of(),
+                null, new Look("gradient", -1, -1, null, "ring", "early", "Grinding crystal PvP", Map.of("youtube", "paranoia", "twitch", "paranoia"),
+                false, 15, -1, 0, 55, 1),
+                new Stats(7425, 1840, 612, 37),
+                List.of(new Badge("early", "Early supporter", 3, "Joined during the beta"), new Badge("pvp", "Duelist", 2, "100 wins in duels"),
+                        new Badge("friendly", "Friendly", 1, "10 friends"), new Badge("builder", "Builder", 0, "Placed 10k blocks")),
+                now - 240 * day, true, now, cos, false,
+                new Squad("demo", "Night Shift", "NS", 0xE2A04A, null, List.of(new Member(me(), Minecraft.getInstance().getUser().getName(), true),
+                        new Member(UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5"), "Notch", false),
+                        new Member(UUID.fromString("853c80ef-3c37-49fd-aa49-938b674adae6"), "jeb_", true))));
+    }
+
     /** Page d'un joueur (UUID ou pseudo), null tant qu'elle se charge. */
     public static Page get(String userKey) {
+        if (DEMO) return demo();
         String k = key(userKey);
         Page p = PAGES.get(k);
         if (p != null || !LOADING.add(k)) return p;
@@ -160,11 +197,31 @@ public final class PlayerPages {
 
     private static Page error(String msg) {
         return new Page(null, "", "", "stand", "", false, null, null, 0, 0, false, null, List.of(), msg == null ? "Unavailable" : msg,
-                defaultLook(), new Stats(0, 0, 0, 0), List.of(), 0, false, 0, Map.of(), false);
+                defaultLook(), new Stats(0, 0, 0, 0), List.of(), 0, false, 0, Map.of(), false, null);
     }
 
     public static Look defaultLook() {
         return new Look("gradient", -1, -1, null, "ring", null, "", Map.of(), false, 15, -1, 0, 55, 1);
+    }
+
+    /** Groupe du joueur, s'il en a un (champ « squad » : id, name, tag, color, banner, members[uuid, name, online]). */
+    private static Squad squad(JsonObject o) {
+        if (!o.has("squad") || !o.get("squad").isJsonObject()) return null;
+        JsonObject q = o.getAsJsonObject("squad");
+        List<Member> ms = new ArrayList<>();
+        if (q.has("members") && q.get("members").isJsonArray()) {
+            for (var e : q.getAsJsonArray("members")) {
+                JsonObject m = e.getAsJsonObject();
+                try {
+                    String u = m.get("uuid").getAsString().replaceFirst("(\\w{8})(\\w{4})(\\w{4})(\\w{4})(\\w{12})", "$1-$2-$3-$4-$5");
+                    ms.add(new Member(UUID.fromString(u), str(m, "name"), m.has("online") && m.get("online").getAsBoolean()));
+                } catch (Exception ignored) {
+                }
+                if (ms.size() == Squad.MAX) break;
+            }
+        }
+        if (ms.size() < 2) return null;
+        return new Squad(str(q, "id"), str(q, "name"), str(q, "tag"), intOr(q, "color", -1), str(q, "banner"), ms);
     }
 
     private static int intOr(JsonObject o, String k, int def) {
@@ -180,7 +237,7 @@ public final class PlayerPages {
         if (o.has("private") && o.get("private").getAsBoolean() && !o.has("views")) {
             // page privée d'un joueur dont je ne suis pas ami
             return new Page(id, str(o, "name"), "", "stand", "", false, null, null, 0, 0, false, null, List.of(), null,
-                    defaultLook(), new Stats(0, 0, 0, 0), List.of(), 0, false, 0, Map.of(), true);
+                    defaultLook(), new Stats(0, 0, 0, 0), List.of(), 0, false, 0, Map.of(), true, null);
         }
         Discord d = null;
         if (o.has("discord") && o.get("discord").isJsonObject()) {
@@ -221,7 +278,7 @@ public final class PlayerPages {
         return new Page(id, str(o, "name"), str(o, "bio"), str(o, "pose"), str(o, "caption"), o.has("show_discord") && o.get("show_discord").getAsBoolean(),
                 str(o, "banner"), str(o, "visual"), o.get("views").getAsInt(), o.get("likes").getAsInt(), o.get("liked").getAsBoolean(), d, skins, null,
                 look, stats, badges, o.has("created") ? o.get("created").getAsLong() : 0, o.has("online") && o.get("online").getAsBoolean(),
-                o.has("last_seen") ? o.get("last_seen").getAsLong() : 0, cos, false);
+                o.has("last_seen") ? o.get("last_seen").getAsLong() : 0, cos, false, squad(o));
     }
 
     // ------------------------------------------------------------------ actions

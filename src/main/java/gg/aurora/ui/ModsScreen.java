@@ -69,11 +69,11 @@ public class ModsScreen extends SubScreen {
     private Hit detail;
 
     private final RowPanel panel;
-    private final Spring railY = new Spring(-1, 260, 0.85f);
-    private final Spring segSlide = new Spring(0, 220, 0.75f);
-    private final Spring searchGlow = new Spring(0, 320, 1f);
-    private final Spring dialogOpen = new Spring(0, 260, 0.85f);
-    private final Spring menuOpen = new Spring(0, 320, 0.9f);
+    private final Spring railY = Motion.slide(-1);
+    private final Spring segSlide = Motion.slide(0);
+    private final Spring searchGlow = Motion.hover(0);
+    private final Spring dialogOpen = Motion.slide(0);
+    private final Spring menuOpen = Motion.panel(0);
     private final Spring bannerIn = new Spring(0, 220, 0.9f);
     private final java.util.Map<Object, Spring> hovers = new java.util.HashMap<>();
     private final List<Btn> buttons = new ArrayList<>();
@@ -163,7 +163,7 @@ public class ModsScreen extends SubScreen {
     }
 
     private Spring hv(Object key, boolean on) {
-        Spring s = hovers.computeIfAbsent(key, k -> new Spring(0, 320, 1f));
+        Spring s = hovers.computeIfAbsent(key, k -> Motion.hover(0));
         s.update(dt, on ? 1 : 0);
         return s;
     }
@@ -468,7 +468,7 @@ public class ModsScreen extends SubScreen {
                 float lx = right - libW;
                 boolean lh = inside(mx, my, lx, y + 1, libW, 19);
                 pointer |= lh;
-                Spring k = hovers.computeIfAbsent("libKnob", kk -> new Spring(showLibraries ? 1 : 0, 300, 0.55f));
+                Spring k = hovers.computeIfAbsent("libKnob", kk -> Motion.knob(showLibraries ? 1 : 0));
                 k.update(dt, showLibraries ? 1 : 0);
                 Draw.text(g, "Libraries", lx, y + 7, 0.8f, Draw.withAlpha(lh ? Theme.TEXT : Theme.TEXT_DIM, a));
                 Draw.toggle(g, right - 20, y + 5.3f, k.value, k.velocity, a);
@@ -543,7 +543,7 @@ public class ModsScreen extends SubScreen {
             float hx = right - hideW;
             boolean hh = inside(mx, my, hx, sy2, hideW, 17);
             pointer |= hh;
-            Spring k = hovers.computeIfAbsent("hideKnob", kk -> new Spring(hideInstalled ? 1 : 0, 300, 0.55f));
+            Spring k = hovers.computeIfAbsent("hideKnob", kk -> Motion.knob(hideInstalled ? 1 : 0));
             k.update(dt, hideInstalled ? 1 : 0);
             Draw.text(g, "Hide installed", hx, sy2 + 5, 0.75f, Draw.withAlpha(hh ? Theme.TEXT : Theme.TEXT_DIM, a));
             Draw.toggle(g, right - 20, sy2 + 3.5f, k.value, k.velocity, a);
@@ -868,7 +868,7 @@ public class ModsScreen extends SubScreen {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+    protected boolean onClicked(MouseButtonEvent event, boolean doubleClick) {
         if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && confirm == null) {
             menu = null;
             if (tab == 0) {
@@ -881,7 +881,7 @@ public class ModsScreen extends SubScreen {
             }
             return true;
         }
-        return super.mouseClicked(event, doubleClick);
+        return super.onClicked(event, doubleClick);
     }
 
     @Override
@@ -917,18 +917,18 @@ public class ModsScreen extends SubScreen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        return panel.drag(event.x(), event.y()) || super.mouseDragged(event, dx, dy);
+    protected boolean onDragged(MouseButtonEvent event, double dx, double dy) {
+        return panel.drag(event.x(), event.y()) || super.onDragged(event, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
+    protected boolean onReleased(MouseButtonEvent event) {
         panel.release();
-        return super.mouseReleased(event);
+        return super.onReleased(event);
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+    protected boolean onScrolled(double mx, double my, double sx, double sy) {
         menu = null;
         if (confirm == null && detail != null) detailScroll -= (float) sy * 28;
         else if (confirm == null) panel.scroll(mx, my, sy);
@@ -1216,7 +1216,7 @@ public class ModsScreen extends SubScreen {
 
     // ================================================================ project page
 
-    private final Spring detailOpen = new Spring(0, 260, 0.85f);
+    private final Spring detailOpen = Motion.slide(0);
     private final Spring detailSpring = new Spring(0, 260, 1f);
     private float detailScroll, detailMax;
     private int galleryAt;
@@ -1451,7 +1451,7 @@ public class ModsScreen extends SubScreen {
         InstalledRow(Installed i) {
             super(i.name, "");
             this.i = i;
-            knob = new Spring(on() ? 1 : 0, 300, 0.55f);
+            knob = Motion.knob(on() ? 1 : 0);
         }
 
         boolean under(double mx, double my) {

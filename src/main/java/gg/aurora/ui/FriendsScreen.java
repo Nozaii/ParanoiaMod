@@ -38,7 +38,7 @@ public class FriendsScreen extends SubScreen {
     private float messageAt = -10;
 
     private int tab; // 0 = amis, 1 = demandes
-    private final Spring tabSlide = new Spring(0, 260, 0.75f);
+    private final Spring tabSlide = Motion.slide(0);
     private UUID selected;
     private long confirmRemoveUntil;
 
@@ -251,7 +251,7 @@ public class FriendsScreen extends SubScreen {
             boolean hv = inside(mx, my, x, y, w, rowH) && my >= ly && my < ly + lh;
             pointer |= hv;
             boolean isSel = f.id().equals(selected);
-            Spring hs = rowHover.computeIfAbsent(f.id(), k -> new Spring(0, 320, 1f));
+            Spring hs = rowHover.computeIfAbsent(f.id(), k -> Motion.hover(0));
             hs.update(dt, hv || isSel ? 1 : 0);
             Draw.rrect(g, x, y, w, rowH, 6, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, hs.value), 0.9f * ra));
             if (isSel) Draw.ring(g, x, y, w, rowH, 6, Draw.withAlpha(Theme.accent(), 0.8f * ra));
@@ -483,7 +483,7 @@ public class FriendsScreen extends SubScreen {
         if (ph) {
             String tip = "Send a picture  ·  Ctrl+V pastes a copied picture or link";
             float tw = Draw.width(tip, 0.72f) + 10;
-            Draw.rrect(g, px + 18 - tw, iy - 15, tw, 12, 3, Draw.withAlpha(0x0B0A12, 0.96f * a));
+            Draw.rrect(g, px + 18 - tw, iy - 15, tw, 12, 3, Draw.withAlpha(0x0A0A0A, 0.96f * a));
             Draw.text(g, tip, px + 23 - tw, iy - 12, 0.72f, Draw.withAlpha(Theme.TEXT, a));
         }
         float sx = rx + rw - 8 - 18;
@@ -722,7 +722,7 @@ public class FriendsScreen extends SubScreen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+    protected boolean onScrolled(double mx, double my, double sx, double sy) {
         if (gifOpen && inside(mx, my, rx, ry, rw, rh - 24)) {
             gifScroll -= (float) sy * 24;
             return true;

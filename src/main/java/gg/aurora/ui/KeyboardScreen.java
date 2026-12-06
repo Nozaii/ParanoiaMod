@@ -276,7 +276,7 @@ public class KeyboardScreen extends Screen {
 
         if (tip != null) {
             float tw = Draw.width(tip, 0.78f) + 12, tx = Math.min(mx + 10, width - tw - 4), ty = my + 12;
-            Draw.rrect(g, tx, ty, tw, 13, 4, Draw.withAlpha(0x0A0912, 0.96f));
+            Draw.rrect(g, tx, ty, tw, 13, 4, Draw.withAlpha(0x0A0A0A, 0.96f));
             if (tipCount > 1) Draw.rrect(g, tx + 4, ty + 5, 3, 3, 1.5f, CONFLICT | 0xFF000000);
             Draw.text(g, tip, tx + (tipCount > 1 ? 10 : 6), ty + 3, 0.78f, Theme.TEXT | 0xFF000000);
         }

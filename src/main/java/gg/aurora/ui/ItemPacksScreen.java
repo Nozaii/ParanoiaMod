@@ -572,7 +572,7 @@ public class ItemPacksScreen extends SubScreen {
         var body = net.minecraft.network.chat.Component.literal(e.mine ? "It will disappear for everyone, likes and downloads included."
                 : "Use this for stolen, offensive or broken packs. It is hidden after several reports.");
         minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
-            minecraft.setScreen(this);
+            minecraft.setScreen(host());
             if (!ok) return;
             if (e.mine) gg.aurora.CommunityPacks.delete(e, () -> gg.aurora.CommunityPacks.refresh(newest));
             else gg.aurora.CommunityPacks.report(e);
@@ -619,7 +619,7 @@ public class ItemPacksScreen extends SubScreen {
         var body = net.minecraft.network.chat.Component.literal("Every Paranoia player will be able to download it, with your Minecraft name on it. "
                 + "Only publish a pack you made or have the right to share.");
         minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
-            minecraft.setScreen(this);
+            minecraft.setScreen(host());
             if (!ok) return;
             gg.aurora.CommunityPacks.publish(file, () -> {
                 publishing = false;
@@ -769,7 +769,7 @@ public class ItemPacksScreen extends SubScreen {
                 l.xRot = 0;
             }
             var rot = new org.joml.Quaternionf().rotateZ((float) Math.PI);
-            g.submitEntityRenderState(state, s / height, new org.joml.Vector3f(0, height / 2, 0), rot, null,
+            Draw.entity3d(g, state, s / height, new org.joml.Vector3f(0, height / 2, 0), rot, null,
                     Math.round(x), Math.round(y), Math.round(x + s), Math.round(y + s));
             return true;
         } catch (RuntimeException ex) {
@@ -930,7 +930,7 @@ public class ItemPacksScreen extends SubScreen {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+    protected boolean onClicked(MouseButtonEvent event, boolean doubleClick) {
         if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
             for (int i = hits.size() - 1; i >= 0; i--) {
                 Hit h = hits.get(i);
@@ -941,11 +941,11 @@ public class ItemPacksScreen extends SubScreen {
             }
             return true;
         }
-        return super.mouseClicked(event, doubleClick);
+        return super.onClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+    protected boolean onScrolled(double mx, double my, double sx, double sy) {
         float sideRight = wx + 8 + 132;
         if (picking != null) pickScroll -= (float) sy * 24;
         else if (mx < sideRight) sideScroll = Math.max(0, sideScroll - (float) sy * 17);

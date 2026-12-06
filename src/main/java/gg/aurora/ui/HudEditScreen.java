@@ -38,10 +38,10 @@ public class HudEditScreen extends Screen {
     private long lastFrame = System.nanoTime();
     private float dt;
     private boolean pointer, resizeCursor;
-    private final Spring drawer = new Spring(0, 240, 0.9f);
-    private final Spring barIn = new Spring(0, 200, 0.85f);
-    private final Spring snapT = new Spring(1, 320, 0.9f);
-    private final Spring listIn = new Spring(0, 260, 0.85f);
+    private final Spring drawer = Motion.panel(0);
+    private final Spring barIn = Motion.panel(0);
+    private final Spring snapT = Motion.panel(1);
+    private final Spring listIn = Motion.slide(0);
     private final RowPanel rows;
     private float dx, dy, dw, dh;          // tiroir
     private float bx, by, bw;              // barre d'outils
@@ -232,7 +232,7 @@ public class HudEditScreen extends Screen {
             if (hov && !sel && dragging == null) {
                 float tw = Draw.width(h.name, 0.75f) + 10;
                 float tx = Math.max(2, Math.min(width - tw - 2, x)), ty = y - 14 < 2 ? y + hh + 4 : y - 14;
-                Draw.rrect(g, tx, ty, tw, 11, 3, Draw.withAlpha(0x0A0912, 0.9f));
+                Draw.rrect(g, tx, ty, tw, 11, 3, Draw.withAlpha(0x0A0A0A, 0.9f));
                 Draw.text(g, h.name, tx + 5, ty + 2.2f, 0.75f, Theme.TEXT_DIM | 0xFF000000);
             }
             if (sel || h == resizing) {
@@ -246,7 +246,7 @@ public class HudEditScreen extends Screen {
                     String pos = Math.round(x) + ", " + Math.round(y) + "  ·  " + Math.round(h.scale * 100) + " %";
                     float tw = Draw.width(pos, 0.72f) + 10;
                     float tx = Math.max(2, Math.min(width - tw - 2, x + w / 2 - tw / 2)), ty = y + hh + 6 > height - 14 ? y - 14 : y + hh + 6;
-                    Draw.rrect(g, tx, ty, tw, 11, 3, Draw.withAlpha(0x0A0912, 0.9f));
+                    Draw.rrect(g, tx, ty, tw, 11, 3, Draw.withAlpha(0x0A0A0A, 0.9f));
                     Draw.text(g, pos, tx + 5, ty + 2.2f, 0.72f, Theme.TEXT | 0xFF000000);
                 }
             }
@@ -414,7 +414,7 @@ public class HudEditScreen extends Screen {
             if (hv) Draw.rrect(g, x, y, 122, rowH, 3, Draw.withAlpha(Theme.ROW_HOVER, a));
             Draw.icon(g, m.icon, x + 9, y + rowH / 2, 8, Draw.withAlpha(m.enabled ? Theme.accent() : Theme.TEXT_MUTED, a));
             Draw.text(g, m.name, x + 17, y + 4, 0.8f, Draw.withAlpha(m.enabled ? Theme.TEXT : Theme.TEXT_DIM, a));
-            Spring s = toggleSprings.computeIfAbsent(m, k -> new Spring(m.enabled ? 1 : 0, 320, 0.8f));
+            Spring s = toggleSprings.computeIfAbsent(m, k -> Motion.knob(m.enabled ? 1 : 0));
             s.update(dt, m.enabled ? 1 : 0);
             Draw.toggle(g, x + 122 - 24, y + 2.5f, s.value, s.velocity, a);
             if (widgetsOpen) hit(x, y, 122, rowH, () -> {

@@ -5,6 +5,8 @@
   "plugin": "gg.aurora.mixin.AuroraMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "SmoothFontMixins$Atlas",
+    "SmoothFontMixins$Glyph",
     "AbstractClientPlayerMixin",
     "GameRendererMixin",
     "OptionInstanceAccessor",

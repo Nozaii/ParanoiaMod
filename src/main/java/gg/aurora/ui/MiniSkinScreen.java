@@ -52,7 +52,7 @@ public class MiniSkinScreen extends SubScreen {
 
     public MiniSkinScreen(Screen parent) {
         super(parent, "Mini skin");
-        for (int i = 0; i < slotHover.length; i++) slotHover[i] = new Spring(0, 320, 1f);
+        for (int i = 0; i < slotHover.length; i++) slotHover[i] = Motion.hover(0);
         panel = new RowPanel(() -> dt, new RowPanel.Callbacks() {
             public void pointer() {
                 pointer = true;
@@ -167,7 +167,7 @@ public class MiniSkinScreen extends SubScreen {
                 // croix : vider l'emplacement
                 boolean xh = inside(mx, my, sx + slotSize - 10, slotY, 10, 10);
                 if (hv) {
-                    Draw.rrect(g, sx + slotSize - 10, slotY, 10, 10, 5, Draw.withAlpha(xh ? 0xD0384A : 0x0B0A12, 0.92f * a));
+                    Draw.rrect(g, sx + slotSize - 10, slotY, 10, 10, 5, Draw.withAlpha(xh ? 0xD0384A : 0x0A0A0A, 0.92f * a));
                     Draw.centered(g, "x", sx + slotSize - 5, slotY + 1.2f, 0.75f, Draw.withAlpha(0xFFFFFF, a));
                 }
             }
@@ -221,7 +221,7 @@ public class MiniSkinScreen extends SubScreen {
         Quaternionf cam = new Quaternionf().rotateX((float) Math.toRadians(8));
         rot.mul(cam);
         float scale = (y1 - y0) / (tall * 1.45f);
-        g.submitEntityRenderState(state, scale, new Vector3f(0, tall / 2f + 0.0625f, 0), rot, cam, x0, y0, x1, y1);
+        Draw.entity3d(g, state, scale, new Vector3f(0, tall / 2f + 0.0625f, 0), rot, cam, x0, y0, x1, y1);
     }
 
     private void changed() {
@@ -274,24 +274,24 @@ public class MiniSkinScreen extends SubScreen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+    protected boolean onDragged(MouseButtonEvent event, double dx, double dy) {
         if (turning) {
             yaw += (float) (event.x() - lastDragX) * 1.2f;
             lastDragX = event.x();
             return true;
         }
-        return panel.drag(event.x(), event.y()) || super.mouseDragged(event, dx, dy);
+        return panel.drag(event.x(), event.y()) || super.onDragged(event, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
+    protected boolean onReleased(MouseButtonEvent event) {
         turning = false;
         if (panel.release()) changed();
-        return super.mouseReleased(event);
+        return super.onReleased(event);
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+    protected boolean onScrolled(double mx, double my, double sx, double sy) {
         panel.scroll(mx, my, sy);
         return true;
     }

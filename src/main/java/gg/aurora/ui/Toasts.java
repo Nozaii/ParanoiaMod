@@ -17,8 +17,8 @@ public final class Toasts {
         final String icon, title, body;
         final boolean important;
         final long born = System.currentTimeMillis();
-        final Spring slide = new Spring(0, 160, 0.72f);
-        final Spring y = new Spring(-1, 200, 0.85f);
+        final Spring slide = Motion.panel(0);
+        final Spring y = Motion.panel(-1);
 
         Toast(String icon, String title, String body, boolean important) {
             this.icon = icon;

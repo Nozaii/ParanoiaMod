@@ -1,0 +1,6 @@
+{
+  "providers": [
+    {"type": "ttf", "file": "aurora:inter.ttf", "size": 8.0, "oversample": 1.0, "shift": [0.0, 0.5]},
+    {"type": "reference", "id": "minecraft:default"}
+  ]
+}

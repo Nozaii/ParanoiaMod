@@ -187,7 +187,7 @@ public final class WorldPanel {
         try {
             var win = mc.getWindow();
             int fw = win.getWidth(), fh = win.getHeight(), gw = win.getGuiScaledWidth(), gh = win.getGuiScaledHeight();
-            if (hosted.width != gw || hosted.height != gh) callHosted(() -> hosted.init(gw, gh));
+            if (hosted instanceof ClickGuiScreen c ? !c.hasRealSize(gw, gh) : hosted instanceof SubScreen sub ? !sub.hasRealSize(gw, gh) : hosted.width != gw || hosted.height != gh) callHosted(() -> hosted.init(gw, gh));
             float[] rect = crop(hosted, gw, gh);
             updateAim(mc, rect);
             if (target == null) target = new TextureTarget("Paranoia menu monde", fw, fh, true);

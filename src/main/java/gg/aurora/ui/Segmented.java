@@ -7,7 +7,7 @@ import net.minecraft.client.gui.GuiGraphics;
  * active glisse d'une option à l'autre (elle ne disparaît jamais pour réapparaître ailleurs).
  */
 public final class Segmented {
-    private final Spring slide = new Spring(0, 260, 0.85f);
+    private final Spring slide = Motion.slide(0);
     private float x, y, h, optW;
     private int count;
     private boolean first = true;
