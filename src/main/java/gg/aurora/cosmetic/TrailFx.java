@@ -1,5 +1,7 @@
 package gg.aurora.cosmetic;
 
+import static gg.aurora.render.FxRender.sprite;
+import static gg.aurora.render.FxRender.vertex;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import gg.aurora.module.ClientModules;
@@ -8,7 +10,6 @@ import gg.aurora.render.FxRender;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
@@ -183,10 +184,10 @@ public final class TrailFx {
     }
 
     private static void quad(VertexConsumer vc, Matrix4f m, float wa, float wb, int ca, int cb) {
-        vtx(vc, m, A.x - S.x * wa, A.y - S.y * wa, A.z - S.z * wa, 0, 0, ca);
-        vtx(vc, m, A.x + S.x * wa, A.y + S.y * wa, A.z + S.z * wa, 0, 1, ca);
-        vtx(vc, m, B.x + S.x * wb, B.y + S.y * wb, B.z + S.z * wb, 1, 1, cb);
-        vtx(vc, m, B.x - S.x * wb, B.y - S.y * wb, B.z - S.z * wb, 1, 0, cb);
+        vertex(vc, m, A.x - S.x * wa, A.y - S.y * wa, A.z - S.z * wa, 0, 0, ca);
+        vertex(vc, m, A.x + S.x * wa, A.y + S.y * wa, A.z + S.z * wa, 0, 1, ca);
+        vertex(vc, m, B.x + S.x * wb, B.y + S.y * wb, B.z + S.z * wb, 1, 1, cb);
+        vertex(vc, m, B.x - S.x * wb, B.y - S.y * wb, B.z - S.z * wb, 1, 0, cb);
     }
 
     /** Comète : étincelles qui se détachent du ruban et tombent doucement. */
@@ -216,17 +217,4 @@ public final class TrailFx {
         return (Math.max(0, Math.min(255, a)) << 24) | (rgb & 0xFFFFFF);
     }
 
-    private static void sprite(VertexConsumer vc, Matrix4f m, Vector3f r, Vector3f u, float x, float y, float z, float s, int rgb, float a) {
-        if (a <= 0.004f) return;
-        int col = argb(Math.round(a * 255), rgb);
-        float rx = r.x * s, ry = r.y * s, rz = r.z * s, ux = u.x * s, uy = u.y * s, uz = u.z * s;
-        vtx(vc, m, x - rx - ux, y - ry - uy, z - rz - uz, 0, 1, col);
-        vtx(vc, m, x + rx - ux, y + ry - uy, z + rz - uz, 1, 1, col);
-        vtx(vc, m, x + rx + ux, y + ry + uy, z + rz + uz, 1, 0, col);
-        vtx(vc, m, x - rx + ux, y - ry + uy, z - rz + uz, 0, 0, col);
-    }
-
-    private static void vtx(VertexConsumer vc, Matrix4f m, float x, float y, float z, float u, float v, int col) {
-        vc.addVertex(m, x, y, z).setColor(col).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(0, 1, 0);
-    }
 }

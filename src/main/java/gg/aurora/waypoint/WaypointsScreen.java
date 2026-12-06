@@ -779,11 +779,10 @@ public class WaypointsScreen extends Screen {
         cx += chip(g, Icons.EYE, "Shown", w.visible, cx, y, mx, my, a, () -> w.visible = !w.visible) + L(4, 6);
         cx += chip(g, Icons.LAYERS, "Highlight", w.block, cx, y, mx, my, a, () -> w.block = !w.block) + L(4, 6);
         chip(g, Icons.GLOBE, "Through walls", w.walls, cx, y, mx, my, a, () -> w.walls = !w.walls);
-        float end = y + chipH;
         float ssw = (W - 14) / 2, sy = y + chipH + L(5, 10);
         slider(g, "Fill", w.fill, v -> w.fill = (float) v, x0, sy, ssw, mx, my, a);
         slider(g, "Outline", w.outline, v -> w.outline = (float) v, x0 + ssw + 14, sy, ssw, mx, my, a);
-        end = sy + 10;
+        float end = sy + 10;
 
         g.disableScissor();
         clipTop = -1e9f;
@@ -1327,34 +1326,33 @@ public class WaypointsScreen extends Screen {
                         // selection mode: a click checks / unchecks
                         if (multi.isEmpty() && selected instanceof Waypoint sw && sw != w) multi.add(sw);
                         creating = null;
-                        if (multi.contains(w) && !multi.isEmpty()) pendingToggle = w;
+                        if (multi.contains(w)) pendingToggle = w;
                         else multi.add(w);
-                        lastClicked = w;
-                        drag = w;
-                        pressWp = w;
-                        pressAt = System.currentTimeMillis();
-                        dragX = mx;
-                        dragY = my;
-                        dragging = false;
+                        press(w, mx, my);
                     } else {
                         if (w != selected) creating = null;
                         select(w);
-                        lastClicked = w;
-                        drag = w;
-                        pressWp = w;
-                        pressAt = System.currentTimeMillis();
-                        dragX = mx;
-                        dragY = my;
-                        dragging = false;
+                        press(w, mx, my);
                     }
                 }
-                Waypoints.save();
+                if (eye || l.item() instanceof Waypoint.Folder) Waypoints.save(); // visibility / folding: selecting writes nothing
                 click(1.05f);
                 return true;
             }
             return true;
         }
         return super.mouseClicked(event, dbl);
+    }
+
+    /** Press on a waypoint row: may become a drag (moves) or a long press (selection sweep). */
+    private void press(Waypoint w, double mx, double my) {
+        lastClicked = w;
+        drag = w;
+        pressWp = w;
+        pressAt = System.currentTimeMillis();
+        dragX = mx;
+        dragY = my;
+        dragging = false;
     }
 
     private void slideTo(double mx) {

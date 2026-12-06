@@ -1,5 +1,6 @@
 package gg.aurora.module;
 
+import static gg.aurora.render.FxRender.sprite;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import gg.aurora.render.FxRender;
@@ -8,7 +9,6 @@ import gg.aurora.ui.Rows;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
@@ -145,7 +145,7 @@ public final class AmbientFx {
                         float a = time * (0.8f + r3) + r4 * 6.28f, ca = (float) Math.cos(a), sa = (float) Math.sin(a);
                         TR.set(right).mul(ca).fma(sa, up).mul(1.6f);
                         TU.set(up).mul(ca).fma(-sa, right).mul(0.45f + 0.55f * Math.abs((float) Math.sin(a * 1.3f)));
-                        sprite(vc, m, TR, TU, fx, fy, fz, s * 1.3f, Mesh2.lerp(col, 0xFFD2E6, r2), 0.9f * fade);
+                        sprite(vc, m, TR, TU, fx, fy, fz, s * 1.3f, gg.aurora.ui.Draw.lerpColor(col, 0xFFD2E6, r2), 0.9f * fade);
                     }
                     case 2 -> { // star: four-point glint
                         float k = s * (0.6f + 1.2f * tw);
@@ -201,7 +201,7 @@ public final class AmbientFx {
             if (FLAMES.size() > 600) FLAMES.subList(0, FLAMES.size() - 600).clear();
         }
         int fc = (int) ITEM_FLAMES.opt("color", 0x9D3CFF);
-        int hot = Mesh2.lerp(fc, 0xFFFFFF, 0.55f);
+        int hot = gg.aurora.ui.Draw.lerpColor(fc, 0xFFFFFF, 0.55f);
         for (int i = FLAMES.size() - 1; i >= 0; i--) {
             Flame f = FLAMES.get(i);
             f.age += dt;
@@ -218,7 +218,7 @@ public final class AmbientFx {
             float a = Mth.sin(Mth.PI * Math.min(1, u * 1.4f)) * (1 - u);
             float s = f.size * (1 - u * 0.65f);
             float x = (float) (f.x - cam.x), y = (float) (f.y - cam.y), z = (float) (f.z - cam.z);
-            sprite(vc, m, right, up, x, y, z, s, Mesh2.lerp(hot, fc, u), 0.9f * a);
+            sprite(vc, m, right, up, x, y, z, s, gg.aurora.ui.Draw.lerpColor(hot, fc, u), 0.9f * a);
             sprite(vc, m, right, up, x, y, z, s * 2.6f, fc, 0.25f * a);
         }
         if (consumers instanceof MultiBufferSource.BufferSource bs) bs.endBatch(type);
@@ -230,32 +230,6 @@ public final class AmbientFx {
     private static double wrap(double v, double s) {
         double h = s / 2;
         return v - s * Math.floor((v + h) / s); // fmod on doubles is slow, and this runs per particle
-    }
-
-    private static void sprite(VertexConsumer vc, Matrix4f m, Vector3f r, Vector3f u, float x, float y, float z, float s, int rgb, float a) {
-        if (a <= 0.004f) return;
-        int col = (Math.min(255, Math.round(a * 255)) << 24) | (rgb & 0xFFFFFF);
-        float rx = r.x * s, ry = r.y * s, rz = r.z * s, ux = u.x * s, uy = u.y * s, uz = u.z * s;
-        vertex(vc, m, x - rx - ux, y - ry - uy, z - rz - uz, 0, 1, col);
-        vertex(vc, m, x + rx - ux, y + ry - uy, z + rz - uz, 1, 1, col);
-        vertex(vc, m, x + rx + ux, y + ry + uy, z + rz + uz, 1, 0, col);
-        vertex(vc, m, x - rx + ux, y - ry + uy, z - rz + uz, 0, 0, col);
-    }
-
-    private static void vertex(VertexConsumer vc, Matrix4f m, float x, float y, float z, float u, float v, int col) {
-        vc.addVertex(m, x, y, z).setColor(col).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(0, 1, 0);
-    }
-
-    /** Mélange de couleurs RVB. */
-    private static final class Mesh2 {
-        static int lerp(int a, int b, float t) {
-            int r = 0;
-            for (int sh = 0; sh <= 16; sh += 8) {
-                int ca = (a >>> sh) & 255, cb = (b >>> sh) & 255;
-                r |= Math.round(ca + (cb - ca) * t) << sh;
-            }
-            return r;
-        }
     }
 
     // ===================================================================== style « Cursed »

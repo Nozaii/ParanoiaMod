@@ -10,7 +10,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -45,7 +44,9 @@ public class FriendsScreen extends SubScreen {
     private final Spring scroll = new Spring(0, 260, 1f), chatScroll = new Spring(0, 260, 1f);
     private float scrollTarget, chatScrollTarget;
     private final Map<UUID, Spring> rowHover = new HashMap<>();
-    private final List<Object[]> hits = new ArrayList<>(); // {x, y, w, h, Runnable}
+    private record Hit(float x, float y, float w, float h, Runnable run) {}
+
+    private final List<Hit> hits = new ArrayList<>();
     private final RowPanel options;
     private long shownAt = System.nanoTime();
 
@@ -95,7 +96,7 @@ public class FriendsScreen extends SubScreen {
     }
 
     private void hit(float x, float y, float w, float h, Runnable r) {
-        hits.add(new Object[]{x, y, w, h, r});
+        hits.add(new Hit(x, y, w, h, r));
     }
 
     private void flash(String text, boolean error) {
@@ -222,7 +223,7 @@ public class FriendsScreen extends SubScreen {
             PlayerFaceRenderer.draw(g, info.getSkin(), (int) x, (int) y, 16);
         } else {
             Draw.rrect(g, x, y, 16, 16, 5, Draw.withAlpha(Draw.lerpColor(Theme.accent(), Theme.TILE, 0.45f), a));
-            var skin = gg.aurora.Friends.skin(id, name);
+            var skin = Friends.skin(id, name);
             if (skin != null) PlayerFaceRenderer.draw(g, skin, (int) x, (int) y, 16);
             else Draw.centered(g, name.substring(0, 1).toUpperCase(Locale.ROOT), x + 8, y + 4, 0.95f, Draw.withAlpha(Theme.TEXT, a));
         }
@@ -415,18 +416,18 @@ public class FriendsScreen extends SubScreen {
         float cy = ry + 33, ch = rh - 33 - 24;
         List<Friends.Message> msgs = Friends.chat(f.id());
         float maxW = rw * 0.72f;
-        List<Object[]> laid = new ArrayList<>(); // {message, lines}
+        List<Laid> laid = new ArrayList<>();
         float total = 0;
         for (Friends.Message m : msgs) {
             String img = gg.aurora.Media.imageId(m.text());
             if (img != null) {
                 float[] sz = imageSize(gg.aurora.Media.image(img), maxW - 8);
-                laid.add(new Object[]{m, null, img, sz});
+                laid.add(new Laid(m, null, img, sz));
                 total += sz[1] + 13 + 5;
                 continue;
             }
             List<String> lines = wrap(m.text(), maxW - 12, 0.85f);
-            laid.add(new Object[]{m, lines});
+            laid.add(new Laid(m, lines, null, null));
             total += lines.size() * 9 + 16;
         }
         float maxScroll = Math.max(0, total - ch + 4);
@@ -437,12 +438,12 @@ public class FriendsScreen extends SubScreen {
             Draw.centered(g, "Say hi to " + f.name() + " !", rx + rw / 2, cy + ch / 2 - 4, 0.85f, Draw.withAlpha(Theme.TEXT_MUTED, a));
         }
         float y = cy + 2 + Math.max(0, ch - total - 4) - (maxScroll - chatScroll.value);
-        for (Object[] o : laid) {
-            Friends.Message m = (Friends.Message) o[0];
-            if (o[1] == null) {
+        for (Laid o : laid) {
+            Friends.Message m = o.m();
+            if (o.lines() == null) {
                 // image : vignette dans une bulle, heure dessous
-                float[] sz = (float[]) o[3];
-                gg.aurora.Media.Image im = gg.aurora.Media.image((String) o[2]);
+                float[] sz = o.size();
+                gg.aurora.Media.Image im = gg.aurora.Media.image(o.img());
                 float bw = sz[0] + 8, bh = sz[1] + 13;
                 float ibx = m.mine() ? rx + rw - 8 - bw : rx + 8;
                 int bbg = m.mine() ? Draw.lerpColor(Theme.accent(), Theme.PANEL, 0.25f) : Theme.ROW_HOVER;
@@ -458,7 +459,7 @@ public class FriendsScreen extends SubScreen {
                 y += bh + 5;
                 continue;
             }
-            @SuppressWarnings("unchecked") List<String> lines = (List<String>) o[1];
+            List<String> lines = o.lines();
             float w = 0;
             for (String l : lines) w = Math.max(w, Draw.width(l, 0.85f));
             w = Math.max(w + 12, Draw.width(Friends.time(m.created()), 0.6f) + 12);
@@ -515,6 +516,9 @@ public class FriendsScreen extends SubScreen {
         Draw.icon(g, Icons.CHEVRONS, sx + 9, iy + 7.5f, 8, Draw.withAlpha(0xFFFFFF, a));
         hit(sx, iy, 18, 15, this::sendChat);
     }
+
+    /** A chat message laid out for this frame: wrapped text lines, or an image id with its display size. */
+    private record Laid(Friends.Message m, List<String> lines, String img, float[] size) {}
 
     private boolean sendingImage;
 
@@ -632,10 +636,7 @@ public class FriendsScreen extends SubScreen {
         if (selected == null || sendingImage) return;
         click(1.1f);
         UUID to = selected;
-        gg.aurora.Media.pickAndSend(to, err -> {
-            sendingImage = false;
-            imageDone(err);
-        });
+        gg.aurora.Media.pickAndSend(to, this::imageDone);
     }
 
     /** Ctrl+V : image copiée (capture d'écran…) ou lien d'image -> envoyée ; sinon vrai texte collé. */
@@ -731,9 +732,9 @@ public class FriendsScreen extends SubScreen {
         Field before = focus;
         focus = Field.NONE;
         for (int i = hits.size() - 1; i >= 0; i--) {
-            Object[] h = hits.get(i);
-            if (inside(mx, my, (float) h[0], (float) h[1], (float) h[2], (float) h[3])) {
-                ((Runnable) h[4]).run();
+            Hit h = hits.get(i);
+            if (inside(mx, my, h.x(), h.y(), h.w(), h.h())) {
+                h.run().run();
                 if (focus == Field.NONE && before == Field.CHAT && selected != null) focus = Field.CHAT;
                 return true;
             }

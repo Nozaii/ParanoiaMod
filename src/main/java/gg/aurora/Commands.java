@@ -2,8 +2,6 @@ package gg.aurora;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
-import gg.aurora.ui.AuroraScreen;
-import gg.aurora.ui.FriendsScreen;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;

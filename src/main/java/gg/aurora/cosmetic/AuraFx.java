@@ -1,12 +1,12 @@
 package gg.aurora.cosmetic;
 
+import static gg.aurora.render.FxRender.sprite;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import gg.aurora.render.FxRender;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
@@ -178,18 +178,4 @@ public final class AuraFx {
         return Mesh.lerp(a, b, t) & 0xFFFFFF;
     }
 
-    /** Sprite carré face à la caméra. */
-    private static void sprite(VertexConsumer vc, Matrix4f m, Vector3f r, Vector3f u, float x, float y, float z, float s, int rgb, float a) {
-        if (a <= 0.004f) return;
-        int col = (Math.min(255, Math.round(a * 255)) << 24) | (rgb & 0xFFFFFF);
-        float rx = r.x * s, ry = r.y * s, rz = r.z * s, ux = u.x * s, uy = u.y * s, uz = u.z * s;
-        vertex(vc, m, x - rx - ux, y - ry - uy, z - rz - uz, 0, 1, col);
-        vertex(vc, m, x + rx - ux, y + ry - uy, z + rz - uz, 1, 1, col);
-        vertex(vc, m, x + rx + ux, y + ry + uy, z + rz + uz, 1, 0, col);
-        vertex(vc, m, x - rx + ux, y - ry + uy, z - rz + uz, 0, 0, col);
-    }
-
-    private static void vertex(VertexConsumer vc, Matrix4f m, float x, float y, float z, float u, float v, int col) {
-        vc.addVertex(m, x, y, z).setColor(col).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(0, 1, 0);
-    }
 }

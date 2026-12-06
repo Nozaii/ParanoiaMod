@@ -1,5 +1,6 @@
 package gg.aurora.ui;
 
+import static gg.aurora.ui.Draw.fit;
 import gg.aurora.Config;
 import gg.aurora.PlayerPages;
 import gg.aurora.PlayerPages.Anim;
@@ -1881,12 +1882,6 @@ public class ProfileScreen extends SubScreen {
         return out;
     }
 
-    private static String fit(String s, float scale, float max) {
-        if (Draw.width(s, scale) <= max) return s;
-        while (!s.isEmpty() && Draw.width(s + "…", scale) > max) s = s.substring(0, s.length() - 1);
-        return s + "…";
-    }
-
     // ======================================================================= événements
 
     @Override
@@ -1920,7 +1915,7 @@ public class ProfileScreen extends SubScreen {
             select(targetAt(mx, my));
             return true;
         }
-        if (inside(mx, my, skinX, skinY - scroll.value * 0, skinW, skinH) && my >= bodyY && my < bodyY + bodyH) {
+        if (inside(mx, my, skinX, skinY, skinW, skinH) && my >= bodyY && my < bodyY + bodyH) {
             draggingSkin = true;
             return true;
         }

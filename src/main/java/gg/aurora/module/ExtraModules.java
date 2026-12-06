@@ -6,7 +6,6 @@ import gg.aurora.ui.Icons;
 import gg.aurora.ui.Rows;
 import gg.aurora.ui.Toasts;
 import net.minecraft.ChatFormatting;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.player.LocalPlayer;
@@ -14,7 +13,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -268,11 +266,6 @@ public final class ExtraModules {
         if (FRIEND_GLOW.flag("friends", true) && Friends.isFriend(p.getUUID())) return true;
         if (FRIEND_GLOW.flag("team", false) && me.getTeam() != null && me.getTeam() == p.getTeam()) return true;
         return GlowList.has(p.getGameProfile().name());
-    }
-
-    /** Contour vanilla à travers les murs : retiré (fair-play), l'enveloppe reste cachée par les blocs. */
-    public static boolean friendOutline(Entity e) {
-        return false;
     }
 
     public static int friendGlowColor() {

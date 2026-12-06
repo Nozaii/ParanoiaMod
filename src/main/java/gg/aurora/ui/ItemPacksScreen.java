@@ -1,5 +1,6 @@
 package gg.aurora.ui;
 
+import static gg.aurora.ui.Draw.fit;
 import gg.aurora.Config;
 import gg.aurora.ItemPacks;
 import gg.aurora.Settings;
@@ -30,7 +31,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class ItemPacksScreen extends SubScreen {
     private final Screen vanilla;
-    private final String before = Settings.itemPacks;
     private final List<String> packs;
     private final Map<String, PackResources> opened = new ConcurrentHashMap<>();
     /** Cases couvertes par chaque pack (calculé en arrière-plan). */
@@ -143,12 +143,6 @@ public class ItemPacksScreen extends SubScreen {
     private static String shortName(String pack) {
         String n = pack.toLowerCase(Locale.ROOT).endsWith(".zip") ? pack.substring(0, pack.length() - 4) : pack;
         return n.replaceAll("§.", "");
-    }
-
-    private static String fit(String s, float scale, float w) {
-        if (Draw.width(s, scale) <= w) return s;
-        while (s.length() > 2 && Draw.width(s + "…", scale) > w) s = s.substring(0, s.length() - 1);
-        return s + "…";
     }
 
     private int changedIn(List<String> keys) {
@@ -295,8 +289,7 @@ public class ItemPacksScreen extends SubScreen {
             apply();
             String body = ItemPacks.lastMergeAdded + " added" + (ItemPacks.lastMergeKept > 0 ? ", " + ItemPacks.lastMergeKept + " kept yours" : "");
             if (missing.isEmpty()) Toasts.push(Icons.CHECK, "Setups merged", body, false);
-            else Toasts.push(Icons.INFO, "Merged, packs missing", String.join(", ", missing.subList(0, Math.min(3, missing.size())))
-                    + (missing.size() > 3 ? " +" + (missing.size() - 3) : ""), true);
+            else Toasts.push(Icons.INFO, "Merged, packs missing", listed(missing), true);
         });
         button(g, mx, my, a, x + 9 + half, fy + 11, half, "Import", () -> {
             click(1.05f);
@@ -307,8 +300,7 @@ public class ItemPacksScreen extends SubScreen {
             }
             apply();
             if (missing.isEmpty()) Toasts.push(Icons.CHECK, "Item packs", "Setup imported", false);
-            else Toasts.push(Icons.INFO, "Imported, packs missing", String.join(", ", missing.subList(0, Math.min(3, missing.size())))
-                    + (missing.size() > 3 ? " +" + (missing.size() - 3) : ""), true);
+            else Toasts.push(Icons.INFO, "Imported, packs missing", listed(missing), true);
         });
         button(g, mx, my, a, x + 6, fy + 26, w - 12, "Reset all", () -> {
             Settings.itemPacks = "";
@@ -323,6 +315,11 @@ public class ItemPacksScreen extends SubScreen {
                 WorldPanel.bypassPacks = false;
             }
         });
+    }
+
+    /** First three names, then « +n ». */
+    private static String listed(List<String> names) {
+        return String.join(", ", names.subList(0, Math.min(3, names.size()))) + (names.size() > 3 ? " +" + (names.size() - 3) : "");
     }
 
     private void button(GuiGraphics g, int mx, int my, float a, float x, float y, float w, String label, Runnable r) {
@@ -429,7 +426,7 @@ public class ItemPacksScreen extends SubScreen {
         if (isArmor(picking)) {
             button(g, mx, my, a, x + w - 64 - 96, y + 3, 92, linked ? "All armors: on" : "All armors: off", () -> {
                 Settings.armorPacksLinked = !Settings.armorPacksLinked;
-                gg.aurora.Config.save();
+                Config.save();
                 click(1f);
             });
         }
@@ -440,7 +437,6 @@ public class ItemPacksScreen extends SubScreen {
         float content = ((opts.size() + cols - 1) / cols) * (ph + GAP);
         pickScroll = Math.max(0, Math.min(Math.max(0, content - gh), pickScroll));
         String chosen = map.get(picking);
-        Identifier first = ItemPacks.itemsOf(picking).isEmpty() ? null : ItemPacks.itemsOf(picking).get(0);
         g.enableScissor((int) x - 2, (int) gy, (int) (x + w + 2), (int) bottom);
         for (int i = 0; i < opts.size(); i++) {
             float tx = x + (i % cols) * (realW + GAP), ty = gy + (i / cols) * (ph + GAP) - pickScroll;
@@ -449,7 +445,7 @@ public class ItemPacksScreen extends SubScreen {
             boolean on = p == null ? chosen == null : p.equals(chosen);
             boolean hv = inside(mx, my, tx, ty, realW, ph) && my >= gy;
             pointer |= hv;
-            Draw.rrect(g, tx, ty, realW, ph, 4, Draw.withAlpha(on ? Theme.ROW_HOVER : hv ? Theme.ROW_HOVER : Theme.ROW, (on || hv ? 0.95f : 0.75f) * a));
+            Draw.rrect(g, tx, ty, realW, ph, 4, Draw.withAlpha(on || hv ? Theme.ROW_HOVER : Theme.ROW, (on || hv ? 0.95f : 0.75f) * a));
             if (on) Draw.ring(g, tx, ty, realW, ph, 4, Draw.withAlpha(Theme.accent(), a));
             float s = 40, ix = tx + realW / 2 - s / 2, iy = ty + 6;
             icon(g, picking, p, ix, iy, s, a);
@@ -855,13 +851,6 @@ public class ItemPacksScreen extends SubScreen {
         g.pose().popMatrix();
     }
 
-    /** Part of a 64x32 entity texture (scaled for HD packs). */
-    private void part(GuiGraphics g, Identifier tex, float x, float y, float w, float h, int u, int v, int uw, int vh, int color) {
-        int[] i = ItemPacks.info(tex);
-        float q = i == null ? 1 : i[0] / 64f;
-        Draw.image(g, tex, x, y, w, h, i == null ? 64 : i[0], i == null ? 32 : i[1], u * q, v * q, uw * q, vh * q, color);
-    }
-
     /** Pack preview of the crystal: its entity texture on a cube over the bedrock base. */
     private boolean crystal(GuiGraphics g, String name, PackResources r, Identifier first, float x, float y, float s, float a) {
         Identifier f = ItemPacks.entityFiles(first).get(0);
@@ -976,7 +965,7 @@ public class ItemPacksScreen extends SubScreen {
                 searchFocus = false;
                 return true;
             }
-            if (event.key() != GLFW.GLFW_KEY_ESCAPE) return true;
+            return true; // typing owns the keyboard (Enter/Escape handled above)
         }
         return super.keyPressed(event);
     }

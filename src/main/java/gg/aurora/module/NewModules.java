@@ -1,6 +1,5 @@
 package gg.aurora.module;
 
-import gg.aurora.Settings;
 import gg.aurora.mixin.GameRendererAccessor;
 import gg.aurora.render.FrameStats;
 import gg.aurora.ui.Draw;
@@ -30,7 +29,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -569,10 +567,4 @@ public final class NewModules {
         return TIME.enabled ? (long) TIME.opt("time", 6000) : -1;
     }
 
-    /** Unused settings guard: keeps the import used if settings move. */
-    static boolean anim() {
-        return Settings.anim();
-    }
-
-    static final ArrayDeque<Long> UNUSED = new ArrayDeque<>();
 }

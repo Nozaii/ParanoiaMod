@@ -1,6 +1,7 @@
 package gg.aurora.ui;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import gg.aurora.Config;
 import gg.aurora.Friends;
 import gg.aurora.Pictures;
 import gg.aurora.Pictures.Shot;
@@ -15,8 +16,10 @@ import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import java.util.UUID;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Pictures : galerie des captures groupées par date, visionneuse avec actions (copier, partager, favori,
@@ -38,8 +41,10 @@ public class PicturesScreen extends SubScreen {
     private boolean onlyFavorites;
     private final Spring scroll = new Spring(0, 260, 1f);
     private float scrollTarget;
-    private final List<Object[]> hits = new ArrayList<>(); // {x, y, w, h, Runnable}
-    private final java.util.Map<Shot, Spring> hover = new java.util.HashMap<>();
+    private record Hit(float x, float y, float w, float h, Runnable run) {}
+
+    private final List<Hit> hits = new ArrayList<>();
+    private final Map<Shot, Spring> hover = new HashMap<>();
     private long shownAt = System.nanoTime();
 
     // visionneuse
@@ -80,7 +85,12 @@ public class PicturesScreen extends SubScreen {
     }
 
     private void hit(float x, float y, float w, float h, Runnable r) {
-        hits.add(new Object[]{x, y, w, h, r});
+        hits.add(new Hit(x, y, w, h, r));
+    }
+
+    private void toggleFavorite(Shot s) {
+        Pictures.setFavorite(s, !Pictures.favorite(s));
+        click(Pictures.favorite(s) ? 1.3f : 0.9f);
     }
 
     private void say(String text, boolean error) {
@@ -161,7 +171,7 @@ public class PicturesScreen extends SubScreen {
             hit(rx + 3, y, RAIL - 6, 20, () -> {
                 if (Settings.shotThumb != idx) {
                     Settings.shotThumb = idx;
-                    gg.aurora.Config.save();
+                    Config.save();
                     click(1.05f);
                 }
             });
@@ -197,9 +207,9 @@ public class PicturesScreen extends SubScreen {
         int index = 0;
         for (Pictures.Group grp : Pictures.groups(list)) {
             if (y + 14 > gy && y < gy + gh) {
-                Draw.text(g, grp.title().toUpperCase(java.util.Locale.ROOT), gx + 1, y + 2, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-                String n = String.valueOf(grp.shots().size());
-                Draw.text(g, n, gx + 1 + Draw.width(grp.title().toUpperCase(java.util.Locale.ROOT), 0.68f) + 5, y + 2, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, 0.6f * a));
+                String title = grp.title().toUpperCase(Locale.ROOT), n = String.valueOf(grp.shots().size());
+                Draw.text(g, title, gx + 1, y + 2, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+                Draw.text(g, n, gx + 1 + Draw.width(title, 0.68f) + 5, y + 2, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, 0.6f * a));
             }
             y += 14;
             int rows = (grp.shots().size() + cols - 1) / cols;
@@ -220,10 +230,7 @@ public class PicturesScreen extends SubScreen {
                     float hx = tx + tw - 13, hy = ty + 3;
                     boolean hh = hv && inside(mx, my, hx - 2, hy - 2, 14, 14);
                     Draw.icon(g, fav ? Icons.HEART_FILL : Icons.HEART, hx + 5, hy + 5, 8, Draw.withAlpha(fav ? 0xF06A8A : 0xFFFFFF, (fav ? 1 : 0.8f * hs.value) * ca));
-                    if (hh) hit(hx - 2, hy - 2, 14, 14, () -> {
-                        Pictures.setFavorite(s, !Pictures.favorite(s));
-                        click(Pictures.favorite(s) ? 1.3f : 0.9f);
-                    });
+                    if (hh) hit(hx - 2, hy - 2, 14, 14, () -> toggleFavorite(s));
                 }
                 hit(tx, Math.max(gy, ty), tw, Math.min(th, gy + gh - ty), () -> open(s));
             }
@@ -328,7 +335,7 @@ public class PicturesScreen extends SubScreen {
 
         // barre d'actions
         boolean fav = Pictures.favorite(current);
-        String[] labels = {"Copy", "Share", fav ? "Favorite" : "Favorite", "Download", "Edit", confirmDeleteUntil > System.currentTimeMillis() ? "Sure?" : "Delete"};
+        String[] labels = {"Copy", "Share", "Favorite", "Download", "Edit", confirmDeleteUntil > System.currentTimeMillis() ? "Sure?" : "Delete"};
         String[] icons = {Icons.COPY, Icons.SHARE, fav ? Icons.HEART_FILL : Icons.HEART, Icons.DOWNLOAD, Icons.PENCIL, Icons.TRASH};
         float total = 0;
         for (String l : labels) total += Draw.width(l, 0.8f) + 26 + 4;
@@ -343,10 +350,7 @@ public class PicturesScreen extends SubScreen {
                     sharing = true;
                     click(1.05f);
                 },
-                () -> {
-                    Pictures.setFavorite(cur, !Pictures.favorite(cur));
-                    click(Pictures.favorite(cur) ? 1.3f : 0.9f);
-                },
+                () -> toggleFavorite(cur),
                 () -> Pictures.download(cur),
                 this::edit,
                 () -> {
@@ -637,7 +641,7 @@ public class PicturesScreen extends SubScreen {
             float d = (float) Math.hypot(x1 - x0, y1 - y0);
             int steps = Math.max(1, (int) (d / Math.max(0.5f, r * 0.35f)));
             for (int i = 0; i <= steps; i++) {
-                float t = steps == 0 ? 0 : i / (float) steps;
+                float t = i / (float) steps;
                 disc(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r, color);
             }
         }
@@ -691,9 +695,9 @@ public class PicturesScreen extends SubScreen {
     @Override
     protected boolean clickPage(double mx, double my) {
         for (int i = hits.size() - 1; i >= 0; i--) {
-            Object[] h = hits.get(i);
-            if (inside(mx, my, (float) h[0], (float) h[1], (float) h[2], (float) h[3])) {
-                ((Runnable) h[4]).run();
+            Hit h = hits.get(i);
+            if (inside(mx, my, h.x(), h.y(), h.w(), h.h())) {
+                h.run().run();
                 return true;
             }
         }
@@ -817,8 +821,7 @@ public class PicturesScreen extends SubScreen {
                 return true;
             }
             if (key == GLFW.GLFW_KEY_F) {
-                Pictures.setFavorite(current, !Pictures.favorite(current));
-                click(Pictures.favorite(current) ? 1.3f : 0.9f);
+                toggleFavorite(current);
                 return true;
             }
             if (ctrl && key == GLFW.GLFW_KEY_C) {
@@ -877,7 +880,4 @@ public class PicturesScreen extends SubScreen {
         Settings.shotThumb = i;
     }
 
-    public UUID debugFirstFriend() {
-        return Friends.all().isEmpty() ? null : Friends.all().get(0).id();
-    }
 }

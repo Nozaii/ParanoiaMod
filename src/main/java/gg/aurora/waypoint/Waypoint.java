@@ -6,7 +6,6 @@ import java.util.UUID;
 public class Waypoint {
     /** Styles d'étiquette (comme les préréglages de wWaypoints). */
     public static final String[] PRESETS = {"Text", "Icon", "Colored icon", "Colored text", "Simple"};
-    public static final String[] ICON_TYPES = {"None", "Block / item", "Letter"};
 
     public String id = UUID.randomUUID().toString().substring(0, 8);
     public String name = "Waypoint";
