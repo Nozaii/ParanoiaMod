@@ -41,7 +41,6 @@ public final class Pictures {
 
     public static final int THUMB_W = 320, FULL_MAX = 2048;
     private static final Pattern NAME = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})_(\\d{2})\\.(\\d{2})\\.(\\d{2}).*");
-    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss");
 
     public record Shot(Path path, long time) {
         public String name() {
@@ -324,8 +323,4 @@ public final class Pictures {
         return new Shot(dst, dst.toFile().lastModified());
     }
 
-    /** Nom horodaté pour une nouvelle capture (même format que le jeu). */
-    public static String stamp() {
-        return LocalDateTime.now().format(STAMP);
-    }
 }

@@ -279,11 +279,6 @@ public class ItemPickerScreen extends Screen {
         refresh();
     }
 
-    public void debugSearch(String q) {
-        search = q;
-        refresh();
-    }
-
     @Override
     public void onClose() {
         minecraft.setScreen(parent);

@@ -87,10 +87,6 @@ public final class WorldPanel {
         return hosted != null;
     }
 
-    public static boolean aimed() {
-        return open() && aimed;
-    }
-
     // ===================================================================== ouverture / fermeture
 
     /** Ouvre l'écran dans un panneau devant le joueur. */

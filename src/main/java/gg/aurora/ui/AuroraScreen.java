@@ -725,15 +725,6 @@ public class AuroraScreen extends Screen {
         openCategory(c);
     }
 
-    public void debugSkip() {
-        contentDelay = -10;
-    }
-
-    public void debugSearch(String q) {
-        openSearch();
-        query = q;
-    }
-
     private void goHome() {
         selected = null;
         searching = false;

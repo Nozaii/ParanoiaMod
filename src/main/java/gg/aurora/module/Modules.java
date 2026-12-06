@@ -1,7 +1,6 @@
 package gg.aurora.module;
 
 import gg.aurora.AuroraClient;
-import gg.aurora.mixin.OptionInstanceAccessor;
 import gg.aurora.ui.Draw;
 import gg.aurora.ui.HudKit;
 import gg.aurora.ui.Icons;
@@ -13,8 +12,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -402,6 +399,14 @@ public final class Modules {
         lastRight = r;
     }
 
+    /** Mort d'une entité (événement 3) : un kill si c'est notre dernière cible, touchée il y a moins de 4 s. */
+    public static void onDeath(LivingEntity e) {
+        if (e != target || System.currentTimeMillis() - targetMs > 4000) return;
+        target = null;
+        ClientModules.onKill(e);
+        ClarityModules.onKill(e);
+    }
+
     public static void onAttack(LocalPlayer p, net.minecraft.world.entity.Entity e) {
         PvpOptimizers.onAttack(p, e);
         ShieldModules.onAttack(p, e);
@@ -481,11 +486,6 @@ public final class Modules {
             if (st.is(item)) n += st.getCount();
         }
         return n;
-    }
-
-    private static String formatTicks(int ticks) {
-        int s = ticks / 20;
-        return String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
     }
 
     private static String capitalize(String s) {

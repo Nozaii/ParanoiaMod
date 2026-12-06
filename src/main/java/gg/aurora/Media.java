@@ -327,18 +327,6 @@ public final class Media {
         });
     }
 
-    /** Signale la cape importée d'un joueur (masquée pour tous après 3 signalements) et la cache chez soi. */
-    public static void reportCape(UUID owner) {
-        EXEC.execute(() -> {
-            try {
-                HTTP.send(req("/v2/cape/" + owner.toString().replace("-", "") + "/report").POST(HttpRequest.BodyPublishers.noBody()).build(),
-                        HttpResponse.BodyHandlers.discarding());
-            } catch (Exception ignored) {
-            }
-        });
-        REMOTE.entrySet().removeIf(e -> e.getKey().startsWith(owner + "|"));
-    }
-
     // ===================================================================== images en message privé
 
     /** Image de message : une texture par image (GIF animé) et leurs délais en ms. */

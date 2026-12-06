@@ -1025,10 +1025,6 @@ public class ModsScreen extends SubScreen {
         openDetail(h);
     }
 
-    public Hit debugShownDetail() {
-        return detail;
-    }
-
     public void debugCloseDetail() {
         detail = null;
     }

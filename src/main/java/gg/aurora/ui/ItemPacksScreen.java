@@ -30,7 +30,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class ItemPacksScreen extends SubScreen {
     private final Screen vanilla;
-    private final String before = Settings.itemPacks;
     private final List<String> packs;
     private final Map<String, PackResources> opened = new ConcurrentHashMap<>();
     /** Cases couvertes par chaque pack (calculé en arrière-plan). */
@@ -853,13 +852,6 @@ public class ItemPacksScreen extends SubScreen {
         int r = Math.round((tint >> 16 & 255) * shade), gr = Math.round((tint >> 8 & 255) * shade), b = Math.round((tint & 255) * shade);
         Draw.image(g, tex, 0, 0, w, h, tw, th, u, v, uw, vh, Draw.withAlpha(r << 16 | gr << 8 | b, a));
         g.pose().popMatrix();
-    }
-
-    /** Part of a 64x32 entity texture (scaled for HD packs). */
-    private void part(GuiGraphics g, Identifier tex, float x, float y, float w, float h, int u, int v, int uw, int vh, int color) {
-        int[] i = ItemPacks.info(tex);
-        float q = i == null ? 1 : i[0] / 64f;
-        Draw.image(g, tex, x, y, w, h, i == null ? 64 : i[0], i == null ? 32 : i[1], u * q, v * q, uw * q, vh * q, color);
     }
 
     /** Pack preview of the crystal: its entity texture on a cube over the bedrock base. */

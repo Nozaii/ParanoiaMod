@@ -12,8 +12,6 @@ import net.minecraft.client.renderer.fog.environment.LavaFogEnvironment;
 import net.minecraft.client.renderer.fog.environment.PowderedSnowFogEnvironment;
 import net.minecraft.client.renderer.fog.environment.WaterFogEnvironment;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
-
 import java.util.List;
 import java.util.Locale;
 
@@ -116,8 +114,4 @@ public final class ClarityModules {
     public static void init() {
     }
 
-    /** Vec3 helper kept here so callers don't need the module classes at init. */
-    public static Vec3 feet(Entity e) {
-        return e.position();
-    }
 }
