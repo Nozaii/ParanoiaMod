@@ -8,6 +8,7 @@
     "SmoothFontMixins$Atlas",
     "SmoothFontMixins$Glyph",
     "E4mcDomainMixin",
+    "E4mcNestedMixin",
     "AbstractClientPlayerMixin",
     "GameRendererMixin",
     "OptionInstanceAccessor",
