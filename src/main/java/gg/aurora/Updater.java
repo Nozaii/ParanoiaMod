@@ -68,7 +68,16 @@ public final class Updater {
         }
     }
 
+    /** Lancé par le launcher Paranoia : c'est lui qui installe et met à jour le jar. */
+    public static boolean managed() {
+        return Boolean.getBoolean("aurora.managed");
+    }
+
     public static void checkAsync(boolean manual) {
+        if (managed()) {
+            status = "Updated by the Paranoia launcher";
+            return;
+        }
         if (!Settings.autoUpdate && !manual) return;
         Thread t = new Thread(() -> {
             check(manual);
