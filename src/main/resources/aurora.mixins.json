@@ -24,6 +24,7 @@
     "LevelMixin",
     "ParticleEngineMixin",
     "EntityRenderDispatcherMixin",
+    "FriendGlowStateMixin",
     "WaterFogEnvironmentMixin",
     "ScreenEffectRendererMixin",
     "TotemActivationMixin",
@@ -82,7 +83,8 @@
     "MiniSkinMixin",
     "MiniHeadMixin",
     "ConsumableMixins$Living",
-    "ConsumableMixins$Local"
+    "ConsumableMixins$Local",
+    "BorderlessMixin"
   ],
   "injectors": {
     "defaultRequire": 1
