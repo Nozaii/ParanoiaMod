@@ -42,7 +42,7 @@ public final class Host {
         return t;
     });
 
-    private static volatile boolean hosting;
+    private static volatile boolean hosting, hostNext;
     private static volatile String domain;
     private static final Set<UUID> INVITED = ConcurrentHashMap.newKeySet();
     /** Amis qui nous invitent dans leur monde (rempli par Friends.sync). */
@@ -65,6 +65,24 @@ public final class Host {
         return invites.containsKey(host);
     }
 
+    /** Adresse e4mc du monde, null tant que le tunnel n'est pas ouvert. */
+    public static String domain() {
+        return domain;
+    }
+
+    public static boolean hosting() {
+        return hosting;
+    }
+
+    public static void cancelHostNext() {
+        hostNext = false;
+    }
+
+    /** « Host World » sur l'écran titre : la fenêtre d'invitation s'ouvre dès que le monde choisi est chargé. */
+    public static void hostNextWorld() {
+        hostNext = true;
+    }
+
     /** Appelé par E4mcDomainMixin quand e4mc a ouvert son tunnel. */
     public static void domainAssigned(String d) {
         domain = d;
@@ -72,14 +90,10 @@ public final class Host {
 
     // ======================================================== hôte
 
-    /** Ouvre le monde (au premier appel) et invite l'ami. Thread du jeu. */
-    public static void invite(Friends.Friend f, Consumer<String> done) {
-        Minecraft mc = Minecraft.getInstance();
-        IntegratedServer server = mc.getSingleplayerServer();
-        if (server == null) {
-            done.accept("Open a solo world first");
-            return;
-        }
+    /** Ouvre le monde solo aux invités (LAN + tunnel e4mc, whitelist active). Null si c'est fait. Thread du jeu. */
+    public static String open() {
+        IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (server == null) return "Open a solo world first";
         if (!server.isPublished()) {
             domain = null;
             // mêmes réglages par défaut que « Ouvrir au LAN »
@@ -90,16 +104,25 @@ public final class Host {
             *///?} else {
             if (!server.publishServer(server.getDefaultGameType(), server.getWorldData().isAllowCommands(), HttpUtil.getAvailablePort())) {
             //?}
-                done.accept("Could not open the world");
-                return;
+                return "Could not open the world";
             }
         }
         hosting = true;
         // l'adresse e4mc est publique : seuls les invités passent (le propriétaire est toujours accepté par e4mc)
-        server.execute(() -> {
-            server.setUsingWhitelist(true);
-            server.getPlayerList().getWhiteList().add(new UserWhiteListEntry(new NameAndId(f.id(), f.name())));
-        });
+        server.execute(() -> server.setUsingWhitelist(true));
+        return null;
+    }
+
+    /** Ouvre le monde (au premier appel) et invite l'ami. Thread du jeu. */
+    public static void invite(Friends.Friend f, Consumer<String> done) {
+        Minecraft mc = Minecraft.getInstance();
+        String failed = open();
+        if (failed != null) {
+            done.accept(failed);
+            return;
+        }
+        IntegratedServer server = mc.getSingleplayerServer();
+        server.execute(() -> server.getPlayerList().getWhiteList().add(new UserWhiteListEntry(new NameAndId(f.id(), f.name()))));
         EXEC.execute(() -> {
             String err = null;
             try {
@@ -127,6 +150,13 @@ public final class Host {
 
     /** Thread du jeu, chaque tick : les invitations tombent quand le monde se ferme. */
     public static void tick(Minecraft mc) {
+        if (hostNext && mc.player != null && mc.screen == null) {
+            hostNext = false;
+            if (mc.getSingleplayerServer() != null) {
+                open();
+                mc.setScreen(new gg.aurora.ui.InviteScreen(null));
+            }
+        }
         if (!hosting) return;
         IntegratedServer server = mc.getSingleplayerServer();
         if (server != null && server.isPublished()) return;

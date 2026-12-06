@@ -111,6 +111,7 @@ public class ParanoiaTitleScreen extends Screen {
 
     @Override
     protected void init() {
+        gg.aurora.Host.cancelHostNext(); // retour au titre sans avoir lancé de monde
         if (start == 0) start = last = System.nanoTime();
         // style « Aucune » : pas d'écran d'accueil, tout est déjà en place
         if (Settings.menuAnim == 0 && !entered) {
@@ -485,26 +486,34 @@ public class ParanoiaTitleScreen extends Screen {
      */
     private void dock(GuiGraphics g, float right, float y, int mx, int my, float a) {
         String nick = minecraft.getGameProfile().name();
-        String[] keys = {"profile", "mods", "options", "quit"};
-        String[] labels = {nick, "Mods", "Options", "Quit"};
-        String[] icons = {null, Icons.LAYERS, Icons.GEAR, null};
-        Runnable[] acts = {() -> minecraft.setScreen(new ProfileScreen(this)), () -> minecraft.setScreen(new ModsScreen(this)),
-                () -> minecraft.setScreen(new OptionsScreen(this, minecraft.options)), () -> minecraft.stop()};
+        // « Host world » (façon Essential) : choisir un monde, il s'ouvre aux amis invités ; seulement avec le tunnel e4mc
+        boolean host = gg.aurora.Host.available();
+        String[] keys = host ? new String[]{"profile", "host", "mods", "options", "quit"} : new String[]{"profile", "mods", "options", "quit"};
+        String[] labels = host ? new String[]{nick, "Host world", "Mods", "Options", "Quit"} : new String[]{nick, "Mods", "Options", "Quit"};
+        String[] icons = host ? new String[]{null, Icons.GLOBE, Icons.LAYERS, Icons.GEAR, null} : new String[]{null, Icons.LAYERS, Icons.GEAR, null};
+        Runnable profile = () -> minecraft.setScreen(new ProfileScreen(this)), mods = () -> minecraft.setScreen(new ModsScreen(this)),
+                options = () -> minecraft.setScreen(new OptionsScreen(this, minecraft.options)), stop = () -> minecraft.stop(),
+                hostWorld = () -> {
+                    gg.aurora.Host.hostNextWorld();
+                    openSingleplayer();
+                };
+        Runnable[] acts = host ? new Runnable[]{profile, hostWorld, mods, options, stop} : new Runnable[]{profile, mods, options, stop};
+        int n = keys.length;
         float h = 26, pad = 3, sc = 1f;
-        float[] ws = new float[4];
+        float[] ws = new float[n];
         float total = pad * 2;
-        for (int i = 0; i < 4; i++) {
-            ws[i] = Draw.width(labels[i], sc) + 20 + (i < 3 ? 15 : 0);
+        for (int i = 0; i < n; i++) {
+            ws[i] = Draw.width(labels[i], sc) + 20 + (i < n - 1 ? 15 : 0);
             total += ws[i];
         }
         float x = right - total;
         Draw.rrect(g, x, y, total, h, h / 2, Draw.withAlpha(Theme.TILE, a));
         float ix = x + pad;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < n; i++) {
             float iw = ws[i], iy = y + pad, ih = h - 2 * pad;
             boolean on = entered && enterT >= 1 && mx >= ix && mx <= ix + iw && my >= iy && my <= iy + ih;
             float e = hv(keys[i], on);
-            boolean quit = i == 3;
+            boolean quit = i == n - 1;
             if (e > 0.01f) Draw.rrect(g, ix, iy, iw, ih, ih / 2, Draw.withAlpha(quit ? 0xE5484D : 0xFFFFFF, e * a));
             int fg = Draw.lerpColor(Theme.TEXT, quit ? 0xFFFFFF : 0x000000, e);
             float tx = ix + 10;
@@ -516,7 +525,7 @@ public class ParanoiaTitleScreen extends Screen {
                 tx += 15;
             }
             Draw.text(g, labels[i], tx, iy + ih / 2 - 4 * sc + 0.5f, sc, Draw.withAlpha(quit && e < 0.5f ? Theme.TEXT_DIM : fg, a));
-            if (i == 2) Draw.rect(g, ix + iw + 0.5f, y + 8, 0.6f, h - 16, Draw.withAlpha(0xFFFFFF, 0.12f * a));
+            if (i == n - 2) Draw.rect(g, ix + iw + 0.5f, y + 8, 0.6f, h - 16, Draw.withAlpha(0xFFFFFF, 0.12f * a));
             focusRing(g, keys[i], ix, iy, iw, ih, ih / 2, a);
             addHit(keys[i], ix, iy, iw, ih, acts[i]);
             ix += iw;

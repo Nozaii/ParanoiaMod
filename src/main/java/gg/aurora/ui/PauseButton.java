@@ -36,7 +36,7 @@ public final class PauseButton {
         // Sans tunnel (e4mc absent), le bouton vanilla reste.
         if (gg.aurora.Host.available()) for (AbstractWidget b : List.copyOf(buttons)) if (b instanceof Button && "menu.shareToLan".equals(key(b))) {
             buttons.remove(b);
-            buttons.add(Button.builder(Component.literal("Invite friends"), x -> Minecraft.getInstance().setScreen(new FriendsScreen(screen)))
+            buttons.add(Button.builder(Component.literal("Invite friends"), x -> Minecraft.getInstance().setScreen(new InviteScreen(screen)))
                     .bounds(b.getX(), b.getY(), b.getWidth(), b.getHeight()).build());
         }
         // Mod Menu a déjà refait la ligne Feedback / Bugs en un bouton pleine largeur : on la partage
