@@ -29,6 +29,8 @@ public class RowPanel implements Rows.Host {
     private Rows.TextField focused;
     private float x, y, w, h;
     public float gap = 4;
+    /** Lignes rangées en groupes (Rows.layout) : seulement pour les listes de réglages. */
+    public boolean groups;
 
     public RowPanel(DoubleSupplier dt, Callbacks cb) {
         this.dtSource = dt;
@@ -64,31 +66,56 @@ public class RowPanel implements Rows.Host {
         return rows;
     }
 
+    /** Fait partie d'une carte de groupe (mise en page 1 et 2). */
+    private boolean grouped(Rows.Row r) {
+        return groups && Rows.layout != 0 && !r.isHeader() && !r.standalone();
+    }
+
+    /** Écart sous la ligne i : nul entre deux lignes d'un même groupe. */
+    private float gapAfter(int i) {
+        if (i + 1 < rows.size() && grouped(rows.get(i)) && grouped(rows.get(i + 1))) return 0;
+        return groups && Rows.layout != 0 ? gap + 2 : gap;
+    }
+
     public void render(GuiGraphics g, float x, float y, float w, float h, int mx, int my, float a) {
         this.x = x;
         this.y = y;
         this.w = w;
         this.h = h;
         float content = 6;
-        for (Rows.Row r : rows) content += r.height() + gap;
+        for (int i = 0; i < rows.size(); i++) content += rows.get(i).height() + gapAfter(i);
         float maxScroll = Math.max(0, content - h + 2);
         lastMax = maxScroll;
         scrollTarget = Math.max(0, Math.min(maxScroll, scrollTarget));
         scroll.update(dt(), scrollTarget);
         float t = (System.nanoTime() - shownAt) / 1e9f;
         g.enableScissor((int) x, (int) y, (int) Math.ceil(x + w), (int) Math.ceil(y + h));
+        // cartes de groupe d'abord, puis les filets entre les lignes d'un même groupe
+        Rows.flat = groups && Rows.layout != 0;
+        if (Rows.flat) {
+            float ry = y + 6 - scroll.value, start = 0;
+            for (int i = 0; i < rows.size(); i++) {
+                Rows.Row r = rows.get(i);
+                boolean in = grouped(r), first = in && (i == 0 || !grouped(rows.get(i - 1)));
+                if (first) start = ry;
+                if (in && Rows.layout == 1 && (i + 1 == rows.size() || !grouped(rows.get(i + 1))))
+                    Draw.rrect(g, x + 6, start, w - 12, ry + r.height() - start, 10, Draw.withAlpha(Theme.ROW, 0.9f * a));
+                if (in && !first) Draw.rect(g, x + 6 + 10, ry, w - 32, 0.6f, Draw.withAlpha(0xFFFFFF, 0.07f * a));
+                ry += r.height() + gapAfter(i);
+            }
+        }
         float ry = y + 6 - scroll.value;
-        int i = 0;
-        for (Rows.Row r : rows) {
+        for (int i = 0; i < rows.size(); i++) {
+            Rows.Row r = rows.get(i);
             float e = Settings.anim() ? Draw.easeOutCubic((t - i * 0.04f) / 0.35f) : 1;
             if (ry + r.height() > y - 2 && ry < y + h + 2) r.draw(this, g, x + 6 + (1 - e) * 14, ry, w - 12, mx, my, a * e);
-            ry += r.height() + gap;
-            i++;
+            ry += r.height() + gapAfter(i);
         }
         g.disableScissor();
+        Rows.flat = false;
         if (maxScroll > 0) {
             float barH = Math.max(14, h * h / content);
-            Draw.rrect(g, x + w - 3, y + (h - barH) * (scroll.value / maxScroll), 2, barH, 1, Draw.withAlpha(Theme.accent(), 0.6f * a));
+            Draw.rrect(g, x + w - 3, y + (h - barH) * (scroll.value / maxScroll), 2, barH, 1, Draw.withAlpha(0xFFFFFF, 0.25f * a));
         }
     }
 
@@ -99,13 +126,14 @@ public class RowPanel implements Rows.Host {
         }
         Rows.TextField before = focused;
         float ry = y + 6 - scroll.value;
-        for (Rows.Row r : rows) {
+        for (int i = 0; i < rows.size(); i++) {
+            Rows.Row r = rows.get(i);
             if (my >= ry && my < ry + r.height()) {
                 boolean used = r.click(this, mx, my, x + 6, ry, w - 12);
                 if (focused == before && !(r instanceof Rows.TextField)) focused = null;
                 return used || true;
             }
-            ry += r.height() + gap;
+            ry += r.height() + gapAfter(i);
         }
         focused = null;
         return true;

@@ -49,6 +49,21 @@ public final class Rows {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
+    /**
+     * Mise en page des listes de réglages : 0 = une carte par ligne, 1 = une carte par groupe (filets entre les
+     * lignes, comme les réglages d'iOS), 2 = liste à plat (filets seuls).
+     */
+    public static int layout = 2;
+
+    /** Fond d'une ligne : carte à elle seule en mise en page 0 ; sinon seul le survol se voit (la carte est le groupe). */
+    /** Vrai pendant le dessin d'une liste rangée en groupes. */
+    static boolean flat;
+
+    static void bg(GuiGraphics g, float x, float y, float w, float h, float hover, float a) {
+        if (!flat) Draw.rrect(g, x, y, w, h, 6, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, hover), 0.9f * a));
+        else if (hover > 0.01f) Draw.rrect(g, x, y, w, h, 6, Draw.withAlpha(0xFFFFFF, 0.045f * hover * a));
+    }
+
     public abstract static class Row {
         public final String label, desc;
         protected final Spring hover = Motion.hover(0);
@@ -62,11 +77,21 @@ public final class Rows {
             return desc == null ? 22 : 28;
         }
 
+        /** Titre de groupe : ouvre un nouveau groupe. */
+        public boolean isHeader() {
+            return false;
+        }
+
+        /** Ligne qui a sa propre carte (aperçu) : jamais fondue dans un groupe. */
+        public boolean standalone() {
+            return false;
+        }
+
         protected void base(Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
             boolean hv = inside(mx, my, x, y, w, height()) && h.inView(my);
             hover.update(h.dt(), hv ? 1 : 0);
             // profondeur par surface : le survol monte d'un niveau, sans bordure
-            Draw.rrect(g, x, y, w, height(), 6, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, hover.value), 0.9f * a));
+            bg(g, x, y, w, height(), hover.value, a);
             if (desc == null) {
                 Draw.text(g, label, x + 9, y + 7, 1f, Draw.withAlpha(Theme.TEXT, a));
             } else {
@@ -147,7 +172,6 @@ public final class Rows {
             float kx = trackX + trackW * f;
             boolean active = h.dragging() == this;
             float ks = 9 + (active ? 2 : hover.value);
-            Draw.glow(g, kx - ks / 2, ty + 1.5f - ks / 2, ks, ks, 5, Draw.withAlpha(Theme.accent(), (active ? 0.5f : 0.25f) * a));
             Draw.rrect(g, kx - ks / 2, ty + 1.5f - ks / 2, ks, ks, ks / 2, Draw.withAlpha(0xFFFFFF, a));
             Draw.text(g, v, x + w - 9 - Draw.width(v, 0.9f), y + height() / 2 - 3.6f, 0.9f, Draw.withAlpha(Theme.TEXT_DIM, a));
         }
@@ -211,7 +235,7 @@ public final class Rows {
                 cw = Math.min(labelRoom, vw + 36);
                 cx = x + w - 8 - cw;
                 Draw.rrect(g, cx, oy - 2, cw, oh + 4, 9, Draw.withAlpha(0x000000, 0.25f * a));
-                Draw.rrect(g, cx + 14, oy, cw - 28, oh, 7, Draw.withAlpha(Theme.accent(), 0.9f * a));
+                Draw.rrect(g, cx + 14, oy, cw - 28, oh, 7, Draw.withAlpha(0xFFFFFF, a));
                 boolean hl = inside(mx, my, cx, oy - 2, cw / 2, oh + 4), hr = inside(mx, my, cx + cw / 2, oy - 2, cw / 2, oh + 4);
                 if (hl || hr) h.pointer();
                 Draw.centered(g, "‹", cx + 7, oy + 3.2f, 0.95f, Draw.withAlpha(hl ? 0xFFFFFF : Theme.TEXT_DIM, a));
@@ -219,7 +243,7 @@ public final class Rows {
                 int cur = Math.max(0, Math.min(options.length - 1, get.getAsInt()));
                 String o = options[cur];
                 float s = Math.min(0.82f, (cw - 32) / Math.max(1, Draw.width(o, 1f)));
-                Draw.centered(g, o, cx + cw / 2, oy + 3.7f, s, Draw.withAlpha(0xFFFFFF, a));
+                Draw.centered(g, o, cx + cw / 2, oy + 3.7f, s, Draw.withAlpha(0x000000, a));
                 return;
             }
             float cx0 = x + w - 8 - total;
@@ -234,11 +258,11 @@ public final class Rows {
             int hi = Math.min(options.length - 1, lo + 1);
             float f = Draw.clamp01(slide.value - lo);
             float sx = Draw.lerp(xs[lo], xs[hi], f), sw = Draw.lerp(ws[lo], ws[hi], f);
-            Draw.rrect(g, sx, oy, sw, oh, 7, Draw.withAlpha(Theme.accent(), 0.9f * a));
+            Draw.rrect(g, sx, oy, sw, oh, 7, Draw.withAlpha(0xFFFFFF, a));
             for (int i = 0; i < options.length; i++) {
                 boolean hv = inside(mx, my, xs[i], oy, ws[i], oh);
                 if (hv && i != get.getAsInt()) h.pointer();
-                int col = i == get.getAsInt() ? 0xFFFFFF : hv ? Theme.TEXT : Theme.TEXT_DIM;
+                int col = i == get.getAsInt() ? 0x000000 : hv ? Theme.TEXT : Theme.TEXT_DIM;
                 Draw.centered(g, options[i], xs[i] + ws[i] / 2, oy + 3.7f, 0.82f, Draw.withAlpha(col, a));
             }
         }
@@ -280,10 +304,15 @@ public final class Rows {
         public void draw(Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
             base(h, g, x, y, w, mx, my, a);
             if (hover.target > 0) h.pointer();
-            float bw = 26, bh = 16, bx = x + w - 8 - bw, by = y + (height() - bh) / 2;
-            Draw.glass(g, bx, by, bw, bh, 8, Draw.withAlpha(Draw.lerpColor(Theme.tileHover(), Theme.accent(), hover.value * 0.6f), 0.95f * a),
-                    Draw.withAlpha(Theme.accent(), 0.7f * a));
-            Draw.icon(g, icon, bx + bw / 2 + hover.value, by + bh / 2, 9, Draw.withAlpha(0xFFFFFF, a));
+            if (flat) {
+                // en groupe, une action est une ligne entière : le chevron suffit, pas de bouton dans le bouton
+                Draw.text(g, "›", x + w - 14 + 2 * hover.value, y + height() / 2 - 4.5f, 1.1f, Draw.withAlpha(Draw.lerpColor(Theme.TEXT_DIM, Theme.TEXT, hover.value), a));
+                return;
+            }
+            float bw = 28, bh = 16, bx = x + w - 8 - bw, by = y + (height() - bh) / 2, k = hover.value;
+            Draw.rrect(g, bx, by, bw, bh, bh / 2, Draw.withAlpha(Draw.lerpColor(0x272727, 0xFFFFFF, k), 0.95f * a));
+            Draw.ring(g, bx, by, bw, bh, bh / 2, Draw.withAlpha(0xFFFFFF, 0.14f * (1 - k) * a));
+            Draw.icon(g, icon, bx + bw / 2, by + bh / 2, 9, Draw.withAlpha(Draw.lerpColor(0xFFFFFF, 0x000000, k), a));
         }
 
         @Override
@@ -319,6 +348,11 @@ public final class Rows {
         }
 
         @Override
+        public boolean standalone() {
+            return true;
+        }
+
+        @Override
         public void draw(Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
             hover.update(h.dt(), 0);
             float ih = height(), iw = ih * texW / texH;
@@ -331,7 +365,7 @@ public final class Rows {
             int frame = frames == 1 ? 0 : (int) (System.currentTimeMillis() / 200 % frames);
             Draw.image(g, texture, ix, iy, iw, ih, texW, texH * frames, 0, frame * texH, texW, texH, Draw.withAlpha(0xFFFFFF, a));
             Draw.ring(g, x, y, w, height(), 6, Draw.withAlpha(0xFFFFFF, 0.1f * a));
-            Draw.text(g, "PREVIEW", x + 6, y + 4, 0.6f, Draw.withAlpha(0xFFFFFF, 0.7f * a));
+            Draw.text(g, "Preview", x + 7, y + 5, 0.72f, Draw.withAlpha(0xFFFFFF, 0.7f * a));
         }
     }
 
@@ -350,7 +384,7 @@ public final class Rows {
         @Override
         public void draw(Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
             hover.update(h.dt(), 0);
-            Draw.rrect(g, x, y, w, height(), 6, Draw.withAlpha(Theme.ROW, 0.6f * a));
+            bg(g, x, y, w, height(), 0, a);
             Draw.text(g, label, x + 9, y + 7, 1f, Draw.withAlpha(Theme.TEXT, a));
             String v = value.get();
             // valeur longue : coupée avec « … » plutôt que de passer sous le libellé
@@ -394,7 +428,7 @@ public final class Rows {
         public void draw(Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
             boolean hv = inside(mx, my, x, y, w, height()) && h.inView(my);
             hover.update(h.dt(), hv ? 1 : 0);
-            Draw.rrect(g, x, y, w, height(), 6, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, hover.value), 0.9f * a));
+            bg(g, x, y, w, height(), hover.value, a);
             Draw.text(g, label, x + 9, y + 5, 1f, Draw.withAlpha(Theme.TEXT, a));
             boolean focused = h.focused() == this;
             fx = x + 8;
@@ -402,7 +436,7 @@ public final class Rows {
             float fy = y + 19;
             if (hv) h.pointer();
             Draw.glass(g, fx, fy, fw, 15, 5, Draw.withAlpha(0x000000, 0.3f * a),
-                    Draw.withAlpha(focused ? Theme.accent() : 0xFFFFFF, (focused ? 0.75f : 0.15f) * a));
+                    Draw.withAlpha(0xFFFFFF, (focused ? 0.7f : 0.12f) * a));
             if (!focused) draft = null;
             String v = current();
             // affiche la fin du texte s'il est trop long
@@ -476,9 +510,10 @@ public final class Rows {
             px = x + w - 8 - pw;
             float py = y + (height() - 15) / 2;
             float pulse = on ? 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 160.0) : 0;
-            Draw.glass(g, px, py, pw, 15, 7.5f, Draw.withAlpha(on ? Theme.accent() : 0x000000, (on ? 0.35f + 0.3f * pulse : 0.3f) * a),
-                    Draw.withAlpha(on ? 0xFFFFFF : Theme.accent(), (on ? 0.8f : 0.45f) * a));
-            Draw.centered(g, t, px + pw / 2, py + 3.8f, 0.85f, Draw.withAlpha(get.getAsInt() < 0 && !on ? Theme.TEXT_MUTED : Theme.TEXT, a));
+            // en écoute : pilule blanche qui respire ; sinon la touche sur une pilule grise
+            Draw.rrect(g, px, py, pw, 15, 7.5f, Draw.withAlpha(on ? 0xFFFFFF : 0x272727, (on ? 0.75f + 0.25f * pulse : 0.95f) * a));
+            if (!on) Draw.ring(g, px, py, pw, 15, 7.5f, Draw.withAlpha(0xFFFFFF, 0.14f * a));
+            Draw.centered(g, t, px + pw / 2, py + 3.8f, 0.85f, Draw.withAlpha(on ? 0x000000 : get.getAsInt() < 0 ? Theme.TEXT_MUTED : Theme.TEXT, a));
         }
 
         @Override
@@ -528,7 +563,7 @@ public final class Rows {
             hover.update(h.dt(), hv ? 1 : 0);
             if (hv) h.pointer();
             float ht = height();
-            Draw.rrect(g, x, y, w, ht, 6, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, hover.value), 0.9f * a));
+            bg(g, x, y, w, ht, hover.value, a);
             Draw.text(g, label, x + 9, y + 7, 1f, Draw.withAlpha(Theme.TEXT, a));
             int c = get.getAsInt();
             String hex = String.format(java.util.Locale.ROOT, "#%06X", c & 0xFFFFFF);
@@ -591,7 +626,7 @@ public final class Rows {
         @Override
         public void draw(Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
             hover.update(h.dt(), 0);
-            Draw.rrect(g, x, y, w, height(), 6, Draw.withAlpha(Theme.ROW, 0.9f * a));
+            bg(g, x, y, w, height(), 0, a);
             Draw.text(g, label, x + 9, y + 6, 1f, Draw.withAlpha(Theme.TEXT, a));
             Draw.text(g, "How the accent looks on the menu", x + w - 9 - Draw.width("How the accent looks on the menu", 0.78f), y + 7.5f, 0.78f,
                     Draw.withAlpha(Theme.TEXT_DIM, a));
@@ -641,7 +676,7 @@ public final class Rows {
         @Override
         public void draw(Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
             hover.update(h.dt(), 0);
-            Draw.rrect(g, x, y, w, height(), 6, Draw.withAlpha(Theme.ROW, 0.9f * a));
+            bg(g, x, y, w, height(), 0, a);
             Draw.text(g, label, x + 9, y + 6, 1f, Draw.withAlpha(Theme.TEXT, a));
             String name = Theme.ACCENTS[Settings.accent].name();
             Draw.text(g, name, x + w - 9 - Draw.width(name, 0.85f), y + 7, 0.85f, Draw.withAlpha(Theme.accent(), a));

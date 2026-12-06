@@ -26,6 +26,7 @@ final class DevShots {
     private static SettingsScreen settings;
     private static WardrobeScreen wardrobe;
     private static gg.aurora.ui.ProfileScreen profile;
+    private static gg.aurora.ui.ClickGuiScreen gui;
     private static HudEditScreen edit;
 
     static void tick(Minecraft mc) {
@@ -41,10 +42,12 @@ final class DevShots {
             walkShots++;
         }
         switch (tick) {
+            case 20 -> gg.aurora.Settings.wings = "paranoia";
             case 40 -> shot(mc, "t_splash");
+            case 44 -> shot(mc, "t_ghost_fly");
             case 42 -> title.debugEnter();
             case 47 -> shot(mc, "t_enter_mid");
-            case 110 -> title.debugMouse(0.85f, 0.15f);
+            case 110 -> title.debugMouse(0.93f, 0.035f);
             case 130 -> shot(mc, "t_menu");
             case 132 -> title.debugMouse(0.5f, 0.56f);
             case 150 -> shot(mc, "t_menu_hover");
@@ -60,10 +63,44 @@ final class DevShots {
             case 310 -> shot(mc, "t_profile_scroll");
             case 312 -> {
                 profile.debugTab(0);
+                profile.debugKey = null;
                 profile.debugEdit();
             }
             case 345 -> shot(mc, "t_profile_edit");
-            case 347 -> mc.stop();
+            case 347 -> {
+                profile.debugKey = "theme";
+                profile.debugEdit();
+            }
+            case 375 -> shot(mc, "t_profile_theme");
+            case 377 -> {
+                profile.debugKey = "avatar";
+                profile.debugEdit();
+            }
+            case 405 -> shot(mc, "t_profile_frame");
+            case 407 -> mc.setScreen(gui = new gg.aurora.ui.ClickGuiScreen(title));
+            case 410 -> gui.debugSettings(0);
+            case 440 -> shot(mc, "t_set_interface");
+            case 442 -> gui.debugSettings(1);
+            case 470 -> shot(mc, "t_set_rendering");
+            case 472 -> gui.debugSettings(3);
+            case 500 -> shot(mc, "t_set_waypoints");
+            case 502 -> gui.debugSettings(11);
+            case 530 -> shot(mc, "t_set_about");
+            case 580 -> mc.setScreen(new gg.aurora.waypoint.WaypointsScreen(title, null));
+            case 620 -> shot(mc, "t_waypoints");
+            case 622 -> {
+                var w = new gg.aurora.waypoint.Waypoint();
+                w.name = "Base";
+                w.x = 120;
+                w.y = 64;
+                w.z = -340;
+                w.dim = "minecraft:overworld";
+                w.icon = "minecraft:grass_block";
+                w.color = 0xFFFFFF;
+                mc.setScreen(new gg.aurora.waypoint.WaypointsScreen(title, w));
+            }
+            case 660 -> shot(mc, "t_waypoint_edit");
+            case 662 -> mc.stop();
             default -> {}
         }
     }

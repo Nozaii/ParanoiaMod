@@ -6,6 +6,7 @@ import gg.aurora.Settings;
 import gg.aurora.cosmetic.CosmeticsLayer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -262,41 +263,28 @@ public class ParanoiaTitleScreen extends Screen {
         hits.clear();
         float w = width, h = height;
 
-        // ---- écran d'accueil : emblème + nom, « Press to enter »
-        float splashA = (1 - Draw.clamp01(enterT * 2.5f)) * fadeIn;
-        if (splashA > 0.01f) {
-            float logo = h * 0.16f;
-            Draw.image(g, LOGO, w / 2 - logo / 2, h * 0.36f - logo / 2, logo, logo, 256, 256, 0, 0, 256, 256, Draw.withAlpha(0xFFFFFF, splashA));
-            Component name = Draw.title(Theme.NAME.toUpperCase());
-            float ns = h * 0.09f / 8f / 4f;
-            Draw.centered(g, name, w / 2, h * 0.47f, ns, Draw.withAlpha(Theme.TEXT, splashA));
-            float pulse = 0.55f + 0.45f * (0.5f + 0.5f * (float) Math.sin(time * 2.2f));
-            Draw.centered(g, "Press any key", w / 2, h * 0.47f + h * 0.11f, 1f, Draw.withAlpha(Theme.TEXT_DIM, pulse * splashA));
+        float m = Math.max(10, Math.min(w * 0.04f, 28));
+        float topY = m * 0.7f;
+        // ---- accueil : le fantôme seul ; à l'entrée il vole se ranger dans l'emblème du bandeau
+        if (enterT <= 0.15f) {
+            ghost(g, w, h, m, topY);
+            return;
         }
-        if (enterT <= 0.15f) return;
 
         boolean pointer = false;
-        float m = Math.max(10, Math.min(w * 0.04f, 28));
         float gap = Math.max(6, m * 0.45f);
 
         // ---- bandeau : marque à gauche, raccourcis à droite
         float a0 = reveal(0);
-        float topY = m * 0.7f;
-        Draw.image(g, LOGO, m, topY, 14, 14, 256, 256, 0, 0, 256, 256, Draw.withAlpha(0xFFFFFF, a0));
+        if (ghostK() >= 1) Draw.image(g, LOGO, m, topY, 14, 14, 256, 256, 0, 0, 256, 256, Draw.withAlpha(0xFFFFFF, fadeIn));
         title(g, "PARANOIA", m + 18, topY + 3.5f, 0.32f, Draw.withAlpha(Theme.TEXT, a0));
-        float bx = w - m;
-        bx -= pill(g, "quit", "Quit", bx, topY - 1, 16, false, true, mx, my, a0, () -> minecraft.stop()) + 4;
-        bx -= pill(g, "options", "Options", bx, topY - 1, 16, false, true, mx, my, a0,
-                () -> minecraft.setScreen(new OptionsScreen(this, minecraft.options))) + 4;
-        bx -= pill(g, "mods", "Mods", bx, topY - 1, 16, false, true, mx, my, a0, () -> minecraft.setScreen(new ModsScreen(this))) + 4;
-        // accès direct à ton profil Paranoia
-        pill(g, "profile", minecraft.getGameProfile().name(), bx, topY - 1, 16, false, true, mx, my, a0, () -> minecraft.setScreen(new ProfileScreen(this)));
+        dock(g, w - m, topY - 6, mx, my, a0);
 
         // ---- carte héros
         float a1 = reveal(1);
         // la rangée basse garde une hauteur fixée par son contenu (3 lignes de récents) ; la carte héros prend le reste
         float botH = Math.max(112, Math.min(h * 0.30f, 150));
-        float heroY = topY + 24, heroW = w - 2 * m, heroH = Math.max(110, h - 20 - botH - gap - heroY);
+        float heroY = topY + 28, heroW = w - 2 * m, heroH = Math.max(110, h - 20 - botH - gap - heroY);
         Draw.rrect(g, m, heroY + (1 - a1) * 6, heroW, heroH, 14, Draw.withAlpha(Theme.TILE, a1));
         Recent last = latest();
         float px = m + Math.max(14, heroW * 0.035f);
@@ -355,8 +343,28 @@ public class ParanoiaTitleScreen extends Screen {
         String right = Theme.NAME + " Client " + gg.aurora.Updater.currentVersion();
         Draw.text(g, right, w - m - Draw.width(right, 0.85f), h - 12, 0.85f, Draw.withAlpha(Theme.TEXT_MUTED, fa));
 
+        if (ghostK() < 1) ghost(g, w, h, m, topY);
+
         for (Hit hit : hits) pointer |= inside(mx, my, hit);
         if (pointer) g.requestCursor(CursorTypes.POINTING_HAND);
+    }
+
+    /** Avancement du vol du fantôme vers le bandeau (0 = au centre, 1 = rangé). */
+    private float ghostK() {
+        float k = Draw.clamp01(enterT / 0.85f);
+        return k < 0.5f ? 4 * k * k * k : 1 - (float) Math.pow(-2 * k + 2, 3) / 2;
+    }
+
+    private void ghost(GuiGraphics g, float w, float h, float m, float topY) {
+        float k = ghostK();
+        float big = h * 0.22f, size = big + (14 - big) * k;
+        // flotte doucement tant qu'il attend ; le flottement s'éteint pendant le vol
+        float bob = (float) Math.sin(time * 1.6f) * h * 0.012f * (1 - k);
+        float cx = w / 2 + (m + 7 - w / 2) * k, cy = h * 0.46f + bob + (topY + 7 - h * 0.46f) * k;
+        // halo discret derrière, qui disparaît en vol
+        float ga = (0.18f + 0.06f * (float) Math.sin(time * 1.6f)) * (1 - k) * fadeIn;
+        if (ga > 0.01f) Draw.image(g, GLOW, cx - big, cy - big, big * 2, big * 2, 96, 96, 0, 0, 96, 96, Draw.withAlpha(0xFFFFFF, ga));
+        Draw.image(g, LOGO, cx - size / 2, cy - size / 2, size, size, 256, 256, 0, 0, 256, 256, Draw.withAlpha(0xFFFFFF, fadeIn));
     }
 
     /**
@@ -415,6 +423,50 @@ public class ParanoiaTitleScreen extends Screen {
         focusRing(g, key, x, y, w, h, h / 2, a);
         addHit(key, x, y, w, h, action);
         return w;
+    }
+
+    /**
+     * Barre du haut : profil, mods, options, quitter dans une surface pleine comme les cartes. Chaque entrée
+     * porte une icône ; au survol elle devient une pilule blanche. right = bord droit.
+     */
+    private void dock(GuiGraphics g, float right, float y, int mx, int my, float a) {
+        String nick = minecraft.getGameProfile().name();
+        String[] keys = {"profile", "mods", "options", "quit"};
+        String[] labels = {nick, "Mods", "Options", "Quit"};
+        String[] icons = {null, Icons.LAYERS, Icons.GEAR, null};
+        Runnable[] acts = {() -> minecraft.setScreen(new ProfileScreen(this)), () -> minecraft.setScreen(new ModsScreen(this)),
+                () -> minecraft.setScreen(new OptionsScreen(this, minecraft.options)), () -> minecraft.stop()};
+        float h = 26, pad = 3, sc = 1f;
+        float[] ws = new float[4];
+        float total = pad * 2;
+        for (int i = 0; i < 4; i++) {
+            ws[i] = Draw.width(labels[i], sc) + 20 + (i < 3 ? 15 : 0);
+            total += ws[i];
+        }
+        float x = right - total;
+        Draw.rrect(g, x, y, total, h, h / 2, Draw.withAlpha(Theme.TILE, a));
+        float ix = x + pad;
+        for (int i = 0; i < 4; i++) {
+            float iw = ws[i], iy = y + pad, ih = h - 2 * pad;
+            boolean on = entered && enterT >= 1 && mx >= ix && mx <= ix + iw && my >= iy && my <= iy + ih;
+            float e = hv(keys[i], on);
+            boolean quit = i == 3;
+            if (e > 0.01f) Draw.rrect(g, ix, iy, iw, ih, ih / 2, Draw.withAlpha(quit ? 0xE5484D : 0xFFFFFF, e * a));
+            int fg = Draw.lerpColor(Theme.TEXT, quit ? 0xFFFFFF : 0x000000, e);
+            float tx = ix + 10;
+            if (i == 0 && skin != null) {
+                PlayerFaceRenderer.draw(g, skin.get(), Math.round(tx), Math.round(iy + ih / 2 - 5.5f), 11);
+                tx += 15;
+            } else if (icons[i] != null) {
+                Draw.icon(g, icons[i], tx + 5, iy + ih / 2, 10, Draw.withAlpha(fg, a));
+                tx += 15;
+            }
+            Draw.text(g, labels[i], tx, iy + ih / 2 - 4 * sc + 0.5f, sc, Draw.withAlpha(quit && e < 0.5f ? Theme.TEXT_DIM : fg, a));
+            if (i == 2) Draw.rect(g, ix + iw + 0.5f, y + 8, 0.6f, h - 16, Draw.withAlpha(0xFFFFFF, 0.12f * a));
+            focusRing(g, keys[i], ix, iy, iw, ih, ih / 2, a);
+            addHit(keys[i], ix, iy, iw, ih, acts[i]);
+            ix += iw;
+        }
     }
 
     /** Lien texte souligné. Renvoie vrai au survol. */

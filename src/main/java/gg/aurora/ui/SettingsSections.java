@@ -22,26 +22,34 @@ public final class SettingsSections {
     /** L'adresse du serveur a changé : la synchro est relancée à la fermeture (voir SettingsScreen, ClickGuiScreen). */
     public static boolean urlChanged;
 
+    /** Titre de groupe dans une section. */
+    private static Rows.Row group(String title) {
+        return new WaypointRows.Header(title, null);
+    }
+
     public static List<Section> build(Screen owner) {
         Minecraft mc = Minecraft.getInstance();
         String[] importCode = {""};
         List<Section> sections = new ArrayList<>();
         sections.add(new Section("Interface", Icons.MONITOR, List.of(
+                group("Menus"),
                 new Rows.Toggle("Paranoia main menu", "Replaces the Minecraft title screen", () -> Settings.customTitle, v -> Settings.customTitle = v),
                 new Rows.Toggle("Per-item packs", "The Resource Packs button opens the per-item picker (swords, axes, cobweb…)",
                         () -> Settings.itemPackMenu, v -> Settings.itemPackMenu = v),
-                new Rows.Toggle("Elytra with cape pattern", "Off: normal elytra texture", () -> Settings.elytraCape, v -> Settings.elytraCape = v),
+                new Rows.Toggle("Menu sounds", "Small click on buttons", () -> Settings.sounds, v -> Settings.sounds = v),
+                new Rows.Toggle("Background blur", "Blurs the world behind the menu", () -> Settings.blur, v -> Settings.blur = v),
+                group("Animations"),
+                new Rows.Toggle("Animations", "Transitions, springs and reveals", () -> Settings.animations, v -> Settings.animations = v),
+                new Rows.Choice("Menu opening", Settings.MENU_ANIMS, () -> Settings.menuAnim, i -> Settings.menuAnim = i),
+                new Rows.Slider("Speed", null, 0.5, 2.0, 0.1, () -> Settings.animSpeed, v -> Settings.animSpeed = (float) v,
+                        v -> String.format(Locale.ROOT, "%.1fx", v)),
+                group("Menu in the world"),
                 new Rows.Toggle("Menu fixed in the world", "RShift places the menu in front of you: walk around it, aim to click, right click to move it",
                         () -> Settings.worldMenu, v -> Settings.worldMenu = v),
-                new Rows.Slider("World menu size", null, 0.6, 2.0, 0.1, () -> Settings.worldMenuScale, v -> Settings.worldMenuScale = v,
-                        v -> Math.round(v * 100) + " %"),
-                new Rows.Choice("Menu animations", Settings.MENU_ANIMS, () -> Settings.menuAnim, i -> Settings.menuAnim = i),
-                new Rows.Toggle("Animations", "Transitions, springs and reveals", () -> Settings.animations, v -> Settings.animations = v),
-                new Rows.Slider("Animation speed", null, 0.5, 2.0, 0.1, () -> Settings.animSpeed, v -> Settings.animSpeed = (float) v,
-                        v -> String.format(Locale.ROOT, "%.1fx", v)),
-                new Rows.Toggle("Background blur", "Blurs the world behind the menu", () -> Settings.blur, v -> Settings.blur = v),
-                new Rows.Toggle("Menu sounds", "Small click on buttons", () -> Settings.sounds, v -> Settings.sounds = v))));
+                new Rows.Slider("Size", null, 0.6, 2.0, 0.1, () -> Settings.worldMenuScale, v -> Settings.worldMenuScale = v,
+                        v -> Math.round(v * 100) + " %"))));
         sections.add(new Section("Rendering", Icons.GAUGE, List.of(
+                group("Performance"),
                 new Rows.Choice("Performance profile", gg.aurora.render.PerfProfiles.NAMES, () -> Settings.perfProfile, i -> {
                     Settings.perfProfile = i;
                     gg.aurora.render.PerfProfiles.apply(i);
@@ -50,6 +58,7 @@ public final class SettingsSections {
                 new Rows.Toggle("Automatic Boost", "Turns on when FPS stays under the threshold for 8 s", () -> Settings.boostAuto, v -> Settings.boostAuto = v),
                 new Rows.Slider("Auto Boost threshold", null, 20, 144, 2, () -> Settings.boostThreshold, v -> Settings.boostThreshold = (int) Math.round(v),
                         v -> Math.round(v) + " FPS"),
+                group("Plants · hidden ones can still be walked through and broken"),
                 new Rows.Toggle("Grass", "Short and tall grass, ferns, seagrass", () -> Settings.showGrass, v -> {
                     Settings.showGrass = v;
                     gg.aurora.render.Vegetation.refresh(true);
@@ -62,7 +71,7 @@ public final class SettingsSections {
                     Settings.showLitter = v;
                     gg.aurora.render.Vegetation.refresh(true);
                 }),
-                new Rows.Info("Hidden plants", "Still there: you can walk through and break them"),
+                group("Upscaling"),
                 new Rows.Info("Graphics card", Upscaler::gpu),
                 new Rows.Slider("Upscaling", "Version compatible with your GPU", 0, Upscaler.VERSIONS.length - 1, 1,
                         () -> Settings.upscaler, v -> Settings.upscaler = (int) Math.round(v), v -> Upscaler.VERSIONS[(int) Math.round(v)]),
@@ -75,6 +84,7 @@ public final class SettingsSections {
                 new Rows.Info("DLSS", Upscaler::dlssStatus),
                 new Rows.Info("FSR 2 / 3", "Impossible on Minecraft Java (motion vectors required)"),
                 // réglages JVM repris de OneLauncher (voir JvmTuning)
+                group("Java"),
                 new Rows.Info("Java", gg.aurora.JvmTuning::summary),
                 new Rows.Info("JVM options", gg.aurora.JvmTuning::status),
                 new Rows.Button("Copy optimized JVM arguments", "Paste them in your launcher's JVM arguments: kept on every launch",
@@ -90,7 +100,7 @@ public final class SettingsSections {
                             gg.aurora.JvmTuning.applyGpuPreference(v);
                         }))));
         sections.add(new Section("Cosmetics", Icons.SPARKLES, List.of(
-                new Rows.Info("Shown cosmetics", "Yours and other players', by type"),
+                group("Shown on you and other players"),
                 new Rows.Toggle("Capes", "Paranoia capes (vanilla capes stay)", () -> Settings.showCapes, v -> Settings.showCapes = v),
                 new Rows.Toggle("Wings", null, () -> Settings.showWings, v -> Settings.showWings = v),
                 new Rows.Toggle("Auras", null, () -> Settings.showAuras, v -> Settings.showAuras = v),
@@ -99,6 +109,8 @@ public final class SettingsSections {
                 new Rows.Toggle("Pets", null, () -> Settings.showPets, v -> Settings.showPets = v),
                 new Rows.Toggle("Shields", "Shield designs", () -> Settings.showShields, v -> Settings.showShields = v),
                 new Rows.Toggle("Trails", null, () -> Settings.showTrails, v -> Settings.showTrails = v),
+                new Rows.Toggle("Elytra with cape pattern", "Off: normal elytra texture", () -> Settings.elytraCape, v -> Settings.elytraCape = v),
+                group("Quality"),
                 new Rows.Choice("Cosmetics quality", new String[]{"High", "Balanced", "Performance"},
                         () -> Settings.cosmeticQuality, i -> Settings.cosmeticQuality = i),
                 new Rows.Info("Players with 3D cosmetics", () -> gg.aurora.Settings.cosmeticQuality == 0 ? "All" : gg.aurora.Settings.cosmeticQuality == 2 ? "3 nearest" : "6 nearest"),
@@ -140,8 +152,10 @@ public final class SettingsSections {
                 new Rows.Toggle("Pings", "Mark a spot or an item for you and the players around you", () -> Settings.pingEnabled, v -> Settings.pingEnabled = v),
                 new Rows.Info("Tap " + keyName(gg.aurora.waypoint.Pings.key), "ping · twice: danger · hold: wheel"),
                 new Rows.KeyBind("Ping key", null, () -> code(gg.aurora.waypoint.Pings.key), v -> bind(gg.aurora.waypoint.Pings.key, v)),
+                group("Sharing"),
                 new Rows.Choice("Show pings from", new String[]{"Everyone", "Friends", "Nobody"}, () -> Settings.pingFrom, i -> Settings.pingFrom = i),
                 new Rows.Toggle("Share my pings", "Paranoia players around you see them", () -> Settings.pingShare, v -> Settings.pingShare = v),
+                group("Display"),
                 new Rows.Slider("Duration", null, 3, 20, 1, () -> Settings.pingSeconds, v -> Settings.pingSeconds = (int) Math.round(v),
                         v -> Math.round(v) + " s"),
                 new Rows.Toggle("Sound", null, () -> Settings.pingSound, v -> Settings.pingSound = v))));
@@ -149,15 +163,17 @@ public final class SettingsSections {
                 new Rows.Swatches(),
                 new Rows.ThemePreview())));
         sections.add(new Section("HUD", Icons.HUD, List.of(
+                new Rows.Button("Customize the HUD", "Position, size, color of each widget", Icons.MOVE,
+                        () -> mc.setScreen(new HudEditScreen(owner))),
+                group("Widgets"),
                 new Rows.Choice("Widget style", new String[]{"Glass", "Full", "Minimal", "Clean"},
                         () -> Settings.hudStyle.ordinal(), i -> Settings.hudStyle = Settings.HudStyle.values()[i]),
                 new Rows.Slider("Background opacity", null, 0.2, 1.0, 0.05, () -> Settings.hudOpacity, v -> Settings.hudOpacity = (float) v,
                         v -> Math.round(v * 100) + " %"),
                 new Rows.Toggle("Drop shadow", null, () -> Settings.hudShadow, v -> Settings.hudShadow = v),
                 new Rows.Toggle("Colored icons", "HUD icons in the accent color", () -> Settings.hudAccentIcons, v -> Settings.hudAccentIcons = v),
-                new Rows.Button("Customize the HUD", "Position, size, color of each widget", Icons.MOVE,
-                        () -> mc.setScreen(new HudEditScreen(owner))),
-                new Rows.Button("Export layout", "Short code copied to clipboard", Icons.BAG, HudLayout::export),
+                group("Share a layout"),
+                new Rows.Button("Export layout", "Short code copied to clipboard", Icons.COPY, HudLayout::export),
                 new Rows.TextField("Code to import", "Paste a PHUD1:… code", 4000, () -> importCode[0], v -> importCode[0] = v),
                 new Rows.Button("Import layout", "Applies the code pasted above", Icons.ARROW_DOWN, () -> HudLayout.importCode(importCode[0])),
                 new Rows.Info("Sharing", () -> HudLayout.status.isEmpty() ? "Export or import a layout" : HudLayout.status))));
@@ -165,17 +181,20 @@ public final class SettingsSections {
         sections.add(new Section("Account", Icons.PERSON, List.of(
                 new Rows.Info("Discord", () -> gg.aurora.Friends.myDiscord.isEmpty() ? "Not linked" : "Linked: " + gg.aurora.Friends.myDiscord),
                 new Rows.Button("Link my Discord account", "Opens Discord in the browser", Icons.FRIENDS, gg.aurora.Friends::linkDiscord),
-                new Rows.Button("Unlink Discord", null, Icons.LOCK, gg.aurora.Friends::unlinkDiscord),
+                new Rows.Button("Unlink Discord", null, Icons.TRASH, gg.aurora.Friends::unlinkDiscord),
                 new Rows.Info("Status", () -> gg.aurora.Friends.discordStatus.isEmpty() ? "—" : gg.aurora.Friends.discordStatus))));
         sections.add(new Section("Social", Icons.FRIENDS, List.of(
+                group("Other players"),
                 new Rows.Toggle("Other players' nametags", "Show gradients of mod players", () -> Settings.showOthers, v -> Settings.showOthers = v),
                 new Rows.Choice("Imported capes of others", new String[]{"Everyone", "Friends", "Nobody"}, () -> Settings.importedCapes, i -> Settings.importedCapes = i),
+                new Rows.Toggle("Logo Paranoia", "Logo before the name of mod players", () -> Settings.showLogos, v -> Settings.showLogos = v),
+                group("You"),
                 new Rows.Toggle("Share my imported cape", "Sent to the Paranoia server (256 px, 24 frames, 512 KB at most) so others see it",
                         () -> Settings.shareImportedCape, v -> {
                             Settings.shareImportedCape = v;
                             NametagSync.markDirty();
                         }),
-                new Rows.Toggle("Logo Paranoia", "Logo before the name of mod players", () -> Settings.showLogos, v -> Settings.showLogos = v),
+                group("Server"),
                 new Rows.TextField("Nametag server", "Official server (leave empty)", 120,
                         () -> Settings.apiUrl, v -> {
                             Settings.apiUrl = v;
@@ -189,10 +208,12 @@ public final class SettingsSections {
         sections.add(new Section("Keys", Icons.KEYBOARD, keyRows()));
         sections.add(new Section("About", Icons.INFO, List.of(
                 new Rows.Info(Theme.NAME + " Client", () -> "Version " + gg.aurora.Updater.currentVersion()),
+                group("Updates"),
                 new Rows.Toggle("Automatic updates", "Installed when the game closes", () -> Settings.autoUpdate, v -> Settings.autoUpdate = v),
                 new Rows.Info("Update", () -> gg.aurora.Updater.status),
                 new Rows.Button("Check now", null, Icons.GLOBE, () -> gg.aurora.Updater.checkAsync(true)),
-                new Rows.Info("Font", "Poppins (SIL OFL license)"),
+                group("Details"),
+                new Rows.Info("Fonts", "Inter, Space Grotesk (SIL OFL license)"),
                 new Rows.Info("Configuration", "config/aurora.json"))));
         return sections;
     }
@@ -209,7 +230,7 @@ public final class SettingsSections {
     private static List<Rows.Row> keyRows() {
         List<Rows.Row> r = new ArrayList<>();
         r.add(new Rows.Toggle("Visual keyboard", "Options › Controls › Key Binds opens the keyboard", () -> Settings.visualKeyboard, v -> Settings.visualKeyboard = v));
-        r.add(new Rows.Info("Tip", "Click then press a key · Backspace = none"));
+        r.add(group("Client · click, then press a key (Backspace clears)"));
         Object[][] keys = {
                 {"Open the Paranoia menu", gg.aurora.AuroraClient.menuKey},
                 {"Zoom", gg.aurora.AuroraClient.zoomKey},
@@ -224,7 +245,7 @@ public final class SettingsSections {
             if (km == null) continue;
             r.add(new Rows.KeyBind((String) k[0], null, () -> code(km), v -> bind(km, v)));
         }
-        r.add(new Rows.Info("Modules", "Toggle a module with one key"));
+        r.add(group("Modules · one key turns a module on or off"));
         for (gg.aurora.module.Module m : gg.aurora.module.Modules.ALL) {
             r.add(new Rows.KeyBind(m.name, null, () -> m.key, v -> m.key = v));
         }

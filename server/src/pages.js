@@ -48,6 +48,7 @@ async function ensure(env) {
     "bg_type TEXT", "bg1 INTEGER", "bg2 INTEGER", "background TEXT", "frame TEXT", "title TEXT", "status TEXT", "links TEXT",
     "private INTEGER NOT NULL DEFAULT 0", "showcase INTEGER NOT NULL DEFAULT 15",
     "accent INTEGER", "card_style INTEGER NOT NULL DEFAULT 0", "card_alpha INTEGER NOT NULL DEFAULT 55", "radius INTEGER NOT NULL DEFAULT 1",
+    "name_color INTEGER", "layout INTEGER NOT NULL DEFAULT 0",
     "playtime INTEGER NOT NULL DEFAULT 0", "kills INTEGER NOT NULL DEFAULT 0", "deaths INTEGER NOT NULL DEFAULT 0", "best_streak INTEGER NOT NULL DEFAULT 0",
   ]) {
     try {
@@ -183,6 +184,8 @@ async function get(req, env, user) {
     card_style: row.card_style == null ? 0 : row.card_style,
     card_alpha: row.card_alpha == null ? 55 : row.card_alpha,
     radius: row.radius == null ? 1 : row.radius,
+    name_color: row.name_color == null ? null : row.name_color,
+    layout: row.layout || 0,
     stats: { playtime: row.playtime || 0, kills: row.kills || 0, deaths: row.deaths || 0, best_streak: row.best_streak || 0 },
     badges: earned,
     created: u ? u.created : 0,
@@ -222,6 +225,8 @@ async function save(req, env, user) {
   const cardStyle = Number.isInteger(b.card_style) && b.card_style >= 0 && b.card_style <= 3 ? b.card_style : 0;
   const cardAlpha = Number.isInteger(b.card_alpha) ? Math.max(0, Math.min(100, b.card_alpha)) : 55;
   const radius = Number.isInteger(b.radius) && b.radius >= 0 && b.radius <= 2 ? b.radius : 1;
+  const nameColor = color(b.name_color, null);
+  const layout = b.layout === 1 ? 1 : 0;
   const links = {};
   if (b.links && typeof b.links === "object") {
     for (const [site, re] of Object.entries(LINK_SITES)) {
@@ -239,13 +244,13 @@ async function save(req, env, user) {
   }
   await env.DB.prepare(
     `INSERT INTO pages (uuid, bio, pose, caption, show_discord, updated, bg_type, bg1, bg2, frame, title, status, links, private, showcase,
-       accent, card_style, card_alpha, radius)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
+       accent, card_style, card_alpha, radius, name_color, layout)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)
      ON CONFLICT(uuid) DO UPDATE SET bio = ?2, pose = ?3, caption = ?4, show_discord = ?5, updated = ?6, bg_type = ?7, bg1 = ?8,
        bg2 = ?9, frame = ?10, title = ?11, status = ?12, links = ?13, private = ?14, showcase = ?15,
-       accent = ?16, card_style = ?17, card_alpha = ?18, radius = ?19`
+       accent = ?16, card_style = ?17, card_alpha = ?18, radius = ?19, name_color = ?20, layout = ?21`
   ).bind(user.uuid, bio, pose, caption, show, Date.now(), bgType, bg1, bg2, frame, title, status, JSON.stringify(links), priv, showcase,
-    accent, cardStyle, cardAlpha, radius).run();
+    accent, cardStyle, cardAlpha, radius, nameColor, layout).run();
   return json({ ok: true });
 }
 

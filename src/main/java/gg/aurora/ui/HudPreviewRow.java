@@ -18,6 +18,11 @@ public class HudPreviewRow extends Rows.Row {
     }
 
     @Override
+    public boolean standalone() {
+        return true;
+    }
+
+    @Override
     public void draw(Rows.Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
         hover.update(h.dt(), 0);
         // petite scène de jeu : ciel et herbe, pour juger la lisibilité du widget
@@ -25,7 +30,7 @@ public class HudPreviewRow extends Rows.Row {
         Draw.rrect(g, x, y + height() * 0.62f, w, height() * 0.38f, 6, Draw.withAlpha(0x4E6E30, a));
         Draw.rrect(g, x, y + height() * 0.62f, w, 2, 0, Draw.withAlpha(0x3C5524, a));
         Draw.ring(g, x, y, w, height(), 6, Draw.withAlpha(0xFFFFFF, 0.12f * a));
-        Draw.text(g, "PREVIEW", x + 6, y + 4, 0.6f, Draw.withAlpha(0xFFFFFF, 0.7f * a));
+        Draw.text(g, "Preview", x + 7, y + 5, 0.72f, Draw.withAlpha(0xFFFFFF, 0.7f * a));
         if (a > 0.6f) module.drawPreview(g, x + w / 2, y + height() / 2 + 3, w - 20, height() - 16);
     }
 }

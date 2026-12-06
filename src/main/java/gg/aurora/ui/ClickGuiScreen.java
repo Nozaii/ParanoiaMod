@@ -120,6 +120,7 @@ public class ClickGuiScreen extends Screen {
     public ClickGuiScreen(Screen back) {
         super(Component.literal("Paranoia"));
         this.back = back;
+        settingsPanel.groups = detail.groups = true;
     }
 
     /** Ouvre directement les réglages (bouton « Client » de l'écran titre). */
@@ -415,17 +416,18 @@ public class ClickGuiScreen extends Screen {
         boolean ch = inside(mx, my, bx, by, 15, 14);
         pointer |= ch;
         float e = hv("close", ch).value;
-        Draw.rrect(g, bx, by, 15, 14, 4, Draw.withAlpha(Draw.lerpColor(Theme.ROW, 0x5A2430, e), (0.8f + 0.2f * e) * a));
-        Draw.centered(g, "×", bx + 7.5f, by + 2.6f, 1.05f, Draw.withAlpha(Theme.TEXT, a));
+        Draw.rrect(g, bx, by, 15, 14, 7, Draw.withAlpha(Draw.lerpColor(0x272727, 0xFFFFFF, e), a));
+        Draw.centered(g, "×", bx + 7.5f, by + 2.6f, 1.05f, Draw.withAlpha(Draw.lerpColor(0xFFFFFF, 0x000000, e), a));
         // préréglage de performance : étiquette + bouton secondaire
         presetX = bx - presetW - 8;
         presetY = by;
         boolean ph1 = inside(mx, my, presetX, presetY, presetW, 14);
         pointer |= ph1;
         float pe = hv("preset", ph1 || presetOpen).value;
-        Draw.text(g, "PRESET", presetX - 4 - Draw.width("PRESET", 0.62f), presetY + 4, 0.62f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        Draw.rrect(g, presetX, presetY, presetW, 14, 4, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, pe), a));
-        Draw.icon(g, Icons.BOLT, presetX + 8, presetY + 7, 7, Draw.withAlpha(Theme.accent(), a));
+        Draw.text(g, "Preset", presetX - 5 - Draw.width("Preset", 0.72f), presetY + 3.6f, 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        Draw.rrect(g, presetX, presetY, presetW, 14, 7, Draw.withAlpha(Draw.lerpColor(0x272727, 0x333333, pe), a));
+        Draw.ring(g, presetX, presetY, presetW, 14, 7, Draw.withAlpha(0xFFFFFF, (0.14f + 0.16f * pe) * a));
+        Draw.icon(g, Icons.BOLT, presetX + 8, presetY + 7, 7, Draw.withAlpha(Theme.TEXT, a));
         Draw.text(g, PRESETS[currentPreset()], presetX + 14, presetY + 3.5f, 0.8f, Draw.withAlpha(Theme.TEXT, a));
         Draw.icon(g, Icons.CARET_DOWN, presetX + presetW - 7, presetY + 7.3f, 6, Draw.withAlpha(Theme.TEXT_DIM, a));
     }
@@ -458,7 +460,7 @@ public class ClickGuiScreen extends Screen {
             pointer |= h1;
             boolean cur = currentPreset() == i;
             if (h1 || cur) Draw.rrect(g, x + 3, ry, w - 6, 17, 4, Draw.withAlpha(Theme.ROW_HOVER, (cur ? 1f : 0.7f) * a));
-            if (cur) Draw.rrect(g, x + 5, ry + 4, 2, 9, 1, Draw.withAlpha(Theme.accent(), a));
+            if (cur) Draw.icon(g, Icons.CHECK, x + w - 10, ry + 8.5f, 7, Draw.withAlpha(Theme.TEXT, a));
             Draw.text(g, PRESETS[i], x + 11, ry + 2.5f, 0.85f, Draw.withAlpha(Theme.TEXT, a));
             Draw.text(g, sub[i], x + 11, ry + 10.3f, 0.62f, Draw.withAlpha(Theme.TEXT_DIM, a));
         }
@@ -537,9 +539,8 @@ public class ClickGuiScreen extends Screen {
             float ty = sideItemY(active, items);
             if (sideY.value == 0 && sideY.target == 0) sideY.set(ty);
             sideY.update(frameDt, ty);
-            // sélection : surface montée + barre d'accent, qui glissent ensemble vers le nouvel élément
-            Draw.rrect(g, sideX, sideY.value, sideW, sideRow, 5, Draw.withAlpha(Theme.ROW_HOVER, 0.95f * a));
-            Draw.rrect(g, sideX + 2, sideY.value + 4, 2, sideRow - 8, 1, Draw.withAlpha(Theme.accent(), a));
+            // sélection : une surface montée qui glisse vers le nouvel élément (pas de liseré)
+            Draw.rrect(g, sideX, sideY.value, sideW, sideRow, 6, Draw.withAlpha(Theme.ROW_HOVER, 0.95f * a));
         }
         for (int i = 0; i < items.size(); i++) {
             SideItem it = items.get(i);
@@ -553,7 +554,7 @@ public class ClickGuiScreen extends Screen {
             float e = hv("side" + it.label(), h1 && !it.active()).value;
             if (e > 0.01f) Draw.rrect(g, sideX, y, sideW, sideRow, 5, Draw.withAlpha(Theme.ROW, 0.9f * e * a));
             int col = it.active() ? Theme.TEXT : Draw.lerpColor(Theme.TEXT_DIM, Theme.TEXT, 0.6f * e);
-            Draw.icon(g, it.icon(), sideX + 13, y + sideRow / 2, 8, Draw.withAlpha(it.active() ? Theme.accent() : col, a));
+            Draw.icon(g, it.icon(), sideX + 13, y + sideRow / 2, 8, Draw.withAlpha(col, a));
             Draw.text(g, it.label(), sideX + 23, y + (sideRow - 7.4f) / 2, 0.85f, Draw.withAlpha(col, a));
         }
     }
@@ -824,10 +825,8 @@ public class ClickGuiScreen extends Screen {
         SettingsSections.Section s = sections.get(section);
         float in = contentIn();
         float ca = a * in, lift = (1 - in) * 8 * contentDir;
-        Draw.icon(g, s.icon(), cx + 7, y + 7 + lift, 10, Draw.withAlpha(Theme.accent(), ca));
-        Draw.text(g, s.name(), cx + 17, y + 2 + lift, 1.05f, Draw.withAlpha(Theme.TEXT, ca));
-        String count = s.rows().size() + " settings";
-        Draw.text(g, count, cx + cw - 2 - Draw.width(count, 0.68f), y + 4.5f + lift, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, ca));
+        // titre de page en Space Grotesk, comme les cartes du profil
+        Draw.text(g, Draw.title(s.name()), cx + 1, y + 1 + 15.5f * 0.42f + lift, 0.42f, Draw.withAlpha(Theme.TEXT, ca));
         gridY = y + 20;
         gridH = py + ph - FOOTER - 4 - gridY;
         settingsPanel.render(g, cx - 6, gridY, cw + 12, gridH, mx, my, a);

@@ -33,6 +33,7 @@ public class SettingsScreen extends SubScreen {
                 Config.save();
             }
         });
+        panel.groups = true;
         sections = SettingsSections.build(this);
         panel.setRows(sections.get(0).rows());
     }

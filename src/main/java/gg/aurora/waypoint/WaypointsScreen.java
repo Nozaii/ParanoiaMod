@@ -308,26 +308,27 @@ public class WaypointsScreen extends Screen {
         wx = (width - ww) / 2;
         wy = (height - wh) / 2 + (1 - open.value) * 18;
         Draw.glow(g, wx, wy + 6, ww, wh, 20, Draw.withAlpha(0x000000, 0.6f * a));
-        Draw.glass(g, wx, wy, ww, wh, 10, Draw.withAlpha(Theme.PANEL, 0.95f * a), Draw.withAlpha(0xFFFFFF, 0.3f * a));
+        Draw.rrect(g, wx, wy, ww, wh, 10, Draw.withAlpha(Theme.PANEL, 0.98f * a));
+        Draw.ring(g, wx, wy, ww, wh, 10, Draw.withAlpha(0xFFFFFF, 0.1f * a));
 
         // ---- header
-        Draw.icon(g, Icons.PIN, wx + 16, wy + 14, 11, Draw.withAlpha(Theme.accent(), a));
-        Draw.text(g, "Waypoints", wx + 26, wy + 8.5f, 1.15f, Draw.withAlpha(Theme.TEXT, a));
+        // titre en Space Grotesk, comme les autres pages du client
+        Draw.text(g, Draw.title("Waypoints"), wx + 12, wy + 7 + 15.5f * 0.42f, 0.42f, Draw.withAlpha(Theme.TEXT, a));
         String sub = Waypoints.LIST.size() + " here  ·  " + key(Waypoints.openKey) + ": open  ·  " + key(Waypoints.addKey) + ": add at the aimed block";
-        Draw.text(g, sub, wx + 34 + Draw.width("Waypoints", 1.15f), wy + 11, 0.75f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        Draw.text(g, sub, wx + 20 + Draw.width(Draw.title("Waypoints"), 0.42f), wy + 11, 0.75f, Draw.withAlpha(Theme.TEXT_MUTED, a));
         float cx = wx + ww - 22, cy = wy + 6;
         boolean chv = inside(mx, my, cx, cy, 16, 16);
         pointer |= chv;
-        Draw.rrect(g, cx, cy, 16, 16, 8, Draw.withAlpha(chv ? 0xE8473E : Theme.ROW, 0.9f * a));
-        Draw.centered(g, "×", cx + 8, cy + 3.5f, 1f, Draw.withAlpha(Theme.TEXT, a));
+        Draw.rrect(g, cx, cy, 16, 16, 8, Draw.withAlpha(chv ? 0xFFFFFF : 0x272727, a));
+        Draw.centered(g, "×", cx + 8, cy + 3.5f, 1f, Draw.withAlpha(chv ? 0x000000 : Theme.TEXT, a));
 
         renderList(g, mx, my, a, now);
         renderEditor(g, mx, my, a);
         if (dragging && drag != null) {
             String n = drag.name;
             float tw = Draw.width(n, 0.85f) + 12;
-            Draw.rrect(g, mx + 6, my + 2, tw, 14, 7, Draw.withAlpha(Theme.accent(), 0.95f));
-            Draw.text(g, n, mx + 12, my + 5.5f, 0.85f, 0xFFFFFFFF);
+            Draw.rrect(g, mx + 6, my + 2, tw, 14, 7, Draw.withAlpha(0xFFFFFF, 0.95f));
+            Draw.text(g, n, mx + 12, my + 5.5f, 0.85f, 0xFF000000);
         }
 
         if (pointer) g.requestCursor(CursorTypes.POINTING_HAND);
@@ -354,7 +355,7 @@ public class WaypointsScreen extends Screen {
         // search field (sunken)
         float sw = lw - 10;
         Draw.rrect(g, lx + 5, ly + 5, sw, 16, 6, Draw.withAlpha(searchFocus ? Theme.ROW_HOVER : Theme.ROW, 0.95f * a));
-        if (searchFocus) Draw.ring(g, lx + 5, ly + 5, sw, 16, 6, Draw.withAlpha(Theme.accent(), 0.7f * a));
+        if (searchFocus) Draw.ring(g, lx + 5, ly + 5, sw, 16, 6, Draw.withAlpha(0xFFFFFF, 0.6f * a));
         pointer |= inside(mx, my, lx + 5, ly + 5, sw, 16);
         Draw.icon(g, Icons.SEARCH, lx + 13, ly + 13, 7, Draw.withAlpha(Theme.TEXT_DIM, a));
         boolean blink = searchFocus && (now / 500_000_000L) % 2 == 0;
@@ -366,8 +367,8 @@ public class WaypointsScreen extends Screen {
             float bx = px + i * (pw + 3);
             boolean sel = i == dimFilter, hv = inside(mx, my, bx, py, pw, 13);
             pointer |= hv && !sel;
-            Draw.rrect(g, bx, py, pw, 13, 6.5f, Draw.withAlpha(sel ? Theme.accent() : hv ? Theme.ROW_HOVER : Theme.ROW, (sel ? 0.9f : 0.8f) * a));
-            Draw.centered(g, DIMS[i], bx + pw / 2, py + 3, 0.75f, Draw.withAlpha(sel ? 0xFFFFFF : Theme.TEXT_DIM, a));
+            Draw.rrect(g, bx, py, pw, 13, 6.5f, Draw.withAlpha(sel ? 0xFFFFFF : hv ? Theme.ROW_HOVER : Theme.ROW, (sel ? 1f : 0.8f) * a));
+            Draw.centered(g, DIMS[i], bx + pw / 2, py + 3, 0.75f, Draw.withAlpha(sel ? 0x000000 : Theme.TEXT_DIM, a));
         }
 
         float listY = ly + 43, listH = lh - 43 - 26;
@@ -386,7 +387,7 @@ public class WaypointsScreen extends Screen {
         g.disableScissor();
         if (maxScroll > 0) {
             float barH = Math.max(14, listH * listH / content);
-            Draw.rrect(g, lx + lw - 3, listY + (listH - barH) * (scroll / maxScroll), 2, barH, 1, Draw.withAlpha(Theme.accent(), 0.6f * a));
+            Draw.rrect(g, lx + lw - 3, listY + (listH - barH) * (scroll / maxScroll), 2, barH, 1, Draw.withAlpha(0xFFFFFF, 0.25f * a));
         }
         if (lines.isEmpty()) {
             float cy = listY + listH / 2 - 16;
@@ -427,17 +428,16 @@ public class WaypointsScreen extends Screen {
         pointer |= hv && !dragging;
         boolean drop = dragging && hv && dropFolder(l) != null;
         if (drop) {
-            Draw.rrect(g, x, y + 1, w, h - 2, 5, Draw.withAlpha(Theme.accent(), 0.35f * a));
-            Draw.ring(g, x, y + 1, w, h - 2, 5, Draw.withAlpha(Theme.accent(), a));
+            Draw.rrect(g, x, y + 1, w, h - 2, 5, Draw.withAlpha(0xFFFFFF, 0.12f * a));
+            Draw.ring(g, x, y + 1, w, h - 2, 5, Draw.withAlpha(0xFFFFFF, 0.8f * a));
         } else if (sel || hv) {
             Draw.rrect(g, x, y + 1, w, h - 2, 5, Draw.withAlpha(sel ? Theme.tileHover() : Theme.ROW_HOVER, (sel ? 0.95f : 0.55f) * a));
-            if (sel) Draw.ring(g, x, y + 1, w, h - 2, 5, Draw.withAlpha(Theme.accent(), 0.6f * a));
         }
         float ix = x + 4 + l.depth() * 10;
         // long press in progress: a bar fills under the row
         if (l.item() == pressWp && !sweeping && !dragging) {
             float t = Draw.clamp01((System.currentTimeMillis() - pressAt - 80) / (float) (HOLD_MS - 80));
-            if (t > 0) Draw.rrect(g, x + 2, y + h - 3, (w - 4) * t, 1.5f, 0.75f, Draw.withAlpha(Theme.accent(), a));
+            if (t > 0) Draw.rrect(g, x + 2, y + h - 3, (w - 4) * t, 1.5f, 0.75f, Draw.withAlpha(0xFFFFFF, 0.8f * a));
         }
         float eyeX = x + w - 10;
         if (l.item() instanceof Waypoint.Folder f) {
@@ -453,16 +453,16 @@ public class WaypointsScreen extends Screen {
             float nx = ix + 24 + Draw.width(f.name, 0.88f);
             Draw.rrect(g, nx, y + 4, Draw.width(n, 0.7f) + 7, 10, 5, Draw.withAlpha(0x000000, 0.3f * a));
             Draw.text(g, n, nx + 3.5f, y + 6, 0.7f, Draw.withAlpha(Theme.TEXT_DIM, a));
-            if (f.locked) Draw.icon(g, Icons.LOCK, eyeX - 14, y + h / 2, 7, Draw.withAlpha(Theme.accent(), a));
+            if (f.locked) Draw.icon(g, Icons.LOCK, eyeX - 14, y + h / 2, 7, Draw.withAlpha(Theme.TEXT_DIM, a));
             eye(g, eyeX, y + h / 2, f.visible, mx, my, a);
         } else if (l.item() == NO_FOLDER) {
             Draw.icon(g, Icons.LIST, ix + 3, y + h / 2, 7, Draw.withAlpha(Theme.TEXT_MUTED, a));
             Draw.text(g, "No folder", ix + 12, y + 5.5f, 0.8f, Draw.withAlpha(Theme.TEXT_DIM, a));
         } else if (l.item() instanceof Waypoint wp) {
             if (!multi.isEmpty()) { // selection mode: a checkbox on every row
-                Draw.rrect(g, ix, y + h / 2 - 4.5f, 9, 9, 2.5f, Draw.withAlpha(picked ? Theme.accent() : Theme.ROW_HOVER, a));
+                Draw.rrect(g, ix, y + h / 2 - 4.5f, 9, 9, 2.5f, Draw.withAlpha(picked ? 0xFFFFFF : Theme.ROW_HOVER, a));
                 if (!picked) Draw.ring(g, ix, y + h / 2 - 4.5f, 9, 9, 2.5f, Draw.withAlpha(0xFFFFFF, 0.35f * a));
-                else Draw.icon(g, Icons.CHECK, ix + 4.5f, y + h / 2, 7, Draw.withAlpha(0xFFFFFF, a));
+                else Draw.icon(g, Icons.CHECK, ix + 4.5f, y + h / 2, 7, Draw.withAlpha(0x000000, a));
                 ix += 13;
             }
             Draw.rrect(g, ix, y + 4, 2, h - 8, 1, Draw.withAlpha(wp.color, a));
@@ -520,7 +520,7 @@ public class WaypointsScreen extends Screen {
         proxy = null;
         if (selected == null) {
             float cy = ey + eh / 2 - 30;
-            Draw.icon(g, Icons.PIN, ex + ew / 2, cy, 22, Draw.withAlpha(Theme.accent(), 0.8f * a));
+            Draw.icon(g, Icons.PIN, ex + ew / 2, cy, 22, Draw.withAlpha(Theme.TEXT_MUTED, a));
             Draw.centered(g, "Select a waypoint", ex + ew / 2, cy + 18, 1f, Draw.withAlpha(Theme.TEXT, a));
             Draw.centered(g, "or create a new one", ex + ew / 2, cy + 30, 0.8f, Draw.withAlpha(Theme.TEXT_DIM, a));
             float bw = 130;
@@ -559,23 +559,34 @@ public class WaypointsScreen extends Screen {
         if (d >= 0) meta.append("  ·  ").append(Waypoints.distText(d));
         float mxo = x0;
         if (isNew) {
-            String t = w.area ? "NEW ZONE" : "NEW";
-            float tw = Draw.width(t, 0.6f) + 8;
-            Draw.rrect(g, x0, top + 19 + L(0, 3), tw, 10, 5, Draw.withAlpha(Theme.accent(), 0.9f * a));
-            Draw.text(g, t, x0 + 4, top + 21.5f + L(0, 3), 0.6f, Draw.withAlpha(0xFFFFFF, a));
+            String t = w.area ? "New zone" : "New";
+            float tw = Draw.width(t, 0.66f) + 10;
+            Draw.rrect(g, x0, top + 19 + L(0, 3), tw, 10, 5, Draw.withAlpha(0xFFFFFF, a));
+            Draw.text(g, t, x0 + 5, top + 21.5f + L(0, 3), 0.66f, Draw.withAlpha(0x000000, a));
             mxo += tw + 5;
         }
         Draw.text(g, meta.toString(), mxo, top + 20.5f + L(0, 3), 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, a));
 
-        // ---- one column, always the same order: where, folder, style, color + icon, display
+        // ---- formulaire à plat, comme les réglages : libellé à gauche, contrôle à droite, filet entre les lignes
+        float lab = L(64, 78), cxo = x0 + lab, CW = W - lab;
         float y = top + pvh + sg;
-        Draw.rect(g, x0, y - 4, W, 1, Draw.withAlpha(0xFFFFFF, 0.06f * a));
-        caption(g, w.area ? "CORNERS" : "POSITION", x0, y, a);
+        hair(g, x0, y - sg / 2, W, a);
+        label(g, w.area ? "Corners" : "Position", x0, y, a);
+        if (w.area) { // both corners on one line
+            float half = (CW - 10) / 2;
+            xyz(g, w, false, cxo, y, half, mx, my, a);
+            Draw.icon(g, Icons.CHEVRONS, cxo + half + 5, y + L(16, 20) / 2, 6, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            y = xyz(g, w, true, cxo + half + 10, y, half, mx, my, a);
+        } else {
+            y = xyz(g, w, false, cxo, y, CW, mx, my, a);
+        }
         float rx = x0 + W;
+        boolean links = w.area || WaypointShare.canTeleport();
+        if (links) y += 5;
         if (w.area) {
             float rw = Draw.width("Reselect with the camera", 0.65f);
             rx -= rw;
-            link(g, "Reselect with the camera", rx, y - 0.5f, mx, my, a, () -> {
+            link(g, "Reselect with the camera", rx, y, mx, my, a, () -> {
                 if (w != creating) Waypoints.LIST.remove(w);
                 Waypoints.save();
                 minecraft.setScreen(null);
@@ -585,56 +596,48 @@ public class WaypointsScreen extends Screen {
         }
         if (WaypointShare.canTeleport()) {
             float tw = Draw.width("Teleport", 0.65f);
-            link(g, "Teleport", rx - tw, y - 0.5f, mx, my, a, () -> WaypointShare.teleport(w));
+            link(g, "Teleport", rx - tw, y, mx, my, a, () -> WaypointShare.teleport(w));
         }
-        if (w.area) { // both corners on one line
-            float half = (W - 10) / 2;
-            xyz(g, w, false, x0, y + cg, half, mx, my, a);
-            Draw.icon(g, Icons.CHEVRONS, x0 + half + 5, y + cg + L(16, 20) / 2, 6, Draw.withAlpha(Theme.TEXT_MUTED, a));
-            y = xyz(g, w, true, x0 + half + 10, y + cg, half, mx, my, a);
-        } else {
-            y = xyz(g, w, false, x0, y + cg, W, mx, my, a);
-        }
+        if (links) y += 8;
 
         y += sg;
-        caption(g, "FOLDER", x0, y, a);
-        y = folderChips(g, w, x0, y + cg, W, mx, my, a);
+        hair(g, x0, y - sg / 2, W, a);
+        label(g, "Folder", x0, y, a);
+        y = folderChips(g, w, cxo, y, CW, mx, my, a);
 
         y += sg;
-        caption(g, "STYLE  ·  " + Waypoint.PRESETS[Math.max(0, Math.min(Waypoint.PRESETS.length - 1, w.preset))].toUpperCase(Locale.ROOT), x0, y, a);
-        y = styles(g, w, x0, y + cg, W, mx, my, a);
+        hair(g, x0, y - sg / 2, W, a);
+        label(g, "Style", x0, y, a);
+        Draw.text(g, Waypoint.PRESETS[Math.max(0, Math.min(Waypoint.PRESETS.length - 1, w.preset))], x0, y + 11, 0.66f, Draw.withAlpha(Theme.TEXT_DIM, a));
+        y = styles(g, w, cxo, y, CW, mx, my, a);
 
-        // color on the left, icon on the right, same line
         y += sg;
-        float iconW = L(124, 140);
-        caption(g, "COLOR", x0, y, a);
-        caption(g, "ICON", x0 + W - iconW, y, a);
-        float cy = y + cg, iconH = L(20, 24);
-        float dot = Math.min(L(12, 16), (W - iconW - 12 - 8 * L(3, 5)) / 9);
-        colors(g, () -> w.color, v -> w.color = v, x0, cy + (iconH - dot) / 2, W - iconW - 12, true, mx, my, a);
-        icon(g, w, x0 + W - iconW, cy, iconW, mx, my, a);
-        y = cy + iconH;
+        hair(g, x0, y - sg / 2, W, a);
+        label(g, "Color", x0, y, a);
+        float dot = Math.min(L(12, 16), (CW - 8 * L(3, 5)) / 9);
+        y = Math.max(y + dot, colors(g, () -> w.color, v -> w.color = v, cxo, y, CW, true, mx, my, a));
+
+        y += sg;
+        hair(g, x0, y - sg / 2, W, a);
+        label(g, "Icon", x0, y, a);
+        float iconW = Math.min(CW, L(150, 170)), iconH = L(20, 24);
+        icon(g, w, cxo, y, iconW, mx, my, a);
+        y += iconH;
 
         // ---- display
         y += sg;
-        Draw.rect(g, x0, y - 4, W, 1, Draw.withAlpha(0xFFFFFF, 0.06f * a));
-        float cx = x0;
+        hair(g, x0, y - sg / 2, W, a);
+        label(g, "Display", x0, y, a);
+        float cx = cxo;
         float chipH = L(15, 18);
         cx += chip(g, Icons.LAYERS, w.area ? "Show zone" : "Highlight block", w.block, cx, y, mx, my, a, () -> w.block = !w.block) + L(4, 6);
         float end = y + chipH;
         if (w.block) {
-            cx += chip(g, Icons.GLOBE, "Through walls", w.walls, cx, y, mx, my, a, () -> w.walls = !w.walls) + 10;
-            float rem = x0 + W - cx;
-            if (rem >= 190) { // room on the same line
-                float sw = (rem - 10) / 2;
-                slider(g, "Fill", w.fill, v -> w.fill = (float) v, cx, y + chipH / 2 - 5, sw, mx, my, a);
-                slider(g, "Outline", w.outline, v -> w.outline = (float) v, cx + sw + 10, y + chipH / 2 - 5, sw, mx, my, a);
-            } else {
-                float sw = (W - 14) / 2, sy = y + chipH + L(5, 10);
-                slider(g, "Fill", w.fill, v -> w.fill = (float) v, x0, sy, sw, mx, my, a);
-                slider(g, "Outline", w.outline, v -> w.outline = (float) v, x0 + sw + 14, sy, sw, mx, my, a);
-                end = sy + 10;
-            }
+            chip(g, Icons.GLOBE, "Through walls", w.walls, cx, y, mx, my, a, () -> w.walls = !w.walls);
+            float sw = (CW - 14) / 2, sy = y + chipH + L(8, 12);
+            slider(g, "Fill", w.fill, v -> w.fill = (float) v, cxo, sy, sw, mx, my, a);
+            slider(g, "Outline", w.outline, v -> w.outline = (float) v, cxo + sw + 14, sy, sw, mx, my, a);
+            end = sy + 10;
         }
         g.disableScissor();
         clipTop = -1e9f;
@@ -647,7 +650,7 @@ public class WaypointsScreen extends Screen {
         cardScroll = Math.max(0, Math.min(cardMax, cardScroll));
         if (cardMax > 2) {
             float vh = by - 6 - ey, barH = Math.max(12, vh * vh / (vh + cardMax));
-            Draw.rrect(g, ex + ew - 4, ey + (vh - barH) * (cardScroll / cardMax), 2, barH, 1, Draw.withAlpha(Theme.accent(), 0.6f * a));
+            Draw.rrect(g, ex + ew - 4, ey + (vh - barH) * (cardScroll / cardMax), 2, barH, 1, Draw.withAlpha(0xFFFFFF, 0.25f * a));
         }
 
         // ---- actions
@@ -872,16 +875,27 @@ public class WaypointsScreen extends Screen {
         actionRuns.add(run);
     }
 
+    /** Libellé d'une ligne du formulaire, aligné sur le haut du contrôle. */
+    private static void label(GuiGraphics g, String s, float x, float y, float a) {
+        Draw.text(g, s, x, y + 3, 0.8f, Draw.withAlpha(Theme.TEXT_DIM, a));
+    }
+
+    private static void hair(GuiGraphics g, float x, float y, float w, float a) {
+        Draw.rect(g, x, y, w, 0.6f, Draw.withAlpha(0xFFFFFF, 0.07f * a));
+    }
+
     private static void caption(GuiGraphics g, String s, float x, float y, float a) {
-        Draw.text(g, s, x, y, 0.62f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        // libellés en casse normale (pas de capitales espacées)
+        String c = s.isEmpty() ? s : s.charAt(0) + s.substring(1).toLowerCase(Locale.ROOT);
+        Draw.text(g, c, x, y, 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, a));
     }
 
     private void link(GuiGraphics g, String s, float x, float y, int mx, int my, float a, Runnable run) {
         float w = Draw.width(s, 0.65f);
         boolean hv = inside(mx, my, x - 2, y - 2, w + 4, 9);
         pointer |= hv;
-        Draw.text(g, s, x, y, 0.65f, Draw.withAlpha(Theme.accent(), (hv ? 1f : 0.8f) * a));
-        if (hv) Draw.rect(g, x, y + 6.5f, w, 0.6f, Draw.withAlpha(Theme.accent(), a));
+        Draw.text(g, s, x, y, 0.65f, Draw.withAlpha(hv ? Theme.TEXT : Theme.TEXT_DIM, a));
+        if (hv) Draw.rect(g, x, y + 6.5f, w, 0.6f, Draw.withAlpha(Theme.TEXT, a));
         hit(x - 2, y - 2, w + 4, 9, () -> {
             run.run();
             changed();
@@ -912,7 +926,7 @@ public class WaypointsScreen extends Screen {
         boolean on = focused(f), hv = inside(mx, my, x, y, w, 19);
         pointer |= hv && !on;
         if (on || hv) Draw.rrect(g, x, y, w, 19, 5, Draw.withAlpha(on ? Theme.ROW_HOVER : Theme.ROW, (on ? 0.95f : 0.6f) * a));
-        if (on) Draw.ring(g, x, y, w, 19, 5, Draw.withAlpha(Theme.accent(), 0.7f * a));
+        if (on) Draw.ring(g, x, y, w, 19, 5, Draw.withAlpha(0xFFFFFF, 0.6f * a));
         String t = shown(f, on);
         boolean empty = f.get().get().isEmpty() && !on;
         float sc = 1.15f;
@@ -927,7 +941,7 @@ public class WaypointsScreen extends Screen {
         boolean on = focused(f), hv = inside(mx, my, x, y, w, h);
         pointer |= hv && !on;
         Draw.rrect(g, x, y, w, h, 5, Draw.withAlpha(on ? Theme.ROW_HOVER : hv ? Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, 0.5f) : Theme.ROW, 0.95f * a));
-        if (on) Draw.ring(g, x, y, w, h, 5, Draw.withAlpha(Theme.accent(), 0.8f * a));
+        if (on) Draw.ring(g, x, y, w, h, 5, Draw.withAlpha(0xFFFFFF, 0.6f * a));
         float tx = x + 5;
         if (prefix != null) {
             Draw.text(g, prefix, tx, y + h / 2 - 3, 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, a));
@@ -959,8 +973,8 @@ public class WaypointsScreen extends Screen {
         float bx = x + colW - bw;
         boolean hv = inside(mx, my, bx, y, bw, h);
         pointer |= hv;
-        Draw.rrect(g, bx, y, bw, h, 5, Draw.withAlpha(hv ? Theme.accent() : Theme.ROW, 0.95f * a));
-        Draw.icon(g, Icons.PIN, bx + bw / 2, y + h / 2, 8, Draw.withAlpha(hv ? 0xFFFFFF : Theme.accent(), a));
+        Draw.rrect(g, bx, y, bw, h, 5, Draw.withAlpha(hv ? 0xFFFFFF : Theme.ROW, 0.95f * a));
+        Draw.icon(g, Icons.PIN, bx + bw / 2, y + h / 2, 8, Draw.withAlpha(hv ? 0x000000 : Theme.TEXT, a));
         if (hv) tooltip(g, "Use my position", bx + bw / 2, y - 11, a);
         hit(bx, y, bw, h, () -> {
             if (minecraft.player == null) return;
@@ -1004,17 +1018,17 @@ public class WaypointsScreen extends Screen {
             boolean sel = !add && id.equals(w.folder);
             boolean hv = inside(mx, my, cx, cy, cw, h);
             pointer |= hv && !sel;
-            if (sel) Draw.rrect(g, cx, cy, cw, h, h / 2, Draw.withAlpha(Theme.accent(), 0.95f * a));
+            if (sel) Draw.rrect(g, cx, cy, cw, h, h / 2, Draw.withAlpha(0xFFFFFF, a));
             else {
                 Draw.rrect(g, cx, cy, cw, h, h / 2, Draw.withAlpha(hv ? Theme.ROW_HOVER : Theme.ROW, 0.9f * a));
-                if (add) Draw.ring(g, cx, cy, cw, h, h / 2, Draw.withAlpha(Theme.accent(), 0.5f * a));
+                if (add) Draw.ring(g, cx, cy, cw, h, h / 2, Draw.withAlpha(0xFFFFFF, 0.2f * a));
             }
             float tx = cx + 5 + L(0, 3);
             if (f != null) {
                 Draw.rrect(g, tx, cy + h / 2 - 2.5f, 5, 5, 2.5f, Draw.withAlpha(f.color, a));
                 tx += 7;
             }
-            Draw.text(g, label, tx, cy + h / 2 - 3.2f, 0.75f, Draw.withAlpha(sel ? 0xFFFFFF : add ? Theme.accent() : Theme.TEXT, a));
+            Draw.text(g, label, tx, cy + h / 2 - 3.2f, 0.75f, Draw.withAlpha(sel ? 0x000000 : add ? Theme.TEXT_DIM : Theme.TEXT, a));
             final Waypoint.Folder ff = f;
             hit(cx, cy, cw, h, () -> {
                 if (add) {
@@ -1041,7 +1055,7 @@ public class WaypointsScreen extends Screen {
             boolean sel = i == saved, hv = inside(mx, my, tx, y, tw, th);
             pointer |= hv && !sel;
             Draw.rrect(g, tx, y, tw, th, 5, Draw.withAlpha(sel ? Theme.ROW_HOVER : hv ? Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, 0.5f) : Theme.ROW, 0.95f * a));
-            if (sel) Draw.ring(g, tx, y, tw, th, 5, Draw.withAlpha(Theme.accent(), a));
+            if (sel) Draw.ring(g, tx, y, tw, th, 5, Draw.withAlpha(0xFFFFFF, 0.9f * a));
             g.enableScissor((int) tx + 1, (int) y + 1, (int) (tx + tw - 1), (int) (y + th - 1));
             w.preset = i;
             Waypoints.drawLabel(g, font, w, tx + tw / 2, y + th / 2 + 7, 24, L(0.5f, 0.6f));
@@ -1100,7 +1114,7 @@ public class WaypointsScreen extends Screen {
         boolean hv = inside(mx, my, x, y, s, s);
         pointer |= hv;
         Draw.rrect(g, x, y, s, s, 5, Draw.withAlpha(hv ? Theme.ROW_HOVER : Theme.ROW, 0.95f * a));
-        Draw.ring(g, x, y, s, s, 5, Draw.withAlpha(Theme.accent(), (hv ? 0.8f : 0.3f) * a));
+        Draw.ring(g, x, y, s, s, 5, Draw.withAlpha(0xFFFFFF, (hv ? 0.3f : 0.14f) * a));
         ItemStack st = Waypoints.iconStack(w);
         if (w.iconType == 1 && !st.isEmpty()) g.renderItem(st, Math.round(x + s / 2 - 8), Math.round(y + s / 2 - 8));
         else if (w.iconType == 2) Draw.centered(g, w.name.isEmpty() ? "?" : w.name.substring(0, 1).toUpperCase(), x + s / 2, y + 6.5f, 0.9f, Draw.withAlpha(Theme.TEXT, a));
@@ -1122,8 +1136,8 @@ public class WaypointsScreen extends Screen {
             float cw = Draw.width(kinds[i], 0.72f) + 10;
             boolean sel = w.iconType == i, h2 = inside(mx, my, cx, ky, cw, kh);
             pointer |= h2 && !sel;
-            if (sel) Draw.rrect(g, cx, ky + 1, cw, kh - 2, (kh - 2) / 2, Draw.withAlpha(Theme.accent(), 0.95f * a));
-            Draw.text(g, kinds[i], cx + 5, ky + kh / 2 - 3.1f, 0.72f, Draw.withAlpha(sel ? 0xFFFFFF : Theme.TEXT_DIM, a));
+            if (sel) Draw.rrect(g, cx, ky + 1, cw, kh - 2, (kh - 2) / 2, Draw.withAlpha(0xFFFFFF, a));
+            Draw.text(g, kinds[i], cx + 5, ky + kh / 2 - 3.1f, 0.72f, Draw.withAlpha(sel ? 0x000000 : Theme.TEXT_DIM, a));
             final int k = i;
             hit(cx, ky, cw, kh, () -> {
                 w.iconType = k;
@@ -1156,11 +1170,11 @@ public class WaypointsScreen extends Screen {
         float h = L(15, 18), w = Draw.width(label, 0.75f) + L(22, 28);
         boolean hv = inside(mx, my, x, y, w, h);
         pointer |= hv;
-        Draw.rrect(g, x, y, w, h, h / 2, Draw.withAlpha(on ? Theme.accent() : hv ? Theme.ROW_HOVER : Theme.ROW, 0.9f * a));
+        Draw.rrect(g, x, y, w, h, h / 2, Draw.withAlpha(on ? 0xFFFFFF : hv ? Theme.ROW_HOVER : Theme.ROW, (on ? 1f : 0.9f) * a));
         if (!on) Draw.ring(g, x, y, w, h, h / 2, Draw.withAlpha(0xFFFFFF, 0.1f * a));
         float ix = x + L(9, 11);
-        Draw.icon(g, icon, ix, y + h / 2, 7, Draw.withAlpha(on ? 0xFFFFFF : Theme.TEXT_DIM, a));
-        Draw.text(g, label, ix + 7, y + h / 2 - 3.2f, 0.75f, Draw.withAlpha(on ? 0xFFFFFF : Theme.TEXT_DIM, a));
+        Draw.icon(g, icon, ix, y + h / 2, 7, Draw.withAlpha(on ? 0x000000 : Theme.TEXT_DIM, a));
+        Draw.text(g, label, ix + 7, y + h / 2 - 3.2f, 0.75f, Draw.withAlpha(on ? 0x000000 : Theme.TEXT_DIM, a));
         hit(x, y, w, h, () -> {
             toggle.run();
             changed();
@@ -1201,11 +1215,12 @@ public class WaypointsScreen extends Screen {
                         int mx, int my, float a, Runnable run) {
         boolean hv = inside(mx, my, x, y, w, h);
         pointer |= hv;
-        int fill = primary ? Draw.lerpColor(Theme.accent(), 0xFFFFFF, hv ? 0.12f : 0) : danger ? (hv ? 0x8A2A2A : 0x4A2226) : hv ? Theme.tileHover() : Theme.ROW;
-        int border = primary ? 0xFFFFFF : danger ? 0xE8473E : Theme.accent();
-        Draw.glass(g, x, y, w, h, h / 2, Draw.withAlpha(fill, 0.95f * a), Draw.withAlpha(border, (hv ? 0.7f : 0.3f) * a));
+        // DA : principal = pilule blanche, texte noir ; secondaire = pilule grise au fin contour ; danger = rouge sombre
+        int fill = primary ? (hv ? 0xDADADA : 0xFFFFFF) : danger ? (hv ? 0x8A2A2A : 0x4A2226) : hv ? 0x333333 : 0x272727;
+        Draw.rrect(g, x, y, w, h, h / 2, Draw.withAlpha(fill, a));
+        if (!primary) Draw.ring(g, x, y, w, h, h / 2, Draw.withAlpha(danger ? 0xE8473E : 0xFFFFFF, (danger ? 0.4f : 0.14f + 0.16f * (hv ? 1 : 0)) * a));
         float sc = Math.min(0.85f, (w - 8) / Math.max(1, Draw.width(label, 1f)));
-        Draw.centered(g, label, x + w / 2, y + h / 2 - 3.3f, sc, Draw.withAlpha(primary ? 0xFFFFFF : danger ? 0xFFC9C9 : Theme.TEXT, a));
+        Draw.centered(g, label, x + w / 2, y + h / 2 - 3.3f, sc, Draw.withAlpha(primary ? 0x000000 : danger ? 0xFFC9C9 : Theme.TEXT, a));
         hit(x, y, w, h, run);
     }
 

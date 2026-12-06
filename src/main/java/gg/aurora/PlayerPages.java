@@ -54,7 +54,9 @@ public final class PlayerPages {
 
     /** Apparence de la page : fond, cadre d'avatar, titre, statut, liens, vitrine, confidentialité. */
     public record Look(String bgType, int bg1, int bg2, String background, String frame, String title, String status,
-                       Map<String, String> links, boolean privateMode, int showcase, int accent, int cardStyle, int cardAlpha, int radius) {
+                       Map<String, String> links, boolean privateMode, int showcase, int accent, int cardStyle, int cardAlpha, int radius,
+                       int nameColor, int layout) {
+        /** layout : 0 skin à gauche, 1 skin à droite. */
         public static final String[] CARD_STYLES = {"Glass", "Solid", "Outline", "Clear"};
         public static final String[] RADII = {"Square", "Soft", "Round"};
         public static final int SHOW_COSMETICS = 1, SHOW_STATS = 2, SHOW_BADGES = 4, SHOW_SKINS = 8;
@@ -141,7 +143,7 @@ public final class PlayerPages {
                 new Discord(Minecraft.getInstance().getUser().getName(), "paranoia.player", null, null, 0x3D96DF, null, List.of("Nitro", "HypeSquad Bravery", "Quest completed")),
                 List.of(),
                 null, new Look("gradient", -1, -1, null, "ring", "early", "Grinding crystal PvP", Map.of("youtube", "paranoia", "twitch", "paranoia"),
-                false, 15, -1, 0, 55, 1),
+                false, 15, -1, 0, 55, 1, -1, 0),
                 new Stats(7425, 1840, 612, 37),
                 List.of(new Badge("early", "Early supporter", 3, "Joined during the beta"), new Badge("pvp", "Duelist", 2, "100 wins in duels"),
                         new Badge("friendly", "Friendly", 1, "10 friends"), new Badge("builder", "Builder", 0, "Placed 10k blocks")),
@@ -201,7 +203,7 @@ public final class PlayerPages {
     }
 
     public static Look defaultLook() {
-        return new Look("gradient", -1, -1, null, "ring", null, "", Map.of(), false, 15, -1, 0, 55, 1);
+        return new Look("gradient", -1, -1, null, "ring", null, "", Map.of(), false, 15, -1, 0, 55, 1, -1, 0);
     }
 
     /** Groupe du joueur, s'il en a un (champ « squad » : id, name, tag, color, banner, members[uuid, name, online]). */
@@ -260,7 +262,8 @@ public final class PlayerPages {
         Look look = new Look(o.has("bg_type") ? str(o, "bg_type") : "gradient", intOr(o, "bg1", -1), intOr(o, "bg2", -1), str(o, "background"),
                 o.has("frame") ? str(o, "frame") : "ring", str(o, "title"), o.has("status") ? str(o, "status") : "", links,
                 o.has("private") && o.get("private").getAsBoolean(), intOr(o, "showcase", 15),
-                intOr(o, "accent", -1), intOr(o, "card_style", 0), intOr(o, "card_alpha", 55), intOr(o, "radius", 1));
+                intOr(o, "accent", -1), intOr(o, "card_style", 0), intOr(o, "card_alpha", 55), intOr(o, "radius", 1),
+                intOr(o, "name_color", -1), intOr(o, "layout", 0));
         Stats stats = new Stats(0, 0, 0, 0);
         if (o.has("stats") && o.get("stats").isJsonObject()) {
             JsonObject s = o.getAsJsonObject("stats");
@@ -304,6 +307,8 @@ public final class PlayerPages {
         b.addProperty("card_style", look.cardStyle());
         b.addProperty("card_alpha", look.cardAlpha());
         b.addProperty("radius", look.radius());
+        if (look.nameColor() >= 0) b.addProperty("name_color", look.nameColor());
+        b.addProperty("layout", look.layout());
         post("/v2/page", b, err -> {
             if (err == null) refresh(me().toString());
             done.accept(err);

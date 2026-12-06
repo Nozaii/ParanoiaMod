@@ -41,7 +41,7 @@ import java.util.UUID;
  * poses, statistiques, badges, Discord). Sa propre page s'édite dans un tiroir avec aperçu en direct.
  */
 public class ProfileScreen extends SubScreen {
-    private static final float DRAWER_W = 214;
+    private static final float DRAWER_W = 206;
     private static final DateTimeFormatter SINCE = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH);
 
     private final String key;
@@ -64,7 +64,7 @@ public class ProfileScreen extends SubScreen {
     private boolean editing;
     private String bio = "", caption = "", status = "";
     private boolean showDiscord, privateMode;
-    private int bgType = 1, bg1 = -1, bg2 = -1, frame = 1, titleIdx, showcase = 15, accent = -1, cardStyle, cardAlpha = 55, radius = 1;
+    private int bgType = 1, bg1 = -1, bg2 = -1, frame = 1, titleIdx, showcase = 15, accent = -1, cardStyle, cardAlpha = 55, radius = 1, nameColor = -1, layout;
     /** Apparence affichée à cette image (page ou brouillon d'édition). */
     private Look cur = PlayerPages.defaultLook();
 
@@ -103,7 +103,7 @@ public class ProfileScreen extends SubScreen {
 
     @Override
     protected float maxW() {
-        return 660;
+        return 720;
     }
 
     @Override
@@ -143,7 +143,8 @@ public class ProfileScreen extends SubScreen {
         if (!editing || page == null) return page == null || page.look() == null ? PlayerPages.defaultLook() : page.look();
         String title = titleIdx <= 0 || titleIdx > page.badges().size() ? null : page.badges().get(titleIdx - 1).id();
         return new Look(PlayerPages.BG_TYPES[bgType], bg1, bg2, page.look() == null ? null : page.look().background(),
-                PlayerPages.FRAMES[frame], title, status, new LinkedHashMap<>(links), privateMode, showcase, accent, cardStyle, cardAlpha, radius);
+                PlayerPages.FRAMES[frame], title, status, new LinkedHashMap<>(links), privateMode, showcase, accent, cardStyle, cardAlpha, radius,
+                nameColor, layout);
     }
 
     // ======================================================================= skin 3D
@@ -197,7 +198,11 @@ public class ProfileScreen extends SubScreen {
             //?}
             state = s;
         } else {
-            if (poser == null || poser.level() != minecraft.level) poser = new Poser(minecraft.level);
+            if (poser == null || poser.level() != minecraft.level) {
+                poser = new Poser(minecraft.level);
+                // le rendu des objets tenus lit l'id de l'entité : un id négatif, hors de ceux du monde
+                poser.setId(-4242);
+            }
             poser.skin = shownSkin;
             poser.tickCount++;
             poser.avatarState().tick(poser.position(), net.minecraft.world.phys.Vec3.ZERO);
@@ -283,7 +288,12 @@ public class ProfileScreen extends SubScreen {
         }
         if (!draggingSkin && animated()) yaw.target += dt * 10;
         yaw.update(dt);
-        drawer.update(dt, editing && editKey != null ? 1 : 0);
+        if (pendingSelect != null) {
+            String k = pendingSelect;
+            pendingSelect = null;
+            select(k.isEmpty() ? null : k);
+        }
+        drawer.update(dt, editing ? 1 : 0);
         Look l = look();
         cur = l;
 
@@ -304,11 +314,14 @@ public class ProfileScreen extends SubScreen {
         bodyY = headBottom + 14;
         bodyH = wy + wh - 14 - barH - bodyY;
         float x0 = wx + 16, full = ww - 32 - drawerW;
-        float lw = Math.max(140, Math.min(210, full * 0.33f)), rx = x0 + lw + GAP, rw = full - lw - GAP;
+        float lw = Math.max(140, Math.min(210, full * 0.33f)), rw = full - lw - GAP;
+        // côté du skin choisi par le joueur : à gauche (NameMC) ou à droite
+        boolean flip = l.layout() == 1;
+        float lx = flip ? x0 + rw + GAP : x0, rx = flip ? x0 : x0 + lw + GAP;
         scroll.update(dt, scrollTarget);
         g.enableScissor((int) x0 - 4, (int) bodyY, (int) (x0 + full + 4), (int) (bodyY + bodyH));
         float y0 = bodyY - scroll.value;
-        float lh = leftColumn(g, l, x0, y0, lw, mx, my, a);
+        float lh = leftColumn(g, l, lx, y0, lw, mx, my, a);
         float rh = rightColumn(g, l, rx, y0, rw, mx, my, a);
         if (editing) editOverlays(g, mx, my, a, true);
         g.disableScissor();
@@ -469,6 +482,7 @@ public class ProfileScreen extends SubScreen {
      */
     private void header(GuiGraphics g, Look l, int mx, int my, float a) {
         float bh = Math.max(64, Math.min(96, wh * 0.21f));
+        bannerBottom = wy + bh;
         Anim banner = PlayerPages.pageImage(page, "banner");
         boolean has = banner != null && !banner.failed() && !banner.frames().isEmpty();
         g.enableScissor((int) wx, (int) wy, (int) Math.ceil(wx + ww), (int) (wy + bh));
@@ -505,9 +519,9 @@ public class ProfileScreen extends SubScreen {
 
         // identité
         float tx = ax + as + 14, ny = wy + bh + 7, nameScale = 0.56f;
-        float right = wx + ww - 14;
+        float right = wx + ww - 14 - DRAWER_W * Draw.clamp01(drawer.value);
         if (!editing) actions(g, right, wy + bh + 8, mx, my, a);
-        Draw.text(g, Draw.title(page.name()), tx, ny + CAP_ABOVE * nameScale, nameScale, Draw.withAlpha(Theme.TEXT, a));
+        Draw.text(g, Draw.title(page.name()), tx, ny + CAP_ABOVE * nameScale, nameScale, Draw.withAlpha(l.nameColor() >= 0 ? l.nameColor() : Theme.TEXT, a));
         float nx = tx + Draw.width(Draw.title(page.name()), nameScale) + 8;
         Badge title = null;
         if (l.title() != null) for (Badge b : page.badges()) if (b.id().equals(l.title())) title = b;
@@ -1143,24 +1157,6 @@ public class ProfileScreen extends SubScreen {
 
     // ======================================================================= édition
 
-    /** Ligne de section du tiroir d'édition. */
-    private static final class Section extends Rows.Row {
-        Section(String label) {
-            super(label, null);
-        }
-
-        @Override
-        public float height() {
-            return 16;
-        }
-
-        @Override
-        public void draw(Rows.Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
-            hover.update(h.dt(), 0);
-            Draw.text(g, label, x + 4, y + 6, 0.78f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        }
-    }
-
     private void startEdit() {
         if (page == null || page.failed()) return;
         editing = true;
@@ -1180,12 +1176,15 @@ public class ProfileScreen extends SubScreen {
         cardStyle = l.cardStyle();
         cardAlpha = l.cardAlpha();
         radius = l.radius();
+        nameColor = l.nameColor();
+        layout = l.layout();
         titleIdx = 0;
         for (int i = 0; i < page.badges().size(); i++) if (page.badges().get(i).id().equals(l.title())) titleIdx = i + 1;
         links.clear();
         links.putAll(l.links());
 
         editKey = null;
+        editPanel.setRows(homeRows());
         draftAtStart = draftKey();
         click(1.1f);
     }
@@ -1225,23 +1224,258 @@ public class ProfileScreen extends SubScreen {
         click(1.2f);
     }
 
-    /** Tiroir des réglages de l'élément choisi. */
+    /**
+     * Panneau de personnalisation, ouvert tout le temps en mode édition (comme Discord) : la liste de tout ce qu'on
+     * peut changer, puis les réglages de l'élément choisi, avec un retour à la liste.
+     */
     private void editDrawer(GuiGraphics g, int mx, int my, float a) {
         float e = Draw.clamp01(drawer.value);
-        float dx = wx + ww - 8 - DRAWER_W * e, dy = bodyY, dh = wy + wh - 12 - dy;
+        float dx = wx + ww - 8 - DRAWER_W * e, dy = bannerBottom + 8, dh = wy + wh - 12 - dy;
         Draw.rrect(g, dx, dy, DRAWER_W, dh, 10, Draw.withAlpha(Theme.TILE, 0.98f * a * e));
         Draw.ring(g, dx, dy, DRAWER_W, dh, 10, Draw.withAlpha(0xFFFFFF, 0.1f * a * e));
-        Draw.text(g, Draw.title(targetName(drawerKey)), dx + 12, dy + 11 + CAP_ABOVE * 0.32f, 0.32f, Draw.withAlpha(Theme.TEXT, a * e));
         chromeDraw = true;
-        float cs = 18, cx = dx + DRAWER_W - 10 - cs, cy = dy + 8;
-        boolean on = inside(mx, my, cx, cy, cs, cs);
-        float k = hv("drawerClose", on);
-        Draw.rrect(g, cx, cy, cs, cs, cs / 2, Draw.withAlpha(Draw.lerpColor(0x272727, 0x3A3A3A, k), a * e));
-        Draw.centered(g, "×", cx + cs / 2, cy + 4.5f, 1f, Draw.withAlpha(Theme.TEXT, a * e));
-        hit(cx, cy, cs, cs, () -> select(null));
-        pointer |= on;
+        if (editKey == null) {
+            Draw.text(g, Draw.title("Customize"), dx + 12, dy + 11 + CAP_ABOVE * 0.32f, 0.32f, Draw.withAlpha(Theme.TEXT, a * e));
+        } else {
+            // retour à la liste : la flèche et le nom de la section forment un seul bouton
+            String t = targetName(editKey);
+            float bw = Draw.width(Draw.title(t), 0.32f) + 30, bx = dx + 6, by = dy + 6, bh = 20;
+            boolean on = inside(mx, my, bx, by, bw, bh);
+            float k = hv("drawerBack", on);
+            Draw.rrect(g, bx, by, bw, bh, bh / 2, Draw.withAlpha(0x272727, k * a * e));
+            Draw.icon(g, Icons.ARROW_LEFT, bx + 11 - 1.5f * k, by + bh / 2, 9, Draw.withAlpha(Theme.TEXT, a * e));
+            Draw.text(g, Draw.title(t), bx + 22, by + 5 + CAP_ABOVE * 0.32f, 0.32f, Draw.withAlpha(Theme.TEXT, a * e));
+            hit(bx, by, bw, bh, () -> select(null));
+            pointer |= on;
+            tip = on ? "Back to all settings" : tip;
+        }
         chromeDraw = false;
+        navShown = navHover;
+        navHover = null;
         editPanel.render(g, dx + 2, dy + 32, DRAWER_W - 4, dh - 34, mx, my, a * e);
+    }
+
+    /** Ligne de la liste du panneau survolée : sa zone s'allume sur l'aperçu (image suivante). */
+    private String navHover, navShown, pendingSelect;
+    /** Bas de la bannière : le panneau commence là, à côté de l'identité, pour avoir plus de hauteur. */
+    private float bannerBottom;
+
+    /** Entrée de la liste : icône, nom, valeur actuelle, chevron. */
+    private final class Nav extends Rows.Row {
+        final String key, icon;
+        final java.util.function.Supplier<String> value;
+
+        Nav(String key, String icon, java.util.function.Supplier<String> value) {
+            super(targetName(key), null);
+            this.key = key;
+            this.icon = icon;
+            this.value = value;
+        }
+
+        @Override
+        public float height() {
+            return 24;
+        }
+
+        @Override
+        public void draw(Rows.Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
+            boolean on = Rows.inside(mx, my, x, y, w, 24) && h.inView(my);
+            hover.update(h.dt(), on ? 1 : 0);
+            if (on) {
+                h.pointer();
+                navHover = key;
+            }
+            float k = hover.value;
+            Draw.rrect(g, x, y, w, 24, 6, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, k), 0.9f * a));
+            Draw.icon(g, icon, x + 12, y + 12, 9, Draw.withAlpha(Draw.lerpColor(Theme.TEXT_DIM, Theme.TEXT, k), a));
+            Draw.text(g, label, x + 24, y + 8, 0.95f, Draw.withAlpha(Theme.TEXT, a));
+            String v = value == null ? null : value.get();
+            float vr = x + w - 16 + 2 * k;
+            Draw.text(g, "›", vr + 4, y + 7, 1f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            if (v != null && !v.isEmpty()) {
+                float room = vr - (x + 30 + Draw.width(label, 0.95f)) - 4;
+                String fv = fit(v, 0.78f, room);
+                Draw.text(g, fv, vr - Draw.width(fv, 0.78f), y + 8.6f, 0.78f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            }
+        }
+
+        @Override
+        public boolean click(Rows.Host h, double mx, double my, float x, float y, float w) {
+            pendingSelect = key;
+            return true;
+        }
+    }
+
+    /** Titre de groupe dans la liste. */
+    private static final class Group extends Rows.Row {
+        Group(String label) {
+            super(label, null);
+        }
+
+        @Override
+        public float height() {
+            return 14;
+        }
+
+        @Override
+        public void draw(Rows.Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
+            hover.update(h.dt(), 0);
+            Draw.text(g, label, x + 2, y + 5, 0.78f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        }
+    }
+
+    /** Dessin d'une vignette de choix. */
+    private interface Paint {
+        void at(GuiGraphics g, int i, float x, float y, float w, float h, float a);
+    }
+
+    /**
+     * Choix visuel : une grille de vignettes qui montrent le résultat (cadre, style de carte, thème…), au lieu d'une
+     * liste de noms à faire défiler.
+     */
+    private static final class Tiles extends Rows.Row {
+        final String[] names;
+        final java.util.function.IntSupplier get;
+        final java.util.function.IntConsumer set;
+        final float minW, th;
+        final Paint paint;
+        final Spring[] hovers;
+        float lastW = DRAWER_W - 16;
+
+        Tiles(String label, String[] names, float minW, float th, java.util.function.IntSupplier get, java.util.function.IntConsumer set, Paint paint) {
+            super(label, null);
+            this.names = names;
+            this.minW = minW;
+            this.th = th;
+            this.get = get;
+            this.set = set;
+            this.paint = paint;
+            hovers = new Spring[names.length];
+            for (int i = 0; i < hovers.length; i++) hovers[i] = Motion.hover(0);
+        }
+
+        int cols(float w) {
+            return Math.max(1, Math.min(names.length, (int) ((w + 6) / (minW + 6))));
+        }
+
+        @Override
+        public float height() {
+            int c = cols(lastW), r = (names.length + c - 1) / c;
+            return 18 + r * (th + 6);
+        }
+
+        private float[] cell(int i, float x, float y, float w) {
+            int c = cols(w);
+            float tw = (w - (c - 1) * 6) / c;
+            return new float[]{x + (i % c) * (tw + 6), y + 18 + (i / c) * (th + 6), tw};
+        }
+
+        @Override
+        public void draw(Rows.Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
+            lastW = w;
+            hover.update(h.dt(), 0);
+            Draw.text(g, label, x + 2, y + 5, 0.78f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            int sel = get.getAsInt();
+            for (int i = 0; i < names.length; i++) {
+                float[] c = cell(i, x, y, w);
+                float cx = c[0], cy = c[1], tw = c[2];
+                boolean on = Rows.inside(mx, my, cx, cy, tw, th) && h.inView(my);
+                if (on) h.pointer();
+                hovers[i].update(h.dt(), on ? 1 : 0);
+                float k = hovers[i].value;
+                boolean s = i == sel;
+                Draw.rrect(g, cx, cy, tw, th, 7, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, k), 0.95f * a));
+                float ph = th - 15;
+                g.enableScissor((int) cx + 1, (int) cy + 1, (int) (cx + tw - 1), (int) (cy + ph));
+                paint.at(g, i, cx + 3, cy + 3, tw - 6, ph - 4, a);
+                g.disableScissor();
+                String n = fit(names[i], 0.75f, tw - 6);
+                Draw.centered(g, n, cx + tw / 2, cy + th - 11, 0.75f, Draw.withAlpha(s ? Theme.TEXT : Theme.TEXT_DIM, a));
+                Draw.ring(g, cx, cy, tw, th, 7, Draw.withAlpha(0xFFFFFF, (s ? 0.9f : 0.06f + 0.14f * k) * a));
+            }
+        }
+
+        @Override
+        public boolean click(Rows.Host h, double mx, double my, float x, float y, float w) {
+            for (int i = 0; i < names.length; i++) {
+                float[] c = cell(i, x, y, w);
+                if (Rows.inside(mx, my, c[0], c[1], c[2], th)) {
+                    set.accept(i);
+                    h.sound(1.1f);
+                    h.changed();
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /** Pastilles de couleur prêtes à l'emploi ; -1 = couleur par défaut. Le réglage fin reste dans « Custom ». */
+    private static final class Palette extends Rows.Row {
+        final int[] colors;
+        final java.util.function.IntSupplier get;
+        final java.util.function.IntConsumer set;
+        final Spring[] grow;
+        float lastW = DRAWER_W - 16;
+        static final float S = 16, G = 7;
+
+        Palette(String label, int[] colors, java.util.function.IntSupplier get, java.util.function.IntConsumer set) {
+            super(label, null);
+            this.colors = colors;
+            this.get = get;
+            this.set = set;
+            grow = new Spring[colors.length];
+            for (int i = 0; i < grow.length; i++) grow[i] = Motion.knob(0);
+        }
+
+        int cols(float w) {
+            return Math.max(1, (int) ((w - 4 + G) / (S + G)));
+        }
+
+        @Override
+        public float height() {
+            int c = cols(lastW);
+            return 18 + ((colors.length + c - 1) / c) * (S + G);
+        }
+
+        @Override
+        public void draw(Rows.Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
+            lastW = w;
+            hover.update(h.dt(), 0);
+            Draw.text(g, label, x + 2, y + 5, 0.78f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            int cur = get.getAsInt(), c = cols(w);
+            for (int i = 0; i < colors.length; i++) {
+                float gx = x + 4 + (i % c) * (S + G), gy = y + 20 + (i / c) * (S + G);
+                boolean on = Rows.inside(mx, my, gx - 2, gy - 2, S + 4, S + 4) && h.inView(my);
+                if (on) h.pointer();
+                boolean sel = colors[i] == cur || colors[i] < 0 && cur < 0;
+                grow[i].update(h.dt(), sel ? 1 : on ? 0.5f : 0);
+                float e = grow[i].value, ss = S + 2 * e, ox = gx + S / 2 - ss / 2, oy = gy + S / 2 - ss / 2;
+                if (colors[i] < 0) {
+                    // « par défaut » : pastille vide barrée
+                    Draw.ring(g, ox, oy, ss, ss, ss / 2, Draw.withAlpha(0xFFFFFF, 0.5f * a));
+                    Draw.centered(g, "/", gx + S / 2, gy + 4, 0.9f, Draw.withAlpha(Theme.TEXT_DIM, a));
+                } else {
+                    Draw.rrect(g, ox, oy, ss, ss, ss / 2, Draw.withAlpha(colors[i], a));
+                }
+                if (sel) Draw.ring(g, ox - 2.5f, oy - 2.5f, ss + 5, ss + 5, (ss + 5) / 2, Draw.withAlpha(0xFFFFFF, 0.9f * a));
+            }
+        }
+
+        @Override
+        public boolean click(Rows.Host h, double mx, double my, float x, float y, float w) {
+            int c = cols(w);
+            for (int i = 0; i < colors.length; i++) {
+                float gx = x + 4 + (i % c) * (S + G), gy = y + 20 + (i / c) * (S + G);
+                if (Rows.inside(mx, my, gx - 2, gy - 2, S + 4, S + 4)) {
+                    set.accept(colors[i]);
+                    h.sound(1.15f);
+                    h.changed();
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     // ---- mode édition : on clique ce qu'on veut changer, puis on enregistre
@@ -1281,7 +1515,7 @@ public class ProfileScreen extends SubScreen {
             if ((boolean) t[5] != body) continue;
             float x = (float) t[0], y = (float) t[1], w = (float) t[2], h = (float) t[3];
             String key = (String) t[4];
-            boolean sel = key.equals(editKey), on = key.equals(over);
+            boolean sel = key.equals(editKey), on = key.equals(over) || key.equals(navShown);
             float k = hv("edit" + key, on || sel);
             Draw.ring(g, x - 2, y - 2, w + 4, h + 4, 9, Draw.withAlpha(0xFFFFFF, (sel ? 0.9f : 0.1f + 0.45f * k) * a));
             if (on && !sel) {
@@ -1298,7 +1532,7 @@ public class ProfileScreen extends SubScreen {
     private boolean drawerOpenAt(double mx, double my) {
         if (drawer.value < 0.5f) return false;
         float dx = wx + ww - 8 - DRAWER_W;
-        return inside(mx, my, dx, bodyY, DRAWER_W, wy + wh - 12 - bodyY);
+        return inside(mx, my, dx, bannerBottom + 8, DRAWER_W, wy + wh - 20 - bannerBottom);
     }
 
     /** Barre du bas en mode édition : état des changements, style de page, annuler, enregistrer. */
@@ -1313,9 +1547,7 @@ public class ProfileScreen extends SubScreen {
         pill(g, "barSave", bx, y + 4, "Save", Icons.CHECK, true, mx, my, a, this::save);
         bx -= Draw.width("Cancel", 0.9f) + 24 + 6;
         pill(g, "barCancel", bx, y + 4, "Cancel", null, false, mx, my, a, this::cancelEdit);
-        bx -= Draw.width("Page style", 0.9f) + 34 + 6;
-        pill(g, "barStyle", bx, y + 4, "Page style", Icons.PALETTE, false, mx, my, a, () -> select("page"));
-        String msg = dirty ? "You have unsaved changes" : "Click any part of your profile to change it";
+        String msg = dirty ? "You have unsaved changes" : "Click any part of your profile, or pick a setting on the right";
         Draw.text(g, fit(msg, 0.9f, bx - x - 26), x + 14, y + 9, 0.9f, Draw.withAlpha(dirty ? Theme.TEXT : Theme.TEXT_DIM, a));
         chromeDraw = false;
     }
@@ -1335,8 +1567,10 @@ public class ProfileScreen extends SubScreen {
     /** Ouvre le tiroir sur un élément, avec seulement ses réglages. */
     private void select(String key) {
         if (key == null) {
+            if (editKey == null) return;
             editKey = null;
-            editPanel.focus(null);
+            editPanel.setRows(homeRows());
+            click(0.9f);
             return;
         }
         if (key.equals(editKey)) return;
@@ -1357,17 +1591,20 @@ public class ProfileScreen extends SubScreen {
         return switch (key == null ? "" : key) {
             case "banner" -> "Banner";
             case "avatar" -> "Avatar frame";
-            case "name" -> "Title";
+            case "name" -> "Name & title";
             case "status" -> "Status";
             case "about" -> "Bio";
             case "connections" -> "Connections";
-            case "skin" -> "Skin";
+            case "skin" -> "Skin & layout";
             case "skins" -> "Skin history";
             case "cosmetics" -> "Cosmetics";
             case "badges" -> "Badges";
             case "picture" -> "Picture";
             case "stats" -> "Stats";
-            default -> "Page style";
+            case "background" -> "Background";
+            case "cards" -> "Cards";
+            case "privacy" -> "Privacy";
+            default -> "Theme";
         };
     }
 
@@ -1375,24 +1612,154 @@ public class ProfileScreen extends SubScreen {
         return new Rows.Toggle(label, null, () -> (showcase & flag) != 0, v -> showcase = v ? showcase | flag : showcase & ~flag);
     }
 
-    private Rows.Choice titleRow() {
-        String[] titles = new String[page.badges().size() + 1];
-        titles[0] = "None";
-        for (int i = 0; i < page.badges().size(); i++) titles[i + 1] = page.badges().get(i).name();
-        return new Rows.Choice("Title", titles, () -> titleIdx, i -> titleIdx = i);
+    /** Couleurs proposées : celles de la DA d'abord, puis des teintes douces. */
+    private static final int[] SWATCHES = {0x7B2FDE, 0xF27BD1, 0x5FD3F3, 0xF2545B, 0x5EE6A8, 0xF5B54A, 0x5865F2, 0xE8E6F2};
+    private static final int[] NAME_SWATCHES = {-1, 0x7B2FDE, 0xC9A7FF, 0xF27BD1, 0x5FD3F3, 0xF2545B, 0x5EE6A8, 0xF5D58A, 0xBFE6FF};
+    private static final int[] BG_SWATCHES = {0x3A1C6E, 0x0E1B3A, 0x3A120E, 0x0F2A1E, 0x2A1F0A, 0x2A2A2A, 0x3A0E2A, 0x0A2A2E};
+
+    /** Thèmes en un clic : accent, fond, cartes, coins, couleur du nom. */
+    private record Preset(String name, int accent, int bg1, int bg2, int cards, int alpha, int radius, int nameColor) {}
+
+    private static final Preset[] PRESETS = {
+            new Preset("Paranoia", 0x7B2FDE, -1, -1, 0, 55, 1, -1),
+            new Preset("Midnight", 0x5FD3F3, 0x0E1B3A, 0x05070D, 1, 60, 1, 0xBFE6FF),
+            new Preset("Ember", 0xF2545B, 0x3A120E, 0x0A0505, 0, 55, 2, 0xFFD9C2),
+            new Preset("Moss", 0x5EE6A8, 0x0F2A1E, 0x050A07, 2, 40, 1, -1),
+            new Preset("Gilded", 0xF5B54A, 0x2A1F0A, 0x080604, 0, 70, 0, 0xF5D58A),
+            new Preset("Mono", 0xE8E6F2, -1, -1, 2, 0, 0, -1),
+    };
+
+    private int presetIndex() {
+        for (int i = 0; i < PRESETS.length; i++) {
+            Preset p = PRESETS[i];
+            if (p.accent == accent && p.bg1 == bg1 && p.bg2 == bg2 && p.cards == cardStyle && p.alpha == cardAlpha && p.radius == radius && p.nameColor == nameColor)
+                return i;
+        }
+        return -1;
     }
 
-    /** Réglages de l'élément choisi. */
+    private void applyPreset(int i) {
+        Preset p = PRESETS[i];
+        accent = p.accent;
+        bg1 = p.bg1;
+        bg2 = p.bg2;
+        bgType = 1;
+        cardStyle = p.cards;
+        cardAlpha = p.alpha;
+        radius = p.radius;
+        nameColor = p.nameColor;
+    }
+
+    /** Mini page : fond, bannière, nom et deux cartes, pour voir un thème avant de le choisir. */
+    private void miniPage(GuiGraphics g, float x, float y, float w, float h, int acc, int b1, int b2, int cards, int alpha, int rad, int name, float a) {
+        int top = b1 < 0 ? Theme.PANEL : Draw.lerpColor(b1, 0x000000, 0.45f), bot = b1 < 0 ? Theme.PANEL : b2 < 0 ? Theme.PANEL : Draw.lerpColor(b2, 0x000000, 0.45f);
+        g.fillGradient(Math.round(x), Math.round(y), Math.round(x + w), Math.round(y + h), Draw.withAlpha(top, a), Draw.withAlpha(bot, a));
+        Draw.rrect(g, x, y, w, h * 0.3f, 0, Draw.withAlpha(acc, a));
+        Draw.rrect(g, x + 4, y + h * 0.3f - 4, 8, 8, 2, Draw.withAlpha(0x0A0A0A, a));
+        Draw.rrect(g, x + 15, y + h * 0.3f + 1, Math.min(22, w * 0.35f), 2.5f, 1, Draw.withAlpha(name < 0 ? Theme.TEXT : name, a));
+        float cy = y + h * 0.3f + 7, cw = (w - 11) / 2, ch = h - (cy - y) - 3, r = new float[]{1, 2.5f, 4}[Math.max(0, Math.min(2, rad))];
+        float op = alpha / 100f;
+        for (int c = 0; c < 2; c++) {
+            float cx = x + 4 + c * (cw + 3);
+            switch (cards) {
+                case 1 -> Draw.rrect(g, cx, cy, cw, ch, r, Draw.withAlpha(Theme.ROW, (0.5f + 0.5f * op) * a));
+                case 2 -> Draw.ring(g, cx, cy, cw, ch, r, Draw.withAlpha(acc, (0.3f + 0.5f * op) * a));
+                case 3 -> {
+                }
+                default -> Draw.rrect(g, cx, cy, cw, ch, r, Draw.withAlpha(Theme.TILE, (0.6f + 0.4f * op) * a));
+            }
+            Draw.rrect(g, cx + 3, cy + 3, cw * 0.5f, 2, 1, Draw.withAlpha(0xFFFFFF, 0.5f * a));
+        }
+    }
+
+    /** Liste de tout ce qu'on peut changer, rangée comme la page. */
+    private List<Rows.Row> homeRows() {
+        List<Rows.Row> rows = new ArrayList<>();
+        rows.add(new Group("Profile"));
+        rows.add(new Nav("banner", Icons.IMAGE, () -> page.banner() != null ? "Image" : "Color"));
+        rows.add(new Nav("avatar", Icons.PERSON, () -> PlayerPages.FRAME_NAMES[frame]));
+        rows.add(new Nav("name", Icons.PENCIL, () -> titleIdx > 0 && titleIdx <= page.badges().size() ? page.badges().get(titleIdx - 1).name() : "No title"));
+        rows.add(new Nav("status", Icons.CLOCK, () -> status.isBlank() ? "Empty" : status));
+        rows.add(new Nav("about", Icons.INFO, () -> bio.isBlank() ? "Empty" : bio));
+        rows.add(new Nav("connections", Icons.GLOBE, () -> links.size() + (page.discord() != null && showDiscord ? 1 : 0) + " linked"));
+        rows.add(new Nav("picture", Icons.IMAGE, () -> page.visual() != null ? "Image" : "None"));
+        rows.add(new Group("Showcase"));
+        rows.add(new Nav("skin", Icons.CAPE, () -> PlayerPages.POSE_NAMES[pose] + ", " + (layout == 1 ? "right" : "left")));
+        rows.add(new Nav("skins", Icons.LAYERS, () -> (showcase & Look.SHOW_SKINS) != 0 ? "Shown" : "Hidden"));
+        rows.add(new Nav("cosmetics", Icons.SPARKLES, () -> (showcase & Look.SHOW_COSMETICS) != 0 ? "Shown" : "Hidden"));
+        rows.add(new Nav("badges", Icons.STAR, () -> (showcase & Look.SHOW_BADGES) != 0 ? "Shown" : "Hidden"));
+        rows.add(new Nav("stats", Icons.GAUGE, () -> (showcase & Look.SHOW_STATS) != 0 ? "Shown" : "Hidden"));
+        rows.add(new Group("Style"));
+        rows.add(new Nav("theme", Icons.PALETTE, () -> {
+            int i = presetIndex();
+            return i < 0 ? "Custom" : PRESETS[i].name();
+        }));
+        rows.add(new Nav("background", Icons.MONITOR, () -> bgIndex() == 0 ? "Default" : new String[]{"", "Color", "Gradient", "Image"}[bgIndex()]));
+        rows.add(new Nav("cards", Icons.GRID_M, () -> Look.CARD_STYLES[cardStyle] + ", " + Look.RADII[radius]));
+        rows.add(new Nav("privacy", Icons.LOCK, () -> privateMode ? "Friends" : "Everyone"));
+        return rows;
+    }
+
+    /** 0 défaut, 1 couleur, 2 dégradé, 3 image. */
+    private int bgIndex() {
+        if (bgType == 2) return 3;
+        return bg1 < 0 ? 0 : bgType == 0 ? 1 : 2;
+    }
+
+    private void setBg(int i) {
+        switch (i) {
+            case 0 -> {
+                bgType = 1;
+                bg1 = -1;
+                bg2 = -1;
+            }
+            case 1 -> {
+                bgType = 0;
+                if (bg1 < 0) bg1 = Draw.lerpColor(accent, 0x000000, 0.55f);
+            }
+            case 2 -> {
+                bgType = 1;
+                if (bg1 < 0) bg1 = Draw.lerpColor(accent, 0x000000, 0.55f);
+                if (bg2 < 0) bg2 = 0x07070A;
+            }
+            default -> {
+                bgType = 2;
+                if (page.look() == null || page.look().background() == null) upload("background");
+            }
+        }
+    }
+
+    /** Réglages de l'élément choisi : des vignettes qui montrent le résultat, la saisie fine en dessous. */
     private List<Rows.Row> rowsFor(String key) {
         List<Rows.Row> rows = new ArrayList<>();
         switch (key) {
             case "banner" -> {
                 rows.add(new Rows.Button(page.banner() == null ? "Upload a banner" : "Replace banner", "PNG or GIF, 512 KB, 24 frames", Icons.IMAGE, () -> upload("banner")));
                 if (page.banner() != null) rows.add(new Rows.Button("Remove banner", null, Icons.TRASH, () -> remove("banner")));
-                rows.add(new Rows.ColorRow("Color without image", () -> accent, v -> accent = v));
+                rows.add(new Palette(page.banner() == null ? "Banner color" : "Banner color (without image)", SWATCHES, () -> accent, v -> accent = v));
+                rows.add(new Rows.ColorRow("Custom color", () -> accent, v -> accent = v));
             }
-            case "avatar" -> rows.add(new Rows.Choice("Frame", PlayerPages.FRAME_NAMES, () -> frame, i -> frame = i));
-            case "name" -> rows.add(titleRow());
+            case "avatar" -> rows.add(new Tiles("Frame", PlayerPages.FRAME_NAMES, 52, 58, () -> frame, i -> frame = i, (g, i, x, y, w, h, a) -> {
+                float s = Math.min(26, h - 10), fx = x + (w - s) / 2, fy = y + (h - s) / 2 + 1;
+                avatarFrame(g, PlayerPages.FRAMES[i], fx, fy, s, a);
+                Draw.rrect(g, fx + 2, fy + 2, s - 4, s - 4, 4, Draw.withAlpha(0x0A0A0A, a));
+                if (shownSkin != null) PlayerFaceRenderer.draw(g, shownSkin, Math.round(fx + 4), Math.round(fy + 4), Math.round(s - 8));
+            }));
+            case "name" -> {
+                rows.add(new Palette("Name color", NAME_SWATCHES, () -> nameColor, v -> nameColor = v));
+                rows.add(new Rows.ColorRow("Custom color", () -> nameColor < 0 ? Theme.TEXT : nameColor, v -> nameColor = v));
+                String[] titles = new String[page.badges().size() + 1];
+                titles[0] = "None";
+                for (int i = 0; i < page.badges().size(); i++) titles[i + 1] = page.badges().get(i).name();
+                rows.add(new Tiles(page.badges().isEmpty() ? "Title (earn badges to unlock)" : "Title, from your badges", titles, 80, 34, () -> titleIdx, i -> titleIdx = i,
+                        (g, i, x, y, w, h, a) -> {
+                            if (i == 0) return;
+                            Badge b = page.badges().get(i - 1);
+                            float cw = Math.min(w - 4, Draw.width(b.name(), 0.7f) + 10), cx = x + (w - cw) / 2;
+                            Draw.rrect(g, cx, y + 2, cw, 11, 5.5f, Draw.withAlpha(b.color(), 0.2f * a));
+                            Draw.rrect(g, cx + 4, y + 6.5f, 3, 3, 1.5f, Draw.withAlpha(b.color(), a));
+                        }));
+            }
             case "status" -> rows.add(new Rows.TextField("Status", "What are you up to", 48, () -> status, v -> status = v));
             case "about" -> rows.add(new Rows.TextField("Bio", "A few words about you", 160, () -> bio, v -> bio = v));
             case "connections" -> {
@@ -1405,37 +1772,84 @@ public class ProfileScreen extends SubScreen {
                     }));
                 }
             }
-            case "skin" -> rows.add(new Rows.Choice("Pose", PlayerPages.POSE_NAMES, () -> pose, i -> pose = i));
+            case "skin" -> {
+                rows.add(new Tiles("Skin side", new String[]{"Left", "Right"}, 70, 46, () -> layout, i -> layout = i, (g, i, x, y, w, h, a) -> {
+                    // la colonne du skin, puis celle des cartes
+                    float sw = w * 0.32f, sx = i == 0 ? x : x + w - sw, cx = i == 0 ? x + sw + 3 : x, cw = w - sw - 3;
+                    Draw.rrect(g, sx, y, sw, h, 2, Draw.withAlpha(accent, 0.7f * a));
+                    Draw.rrect(g, cx, y, cw, h * 0.45f, 2, Draw.withAlpha(0xFFFFFF, 0.14f * a));
+                    Draw.rrect(g, cx, y + h * 0.55f, cw, h * 0.45f, 2, Draw.withAlpha(0xFFFFFF, 0.14f * a));
+                }));
+                rows.add(new Tiles("Pose", PlayerPages.POSE_NAMES, 52, 22, () -> pose, i -> pose = i, (g, i, x, y, w, h, a) -> {}));
+            }
             case "skins" -> rows.add(showRow("Show skin history", Look.SHOW_SKINS));
             case "cosmetics" -> rows.add(showRow("Show cosmetics", Look.SHOW_COSMETICS));
-            case "badges" -> {
-                rows.add(showRow("Show badges", Look.SHOW_BADGES));
-                rows.add(titleRow());
-            }
+            case "badges" -> rows.add(showRow("Show badges", Look.SHOW_BADGES));
             case "stats" -> rows.add(showRow("Show stats", Look.SHOW_STATS));
             case "picture" -> {
                 rows.add(new Rows.Button(page.visual() == null ? "Upload a picture" : "Replace picture", "PNG or GIF, 512 KB", Icons.IMAGE, () -> upload("visual")));
                 if (page.visual() != null) rows.add(new Rows.Button("Remove picture", null, Icons.TRASH, () -> remove("visual")));
                 rows.add(new Rows.TextField("Caption", "Under the picture", 60, () -> caption, v -> caption = v));
             }
-            default -> {
-                rows.add(new Section("Background"));
-                rows.add(new Rows.Choice("Style", new String[]{"Color", "Gradient", "Image"}, () -> bgType, i -> bgType = i));
-                rows.add(new Rows.ColorRow("Color", () -> bg1 < 0 ? Theme.PANEL : bg1, v -> bg1 = v));
-                rows.add(new Rows.ColorRow("Second color", () -> bg2 < 0 ? Theme.PANEL : bg2, v -> bg2 = v));
-                rows.add(new Rows.Button(page.look() != null && page.look().background() != null ? "Replace image" : "Background image",
-                        "PNG or GIF, 512 KB", Icons.IMAGE, () -> upload("background")));
-                rows.add(new Section("Cards"));
-                rows.add(new Rows.ColorRow("Accent", () -> accent, v -> accent = v));
-                rows.add(new Rows.Choice("Cards", Look.CARD_STYLES, () -> cardStyle, i -> cardStyle = i));
+            case "background" -> {
+                rows.add(new Tiles("Style", new String[]{"Default", "Color", "Gradient", "Image"}, 40, 46, this::bgIndex, this::setBg, (g, i, x, y, w, h, a) -> {
+                    int c1 = bg1 < 0 ? Draw.lerpColor(accent, 0x000000, 0.55f) : Draw.lerpColor(bg1, 0x000000, 0.45f);
+                    int c2 = bg2 < 0 ? 0x07070A : Draw.lerpColor(bg2, 0x000000, 0.45f);
+                    switch (i) {
+                        case 0 -> Draw.rrect(g, x, y, w, h, 3, Draw.withAlpha(Theme.PANEL, a));
+                        case 1 -> Draw.rrect(g, x, y, w, h, 3, Draw.withAlpha(c1, a));
+                        case 2 -> g.fillGradient(Math.round(x), Math.round(y), Math.round(x + w), Math.round(y + h), Draw.withAlpha(c1, a), Draw.withAlpha(c2, a));
+                        default -> {
+                            Draw.rrect(g, x, y, w, h, 3, Draw.withAlpha(0x1E1E1E, a));
+                            Draw.icon(g, Icons.IMAGE, x + w / 2, y + h / 2, 10, Draw.withAlpha(Theme.TEXT_DIM, a));
+                        }
+                    }
+                    Draw.ring(g, x, y, w, h, 3, Draw.withAlpha(0xFFFFFF, 0.08f * a));
+                }));
+                rows.add(new Palette("Color", BG_SWATCHES, () -> bg1, v -> {
+                    bg1 = v;
+                    if (bgType == 2) bgType = 1;
+                }));
+                rows.add(new Rows.ColorRow("Custom color", () -> bg1 < 0 ? Theme.PANEL : bg1, v -> bg1 = v));
+                rows.add(new Rows.ColorRow("Gradient end", () -> bg2 < 0 ? 0x07070A : bg2, v -> bg2 = v));
+                if (page.look() != null && page.look().background() != null)
+                    rows.add(new Rows.Button("Replace image", "PNG or GIF, 512 KB", Icons.IMAGE, () -> upload("background")));
+            }
+            case "cards" -> {
+                rows.add(new Tiles("Card style", Look.CARD_STYLES, 40, 44, () -> cardStyle, i -> cardStyle = i, (g, i, x, y, w, h, a) -> {
+                    float r = new float[]{2, 4, 6}[Math.max(0, Math.min(2, radius))];
+                    switch (i) {
+                        case 1 -> Draw.rrect(g, x + 2, y + 2, w - 4, h - 4, r, Draw.withAlpha(Theme.ROW, a));
+                        case 2 -> Draw.ring(g, x + 2, y + 2, w - 4, h - 4, r, Draw.withAlpha(accent, 0.8f * a));
+                        case 3 -> {
+                        }
+                        default -> Draw.rrect(g, x + 2, y + 2, w - 4, h - 4, r, Draw.withAlpha(Theme.TILE, a));
+                    }
+                    Draw.rrect(g, x + 6, y + 6, (w - 12) * 0.6f, 2, 1, Draw.withAlpha(0xFFFFFF, 0.6f * a));
+                    Draw.rrect(g, x + 6, y + 11, (w - 12) * 0.4f, 2, 1, Draw.withAlpha(0xFFFFFF, 0.3f * a));
+                }));
+                rows.add(new Tiles("Corners", Look.RADII, 50, 40, () -> radius, i -> radius = i, (g, i, x, y, w, h, a) -> {
+                    float s = Math.min(w, h) - 4, r = new float[]{1.5f, 5, 9}[i];
+                    Draw.ring(g, x + (w - s) / 2, y + (h - s) / 2, s, s, r, Draw.withAlpha(0xFFFFFF, 0.7f * a));
+                }));
                 rows.add(new Rows.Slider("Card opacity", null, 0, 100, 5, () -> cardAlpha, v -> cardAlpha = (int) Math.round(v), v -> Math.round(v) + " %"));
-                rows.add(new Rows.Choice("Corners", Look.RADII, () -> radius, i -> radius = i));
-                rows.add(new Section("Privacy"));
-                rows.add(new Rows.Choice("Visible to", new String[]{"Everyone", "Friends"}, () -> privateMode ? 1 : 0, i -> privateMode = i == 1));
+            }
+            case "privacy" -> rows.add(new Tiles("Who can see your profile", new String[]{"Everyone", "Friends only"}, 70, 40, () -> privateMode ? 1 : 0,
+                    i -> privateMode = i == 1, (g, i, x, y, w, h, a) ->
+                    Draw.icon(g, i == 0 ? Icons.GLOBE : Icons.LOCK, x + w / 2, y + h / 2, 11, Draw.withAlpha(Theme.TEXT, a))));
+            default -> {
+                rows.add(new Tiles("Themes", java.util.Arrays.stream(PRESETS).map(Preset::name).toArray(String[]::new), 54, 52, this::presetIndex, this::applyPreset,
+                        (g, i, x, y, w, h, a) -> {
+                            Preset p = PRESETS[i];
+                            miniPage(g, x, y, w, h, p.accent, p.bg1, p.bg2, p.cards, p.alpha, p.radius, p.nameColor, a);
+                        }));
+                rows.add(new Palette("Accent", SWATCHES, () -> accent, v -> accent = v));
+                rows.add(new Rows.ColorRow("Custom accent", () -> accent, v -> accent = v));
             }
         }
         return rows;
     }
+
 
     // ======================================================================= utilitaires
 
@@ -1560,10 +1974,12 @@ public class ProfileScreen extends SubScreen {
 
     // ----------------------------------------------------------------------- outils de dev
 
+    public String debugKey = "about";
+
     public void debugEdit() {
         if (page != null && !page.failed()) {
             startEdit();
-            select("about");
+            select(debugKey);
         }
     }
 

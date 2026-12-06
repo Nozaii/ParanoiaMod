@@ -23,16 +23,19 @@ public final class WaypointRows {
 
         @Override
         public float height() {
-            return 15;
+            return 22;
         }
 
         @Override
+        public boolean isHeader() {
+            return true;
+        }
+
+        /** Titre de groupe discret (casse normale, gris), avec un peu d'air au-dessus : il range sans crier. */
+        @Override
         public void draw(Rows.Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
             hover.update(h.dt(), 0);
-            Draw.icon(g, icon, x + 5, y + 8, 8, Draw.withAlpha(Theme.accent(), a));
-            Draw.text(g, label.toUpperCase(), x + 13, y + 4.5f, 0.75f, Draw.withAlpha(Theme.accent(), a));
-            float lx = x + 17 + Draw.width(label.toUpperCase(), 0.75f);
-            Draw.rrect(g, lx, y + 8, x + w - lx, 0.7f, 0.35f, Draw.withAlpha(Theme.accent(), 0.25f * a));
+            Draw.text(g, label, x + 3, y + 11, 0.8f, Draw.withAlpha(Theme.TEXT_MUTED, a));
         }
     }
 
@@ -62,8 +65,8 @@ public final class WaypointRows {
             String name = s.isEmpty() ? "None" : s.getHoverName().getString();
             float nw = Math.min(110, Draw.width(name, 0.85f));
             float bx = x + w - 8 - 22, by = y + (height() - 22) / 2;
-            Draw.rrect(g, bx, by, 22, 22, 6, Draw.withAlpha(Draw.lerpColor(0x000000, Theme.accent(), 0.25f + 0.35f * hover.value), 0.6f * a));
-            Draw.ring(g, bx, by, 22, 22, 6, Draw.withAlpha(Theme.accent(), (0.5f + 0.4f * hover.value) * a));
+            Draw.rrect(g, bx, by, 22, 22, 6, Draw.withAlpha(Draw.lerpColor(0x272727, 0x333333, hover.value), a));
+            Draw.ring(g, bx, by, 22, 22, 6, Draw.withAlpha(0xFFFFFF, (0.14f + 0.16f * hover.value) * a));
             if (!s.isEmpty()) g.renderItem(s, Math.round(bx + 3), Math.round(by + 3));
             String shown = name;
             while (shown.length() > 3 && Draw.width(shown, 0.85f) > nw) shown = shown.substring(0, shown.length() - 2) + "…";
@@ -112,10 +115,10 @@ public final class WaypointRows {
             hereY = y;
             boolean hv = Rows.inside(mx, my, hereX, y, 44, 40) && h.inView(my);
             if (hv) h.pointer();
-            Draw.glass(g, hereX, y, 44, 40, 6, Draw.withAlpha(hv ? Theme.tileHover() : Theme.ROW, 0.92f * a),
-                    Draw.withAlpha(Theme.accent(), (hv ? 0.8f : 0.35f) * a));
-            Draw.icon(g, Icons.PIN, hereX + 22, y + 15, 10, Draw.withAlpha(Theme.accent(), a));
-            Draw.centered(g, "Here", hereX + 22, y + 25, 0.8f, Draw.withAlpha(Theme.TEXT, a));
+            Draw.rrect(g, hereX, y, 44, 40, 8, Draw.withAlpha(hv ? 0xFFFFFF : 0x272727, a));
+            if (!hv) Draw.ring(g, hereX, y, 44, 40, 8, Draw.withAlpha(0xFFFFFF, 0.14f * a));
+            Draw.icon(g, Icons.PIN, hereX + 22, y + 15, 10, Draw.withAlpha(hv ? 0x000000 : Theme.TEXT, a));
+            Draw.centered(g, "Here", hereX + 22, y + 25, 0.8f, Draw.withAlpha(hv ? 0x000000 : Theme.TEXT, a));
         }
 
         @Override
@@ -156,7 +159,7 @@ public final class WaypointRows {
         @Override
         public void draw(Rows.Host h, GuiGraphics g, float x, float y, float w, int mx, int my, float a) {
             hover.update(h.dt(), 0);
-            Draw.rrect(g, x, y, w, height(), 6, Draw.withAlpha(Theme.ROW, 0.9f * a));
+            Rows.bg(g, x, y, w, height(), 0, a);
             Draw.text(g, label, x + 9, y + 8, 1f, Draw.withAlpha(Theme.TEXT, a));
             int cur = get.getAsInt() & 0xFFFFFF;
             for (int i = 0; i < COLORS.length; i++) {
@@ -205,7 +208,7 @@ public final class WaypointRows {
         @Override
         public void draw(Rows.Host h, GuiGraphics g, float x, float y, float width, int mx, int my, float a) {
             hover.update(h.dt(), 0);
-            Draw.rrect(g, x, y, width, height(), 6, Draw.withAlpha(Theme.ROW, 0.9f * a));
+            Rows.bg(g, x, y, width, height(), 0, a);
             Draw.text(g, label, x + 9, y + 5, 1f, Draw.withAlpha(Theme.TEXT, a));
             int n = Waypoint.PRESETS.length;
             cx0 = x + 6;
@@ -215,8 +218,8 @@ public final class WaypointRows {
                 float px = cx0 + i * (cw + 4), py = y + 17;
                 boolean sel = i == saved, hv = Rows.inside(mx, my, px, py, cw, 44);
                 if (hv && !sel) h.pointer();
-                Draw.rrect(g, px, py, cw, 44, 5, Draw.withAlpha(sel ? 0x2A2F3A : 0x181B22, a));
-                Draw.ring(g, px, py, cw, 44, 5, Draw.withAlpha(sel ? Theme.accent() : 0xFFFFFF, (sel ? 0.95f : hv ? 0.35f : 0.1f) * a));
+                Draw.rrect(g, px, py, cw, 44, 7, Draw.withAlpha(sel ? Theme.ROW_HOVER : Theme.ROW, a));
+                Draw.ring(g, px, py, cw, 44, 7, Draw.withAlpha(0xFFFFFF, (sel ? 0.9f : hv ? 0.3f : 0.06f) * a));
                 g.enableScissor((int) px, (int) py, (int) (px + cw), (int) (py + 44));
                 w.preset = i;
                 Waypoints.drawLabel(g, Minecraft.getInstance().font, w, px + cw / 2, py + 22, 24, 0.62f);
@@ -286,12 +289,17 @@ public final class WaypointRows {
         }
 
         @Override
+        public boolean standalone() {
+            return true;
+        }
+
+        @Override
         public void draw(Rows.Host h, GuiGraphics g, float x, float y, float width, int mx, int my, float a) {
             hover.update(h.dt(), 0);
             w.preset = gg.aurora.Settings.wpDefaultPreset;
             Draw.rrect(g, x, y, width, height(), 6, Draw.withAlpha(0x2A3340, 0.95f * a));
             Draw.rrect(g, x, y + height() * 0.62f, width, height() * 0.38f, 6, Draw.withAlpha(0x3B4A33, 0.9f * a));
-            Draw.text(g, "PREVIEW", x + 7, y + 5, 0.6f, Draw.withAlpha(0xFFFFFF, 0.6f * a));
+            Draw.text(g, "Preview", x + 7, y + 5, 0.72f, Draw.withAlpha(0xFFFFFF, 0.6f * a));
             g.enableScissor((int) x, (int) y, (int) (x + width), (int) (y + height()));
             var font = Minecraft.getInstance().font;
             for (int i = 0; i < DIST.length; i++) {
@@ -371,7 +379,7 @@ public final class WaypointRows {
                 boolean sel = id != null && id.equals(cur == null ? "" : cur);
                 boolean hv = Rows.inside(mx, my, b[0], b[1], b[2], b[3]) && h.inView(my);
                 if (hv && !sel) h.pointer();
-                int fill = sel ? Theme.accent() : hv ? Theme.ROW_HOVER : 0x0E0C1C;
+                int fill = sel ? 0xFFFFFF : hv ? Theme.ROW_HOVER : 0x0E0E0E;
                 Draw.rrect(g, b[0], b[1], b[2], b[3], 4, Draw.withAlpha(fill, 0.95f * a));
                 Draw.ring(g, b[0], b[1], b[2], b[3], 4, Draw.withAlpha(0xFFFFFF, (sel ? 0.5f : hv ? 0.3f : 0.12f) * a));
                 float tx = b[0] + 5;
@@ -383,7 +391,7 @@ public final class WaypointRows {
                     tx += 8;
                     Draw.rect(g, b[0] + 5, b[1] + b[3] / 2 - 0.5f, 5, 1, Draw.withAlpha(Theme.TEXT_DIM, a));
                 }
-                Draw.text(g, c.get(i)[1], tx, b[1] + 4, 0.8f, Draw.withAlpha(sel ? 0xFFFFFF : id == null ? Theme.accent() : Theme.TEXT, a));
+                Draw.text(g, c.get(i)[1], tx, b[1] + 4, 0.8f, Draw.withAlpha(sel ? 0x000000 : id == null ? Theme.TEXT_DIM : Theme.TEXT, a));
             }
         }
 

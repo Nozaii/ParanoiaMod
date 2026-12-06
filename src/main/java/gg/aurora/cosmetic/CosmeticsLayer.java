@@ -144,8 +144,14 @@ public class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerModel> 
     private void submit0(PoseStack pose, SubmitNodeCollector collector, int light, AvatarRenderState state, float yRot, float xRot) {
         if (state.isInvisible) return;
         Cosmetics.Item wings, aura, halo;
-        if (state.id == PREVIEW_ID) return;
         Minecraft mc = Minecraft.getInstance();
+        if (state.id == PREVIEW_ID) {
+            // avatar des menus (titre, garde-robe) : ta sélection locale, sans les effets liés au monde
+            float t = state.ageInTicks;
+            float[] anim = anim(PREVIEW_ID, false, t);
+            gear(pose, collector, light, sel(Cosmetics.Type.WINGS), sel(Cosmetics.Type.BACK), sel(Cosmetics.Type.HALO), 0, anim[1], 0, t);
+            return;
+        }
         if (mc.level == null) return;
         // familier « Mini skin » : ses propres cosmétiques, aucun effet de module
         MiniSkinPet.Mini mini = MiniSkinPet.byId(state.id);
@@ -239,6 +245,17 @@ public class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerModel> 
             pose.popPose();
         }
 
+        Cosmetics.Item back = mini != null ? mini.cosmetic(Cosmetics.Type.BACK) : Cosmetics.worn(player, Cosmetics.Type.BACK);
+        gear(pose, collector, light, wings, back, halo, level, wt, crouch, t);
+    }
+
+    private static Cosmetics.Item sel(Cosmetics.Type t) {
+        return Cosmetics.shown(t) ? Cosmetics.find(t, Cosmetics.selected(t)) : null;
+    }
+
+    /** Ailes, objet dans le dos, halo/chapeau : communs au jeu et aux avatars des menus. */
+    private void gear(PoseStack pose, SubmitNodeCollector collector, int light, Cosmetics.Item wings, Cosmetics.Item back, Cosmetics.Item halo,
+                      int level, float wt, float crouch, float t) {
         if (wings != null && style(wings.id()).kind() == Kind.BUTTERFLY) {
             pose.pushPose();
             getParentModel().body.translateAndRotate(pose);
@@ -259,7 +276,6 @@ public class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerModel> 
         }
 
         // objet dans le dos (guitare, katana, AK-47, masse) : en diagonale, au-dessus de la cape
-        Cosmetics.Item back = mini != null ? mini.cosmetic(Cosmetics.Type.BACK) : Cosmetics.worn(player, Cosmetics.Type.BACK);
         if (back != null) {
             String backId = back.id();
             pose.pushPose();
