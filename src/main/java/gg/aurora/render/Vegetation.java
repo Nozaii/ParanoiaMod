@@ -46,7 +46,7 @@ public final class Vegetation {
         }
         hidden = out;
         Minecraft mc = Minecraft.getInstance();
-        if (rebuildChunks && mc.levelRenderer != null && mc.level != null) mc.levelRenderer.allChanged();
+        if (rebuildChunks && mc.levelRenderer != null && mc.level != null) gg.aurora.Compat.reloadChunks(mc);
     }
 
     private static Object lastLevel;

@@ -136,7 +136,16 @@ public final class Pings {
         if (devHold) return true;
         Minecraft mc = Minecraft.getInstance();
         InputConstants.Key k = InputConstants.getKey(key.saveString());
+        //? if >=26.3 {
+        /*if (k.getType() == InputConstants.Type.MOUSE) return switch (k.getValue()) {
+            case 0 -> mc.mouseHandler.isLeftPressed();
+            case 1 -> mc.mouseHandler.isRightPressed();
+            case 2 -> mc.mouseHandler.isMiddlePressed();
+            default -> key.isDown();
+        };
+        *///?} else {
         if (k.getType() == InputConstants.Type.MOUSE) return GLFW.glfwGetMouseButton(mc.getWindow().handle(), k.getValue()) == GLFW.GLFW_PRESS;
+        //?}
         if (k.getType() == InputConstants.Type.KEYSYM && k.getValue() >= 0) return InputConstants.isKeyDown(mc.getWindow(), k.getValue());
         return false;
     }

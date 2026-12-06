@@ -1,5 +1,21 @@
 package gg.aurora.render;
 
+//? if >=26.2 {
+/*// 26.2+ : le jeu regroupe déjà les soumissions par type de rendu, le lot additif maison n'a plus d'objet.
+// Reste l'interface begin/end : end() soumet tout ce que les effets ont enregistré.
+public final class FxBatch {
+    // Interrupteur de comparaison (AbTest), sans effet depuis 26.2.
+    public static boolean legacy;
+
+    private FxBatch() {}
+
+    public static MultiBufferSource begin(MultiBufferSource consumers) { return consumers; }
+
+    public static void end(MultiBufferSource used) {
+        if (used instanceof MultiBufferSource.BufferSource bs) bs.endBatch();
+    }
+}
+*///?} else {
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -83,3 +99,4 @@ public final class FxBatch extends MultiBufferSource.BufferSource {
         world.endLastBatch();
     }
 }
+//?}

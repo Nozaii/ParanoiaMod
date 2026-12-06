@@ -82,6 +82,9 @@ public final class HandGlow {
     private static boolean offsetsDirty = true;
 
     private static boolean instanced() {
+        //? if >=26.2 {
+        /*if (true) return false; // 26.2+ : pas d'injection dans RenderType.draw (AuraInstanceMixin coupé), chemin simple
+        *///?}
         return !legacy && !instFailed && !VULKAN && !IrisCompat.shaderPackInUse();
     }
 
@@ -251,7 +254,7 @@ public final class HandGlow {
                         RenderType it = instType(textureOf((RenderType) args[7]));
                         float r1 = ((color >> 16) & 255) / 255f, g1 = ((color >> 8) & 255) / 255f, b1 = (color & 255) / 255f;
                         c.submitCustomGeometry(pose, it, (p, vc) -> {
-                            for (BakedQuad q : quads) vc.putBulkData(p, q, r1, g1, b1, 1f, 0xF000F0, OverlayTexture.NO_OVERLAY);
+                            for (BakedQuad q : quads) gg.aurora.Compat.quad(vc, p, q, r1, g1, b1, 1f, 0xF000F0, OverlayTexture.NO_OVERLAY);
                         });
                         return;
                     }
@@ -268,7 +271,7 @@ public final class HandGlow {
                             if (a <= 0.004f) continue;
                             PoseStack.Pose moved = shifted(p, i);
                             for (int k = 0; k < nq; k++) {
-                                vc.putBulkData(moved, qa == null ? quads.get(k) : qa[k], r, g, b, a, 0xF000F0, OverlayTexture.NO_OVERLAY);
+                                gg.aurora.Compat.quad(vc, moved, qa == null ? quads.get(k) : qa[k], r, g, b, a, 0xF000F0, OverlayTexture.NO_OVERLAY);
                             }
                         }
                     });

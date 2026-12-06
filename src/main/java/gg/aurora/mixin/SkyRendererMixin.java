@@ -26,7 +26,11 @@ public class SkyRendererMixin {
 
     /** Ambiance : ciel procédural (shader) dessiné juste après le ciel vanilla. */
     @Inject(method = "renderSkyDisc", at = @At("TAIL"))
-    private void aurora$ambience(int color, CallbackInfo ci) {
+    private void aurora$ambience(CallbackInfo ci) {
+        //? if >=26.2 {
+        /*// TODO 26.2 : plus de tampons immédiats (bufferSource) ; le ciel d'ambiance est à redessiner via une passe de rendu.
+        // En attendant il est coupé : le ciel vanilla s'affiche.
+        *///?} else {
         int mode = WorldModules.ambience();
         if (mode <= 0 || mode > 8 || aurora$skyFailed) return;
         long skyT = gg.aurora.Prof.start();
@@ -65,6 +69,7 @@ public class SkyRendererMixin {
             mv.popMatrix();
             gg.aurora.Prof.stop(gg.aurora.Prof.SKY, skyT);
         }
+        //?}
     }
 
     @Unique
@@ -78,12 +83,21 @@ public class SkyRendererMixin {
     /** Ambiance active : pas de soleil, de lune ni d'étoiles vanilla par-dessus le panorama. */
     @Inject(method = "renderSunMoonAndStars", at = @At("HEAD"), cancellable = true)
     private void aurora$hideCelestial(CallbackInfo ci) {
+        //? if <26.2 {
         if (WorldModules.ambience() > 0) ci.cancel();
+        //?}
     }
 
     @Inject(method = "extractRenderState", at = @At("RETURN"))
     private void aurora$sky(ClientLevel level, float partialTick, Camera camera, SkyRenderState state, CallbackInfo ci) {
+        //? if >=26.3 {
+        /*// 26.3+ : couleur du ciel en vecteur (0..1)
+        var v = state.skyColor;
+        int rgb = WorldModules.skyColor(net.minecraft.util.ARGB.colorFromFloat(1f, v.x(), v.y(), v.z()));
+        state.skyColor = new org.joml.Vector3f((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
+        *///?} else {
         state.skyColor = WorldModules.skyColor(state.skyColor);
+        //?}
         if (WorldModules.starsAlways()) state.starBrightness = Math.max(state.starBrightness, 0.8f);
         // ciels avec leurs propres étoiles : pas d'étoiles vanilla
         if (WorldModules.ambience() >= 1) state.starBrightness = 0;

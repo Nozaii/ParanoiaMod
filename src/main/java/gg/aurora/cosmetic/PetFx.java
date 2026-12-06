@@ -38,7 +38,7 @@ public final class PetFx {
     static int lightAt(double x, double y, double z) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || !gg.aurora.render.IrisCompat.shaderPackInUse()) return FULL;
-        int l = net.minecraft.client.renderer.LevelRenderer.getLightColor(mc.level, net.minecraft.core.BlockPos.containing(x, y, z));
+        int l = gg.aurora.Compat.light(mc.level, net.minecraft.core.BlockPos.containing(x, y, z));
         // a floor keeps them readable in the dark without the full-bright burn
         return (l >> 4 & 15) < 9 ? l & ~0xF0 | 9 << 4 : l;
     }
@@ -82,7 +82,7 @@ public final class PetFx {
             double px = Mth.lerp(pt, p.xo, p.getX()), py = Mth.lerp(pt, p.yo, p.getY()), pz = Mth.lerp(pt, p.zo, p.getZ());
             if (pet.id().equals("mini_skin")) continue; // dessiné par le jeu comme un joueur (voir MiniSkinPet.extract)
             if (pet.id().equals("dragon")) { // dragon serpent en orbite autour du joueur
-                int dl = net.minecraft.client.renderer.LevelRenderer.getLightColor(mc.level, net.minecraft.core.BlockPos.containing(px, py + 2.3, pz));
+                int dl = gg.aurora.Compat.light(mc.level, net.minecraft.core.BlockPos.containing(px, py + 2.3, pz));
                 DragonPet.render(pose, consumers, RenderTypes.entityCutoutNoCull(WHITE), glow, p, cam, px, py, pz, dt, time, dl);
                 continue;
             }

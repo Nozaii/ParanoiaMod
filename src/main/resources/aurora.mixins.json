@@ -24,6 +24,7 @@
     "EntityRenderDispatcherMixin",
     "WaterFogEnvironmentMixin",
     "ScreenEffectRendererMixin",
+    "TotemActivationMixin",
     "MinecraftScreenMixin",
     "UpscalerMixin",
     "ShieldFixMixins",

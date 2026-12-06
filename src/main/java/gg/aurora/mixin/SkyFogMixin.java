@@ -24,11 +24,18 @@ public class SkyFogMixin {
             {0.15f, 0.06f, 0.25f}, {0.22f, 0.29f, 0.31f}, {0.11f, 0.12f, 0.15f}};
 
     @Inject(method = "computeFogColor", at = @At("RETURN"))
+    //? if >=26.2 {
+    /*// 26.2+ : la couleur est écrite dans le vecteur passé en paramètre
+    private void aurora$skyFog(Camera camera, float pt, ClientLevel level, int renderDistance, float darken, Vector4f c,
+                               org.spongepowered.asm.mixin.injection.callback.CallbackInfo cir) {
+    *///?} else {
     private void aurora$skyFog(Camera camera, float pt, ClientLevel level, int renderDistance, float darken,
                                CallbackInfoReturnable<Vector4f> cir) {
+    //?}
         if (!WorldModules.CUSTOM_SKY.enabled || camera.getFluidInCamera() != FogType.NONE) return;
         var e = camera.entity();
         if (e instanceof net.minecraft.world.entity.LivingEntity le && (le.hasEffect(MobEffects.BLINDNESS) || le.hasEffect(MobEffects.DARKNESS))) return;
+        //? if <26.2
         Vector4f c = cir.getReturnValue();
         int mode = WorldModules.ambience();
         if (mode >= 1 && mode <= AURORA$HORIZON.length) {

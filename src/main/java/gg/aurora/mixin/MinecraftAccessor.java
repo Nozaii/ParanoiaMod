@@ -15,7 +15,9 @@ public interface MinecraftAccessor {
     @Accessor("rightClickDelay")
     int aurora$getRightClickDelay();
 
+    //? if <26.2 {
     @Mutable
     @Accessor("mainRenderTarget")
     void aurora$setMainRenderTarget(RenderTarget target);
+    //?}
 }

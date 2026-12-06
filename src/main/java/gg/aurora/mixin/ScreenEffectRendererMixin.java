@@ -30,13 +30,6 @@ public class ScreenEffectRendererMixin {
         if (gg.aurora.module.ExtraModules.LOW_FIRE.enabled && gg.aurora.module.ExtraModules.LOW_FIRE.opt("mode", 0) != 1) pose.popPose();
     }
 
-    /** No Totem Animation : pas de totem géant à l'écran. */
-    @Inject(method = "displayItemActivation", at = @At("HEAD"), cancellable = true)
-    private void aurora$totem(net.minecraft.world.item.ItemStack stack, net.minecraft.util.RandomSource random, CallbackInfo ci) {
-        if (!stack.is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING)) return;
-        if (gg.aurora.module.ExtraModules.NO_TOTEM_ANIM.enabled || gg.aurora.module.ClientModules.onTotem()) ci.cancel();
-    }
-
     /** Animation du totem : taille réglable en mode vanilla. */
     @Inject(method = "renderItemActivationAnimation", at = @At("HEAD"))
     private void aurora$totemScaleHead(PoseStack pose, float pt, net.minecraft.client.renderer.SubmitNodeCollector collector, CallbackInfo ci) {
@@ -54,7 +47,7 @@ public class ScreenEffectRendererMixin {
     }
 
     @Inject(method = "renderWater", at = @At("HEAD"), cancellable = true)
-    private static void aurora$noWaterOverlay(Minecraft mc, PoseStack pose, MultiBufferSource buffers, CallbackInfo ci) {
+    private static void aurora$noWaterOverlay(CallbackInfo ci) {
         if (WorldModules.hideWaterOverlay()) ci.cancel();
     }
 }

@@ -262,8 +262,16 @@ public final class ItemPacks {
         if (!Files.exists(p) || !p.normalize().startsWith(packDir().normalize())) return null;
         PackLocationInfo info = new PackLocationInfo("aurora_item/" + name, Component.literal(name), PackSource.DEFAULT, Optional.empty());
         try {
+            //? if >=26.3 {
+            /*// 26.3+ : plus d'openPrimary ; dossier ouvert directement, archive via son fournisseur
+            if (Files.isDirectory(p)) return new PathPackResources(info, p);
+            var meta = new net.minecraft.server.packs.repository.Pack.Metadata(Component.literal(name),
+                    net.minecraft.server.packs.repository.PackCompatibility.COMPATIBLE, net.minecraft.world.flag.FeatureFlagSet.of(), List.of());
+            return new FilePackResources.FileResourcesSupplier(p).openResources(info, meta).findFirst().orElse(null);
+            *///?} else {
             return Files.isDirectory(p) ? new PathPackResources.PathResourcesSupplier(p).openPrimary(info)
                     : new FilePackResources.FileResourcesSupplier(p).openPrimary(info);
+            //?}
         } catch (Exception e) {
             AuroraClient.LOGGER.warn("Pack illisible : {}", name);
             return null;

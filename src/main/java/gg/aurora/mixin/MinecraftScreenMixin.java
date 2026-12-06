@@ -10,7 +10,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /** Remplace l'écran titre vanilla par le menu Paranoia (désactivable dans les paramètres). */
+//? if >=26.2 {
+/*@Mixin(net.minecraft.client.gui.Gui.class) // 26.2+ : les écrans passent par Gui.setScreen
+*///?} else {
 @Mixin(Minecraft.class)
+//?}
 public class MinecraftScreenMixin {
     @ModifyVariable(method = "setScreen", at = @At("HEAD"), argsOnly = true)
     private Screen aurora$title(Screen screen) {

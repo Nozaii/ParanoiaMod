@@ -26,12 +26,25 @@ public final class CameraMixins {
 
     @Mixin(Camera.class)
     public static class Rotation {
-        @ModifyArg(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"), index = 0)
+        //? if >=26.2 {
+        /*// 26.2+ : le champ de vision du monde est calculé par la caméra (la main a son propre calcul)
+        @Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
+        private void aurora$zoom(float partialTick, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Float> cir) {
+            float fov = gg.aurora.module.VisualModules.fov(cir.getReturnValueF()) * Modules.zoomFactor();
+            cir.setReturnValue(fov);
+        }
+
+        private static final String SETUP = "alignWithEntity";
+        *///?} else {
+        private static final String SETUP = "setup";
+        //?}
+
+        @ModifyArg(method = SETUP, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"), index = 0)
         private float aurora$yaw(float yaw) {
             return yaw + Freelook.yawOffset();
         }
 
-        @ModifyArg(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"), index = 1)
+        @ModifyArg(method = SETUP, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"), index = 1)
         private float aurora$pitch(float pitch) {
             return Math.max(-90, Math.min(90, pitch + Freelook.pitchOffset()));
         }

@@ -264,13 +264,7 @@ public final class Pictures {
     /** « Télécharger » : enregistre une copie où l'utilisateur veut (boîte de dialogue système). */
     public static void download(Shot s) {
         Thread t = new Thread(() -> {
-            String path;
-            try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
-                var filter = stack.mallocPointer(1);
-                filter.put(stack.UTF8("*.png")).flip();
-                String def = Path.of(System.getProperty("user.home"), "Downloads", s.name()).toString();
-                path = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_saveFileDialog("Save picture", def, filter, "PNG picture");
-            }
+            String path = gg.aurora.Compat.fileDialog(true, "Save picture", Path.of(System.getProperty("user.home"), "Downloads", s.name()).toString(), "PNG picture", "png");
             if (path == null) return;
             try {
                 Path dst = Path.of(path.toLowerCase(Locale.ROOT).endsWith(".png") ? path : path + ".png");

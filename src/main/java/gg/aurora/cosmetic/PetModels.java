@@ -172,7 +172,7 @@ final class PetModels {
             s[8] = q.w;
         }
         int light = mc.level == null ? FULL
-                : net.minecraft.client.renderer.LevelRenderer.getLightColor(mc.level, BlockPos.containing(s[0], s[1] + BALL, s[2]));
+                : gg.aurora.Compat.light(mc.level, BlockPos.containing(s[0], s[1] + BALL, s[2]));
         pose.pushPose();
         pose.translate(s[0] - cam.x, s[1] + BALL - cam.y, s[2] - cam.z);
         // petit écrasement au contact du sol quand il accélère

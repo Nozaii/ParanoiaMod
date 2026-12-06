@@ -12,18 +12,11 @@
     "preLaunch": ["gg.aurora.Guard"]
   },
   "mixins": ["aurora.mixins.json"],
-  "jars": [
-    {"file": "META-INF/jars/lithium.jar"},
-    {"file": "META-INF/jars/krypton.jar"},
-    {"file": "META-INF/jars/ixeris.jar"},
-    {"file": "META-INF/jars/immediatelyfast.jar"},
-    {"file": "META-INF/jars/fadeless.jar"},
-    {"file": "META-INF/jars/locator-heads.jar"}
-  ],
+  "jars": [],
   "depends": {
     "fabricloader": ">=0.17.0",
-    "minecraft": ">=1.21.11 <1.22",
-    "java": ">=21",
+    "minecraft": "${minecraft}",
+    "java": ">=${java}",
     "fabric-api": "*"
   },
   "breaks": {

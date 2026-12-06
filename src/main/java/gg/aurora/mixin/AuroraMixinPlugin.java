@@ -14,8 +14,20 @@ public final class AuroraMixinPlugin implements IMixinConfigPlugin {
     /** Not applied under VulkanMod: the feature falls back to its plain path (HandGlow checks the same flag). */
     private static final Set<String> NOT_ON_VULKAN = Set.of("gg.aurora.mixin.AuraInstanceMixin");
 
+    //? if >=26.2 {
+    /*// TODO 26.2 : cibles réécrites par Mojang (main en 1re personne, contour de bloc, pluie, mini-skins,
+    // instanciation des auras, étirement de l'image). Coupés jusqu'à leur portage : la fonction reste inactive.
+    private static final Set<String> NOT_PORTED = Set.of(
+            "gg.aurora.mixin.AuraInstanceMixin", "gg.aurora.mixin.HandMixin", "gg.aurora.mixin.ShieldFixMixins",
+            "gg.aurora.mixin.LevelRendererMixin", "gg.aurora.mixin.MiniSkinMixin", "gg.aurora.mixin.RainStyleMixin",
+            "gg.aurora.mixin.ClarityMixins$Projection", "gg.aurora.mixin.ShieldTintMixin");
+    *///?} else {
+    private static final Set<String> NOT_PORTED = Set.of();
+    //?}
+
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (NOT_PORTED.contains(mixinClassName)) return false;
         return !(VULKAN && NOT_ON_VULKAN.contains(mixinClassName));
     }
 

@@ -212,8 +212,12 @@ public class ProfileScreen extends SubScreen {
                 }
                 case 2 -> as.isCrouching = true;
                 case 3 -> {
+                    //? if >=26.3 {
+                    /*as.swingAnimation = (t / 8f) % 1f;
+                    *///?} else {
                     as.attackArm = HumanoidArm.RIGHT;
                     as.attackTime = (t / 8f) % 1f;
+                    //?}
                 }
                 case 4 -> {
                     as.isFallFlying = true;

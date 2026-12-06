@@ -354,12 +354,7 @@ public final class PlayerPages {
     /** Sélecteur de fichier puis envoi. */
     public static void pickAndUpload(String kind, Consumer<String> done) {
         Thread t = new Thread(() -> {
-            String path;
-            try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
-                var filter = stack.mallocPointer(4);
-                filter.put(stack.UTF8("*.png")).put(stack.UTF8("*.gif")).put(stack.UTF8("*.jpg")).put(stack.UTF8("*.jpeg")).flip();
-                path = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog("Profile " + kind, "", filter, "Pictures", false);
-            }
+            String path = gg.aurora.Compat.fileDialog(false, "Profile " + kind, "", "Pictures", "png", "gif", "jpg", "jpeg");
             if (path == null) return;
             upload(Path.of(path), kind, done);
         }, "Paranoia page picture");

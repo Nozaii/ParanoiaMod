@@ -74,11 +74,20 @@ public class ItemEntityRendererMixin {
         original.call(pose, 0f, grounded ? (flat(state) ? 0.03f * s : (float) -box.minY * s) : 0.25f * s, 0f);
     }
 
+    //? if >=26.3 {
+    /*// 26.3+ : la rotation de l'objet passe par rotate(axe, angle)
+    @WrapOperation(method = SUBMIT, at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;rotate(Lcom/mojang/math/Axis;F)V"))
+    private void aurora$rotation(PoseStack pose, Axis spinAxis, float spinAngle, Operation<Void> original, ItemEntityRenderState state, PoseStack p2,
+                                 SubmitNodeCollector collector, CameraRenderState camera) {
+        if (!WorldModules.ITEM_PHYSIC.enabled) {
+            original.call(pose, spinAxis, spinAngle);
+    *///?} else {
     @WrapOperation(method = SUBMIT, at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;mulPose(Lorg/joml/Quaternionfc;)V"))
     private void aurora$rotation(PoseStack pose, Quaternionfc spin, Operation<Void> original, ItemEntityRenderState state, PoseStack p2,
                                  SubmitNodeCollector collector, CameraRenderState camera) {
         if (!WorldModules.ITEM_PHYSIC.enabled) {
             original.call(pose, spin);
+    //?}
         } else {
             float yaw = Math.floorMod(state.seed * 37, 360);
             var ss = (ScaledItemState) state;

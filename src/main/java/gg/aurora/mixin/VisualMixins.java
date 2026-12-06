@@ -29,12 +29,21 @@ public final class VisualMixins {
 
     @Mixin(TextureTransform.class)
     public static class Glint {
+        //? if >=26.2 {
+        /*// 26.2+ : la vitesse est lue dans l'état des options extrait pour l'image
+        @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "setupGlintTexturing", at = @At(value = "FIELD",
+                target = "Lnet/minecraft/client/renderer/state/OptionsRenderState;glintSpeed:D"))
+        private static double aurora$glintSpeed(double v) {
+            return v * VisualModules.glintSpeed();
+        }
+        *///?} else {
         @Redirect(method = "setupGlintTexturing", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;"))
         private static Object aurora$glintSpeed(OptionInstance<?> option) {
             Object v = option.get();
             double k = VisualModules.glintSpeed();
             return k == 1 || !(v instanceof Double d) ? v : d * k;
         }
+        //?}
 
         @ModifyVariable(method = "setupGlintTexturing", at = @At("HEAD"), argsOnly = true)
         private static float aurora$glintPattern(float scale) {

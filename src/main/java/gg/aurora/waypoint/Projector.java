@@ -43,7 +43,7 @@ public final class Projector {
             PROJ.set(CAPTURED);
         } else {
             float fov = ((GameRendererAccessor) mc.gameRenderer).aurora$getFov(cam, delta.getGameTimeDeltaPartialTick(true), true);
-            PROJ.set(mc.gameRenderer.getProjectionMatrix(fov));
+            PROJ.set(gg.aurora.Compat.projection(mc, fov));
         }
         VIEW.set(cam.rotation()).conjugate();
         Vec3 c = cam.position();

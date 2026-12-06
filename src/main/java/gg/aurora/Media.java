@@ -560,12 +560,7 @@ public final class Media {
     /** Sélecteur de fichiers (PNG, JPEG, GIF : première image), puis envoi. */
     public static void pickAndSend(UUID to, Consumer<String> done) {
         Thread t = new Thread(() -> {
-            String path;
-            try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
-                var filter = stack.mallocPointer(4);
-                filter.put(stack.UTF8("*.png")).put(stack.UTF8("*.jpg")).put(stack.UTF8("*.jpeg")).put(stack.UTF8("*.gif")).flip();
-                path = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog("Send a picture", "", filter, "Pictures", false);
-            }
+            String path = gg.aurora.Compat.fileDialog(false, "Send a picture", "", "Pictures", "png", "jpg", "jpeg", "gif");
             if (path == null) return;
             try {
                 Path src = Path.of(path);

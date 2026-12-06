@@ -95,7 +95,7 @@ public final class PostFx {
             var cam = mc.gameRenderer.getMainCamera();
             float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
             float fov = ((gg.aurora.mixin.GameRendererAccessor) mc.gameRenderer).aurora$getFov(cam, pt, true);
-            Matrix4f inv = new Matrix4f(mc.gameRenderer.getProjectionMatrix(fov)).invert();
+            Matrix4f inv = new Matrix4f(gg.aurora.Compat.projection(mc, fov)).invert();
             Matrix4f viewToWorld = new Matrix4f().rotation(cam.rotation());
             int rgb = (int) m.opt("color", 0xDDE6FF);
             float range = (float) m.opt("range", 16), power = (float) m.opt("strength", 0.6);
@@ -157,7 +157,7 @@ public final class PostFx {
             var cam = mc.gameRenderer.getMainCamera();
             float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
             float fov = ((gg.aurora.mixin.GameRendererAccessor) mc.gameRenderer).aurora$getFov(cam, pt, true);
-            Matrix4f proj = mc.gameRenderer.getProjectionMatrix(fov);
+            Matrix4f proj = gg.aurora.Compat.projection(mc, fov);
             Matrix4f inv = SSR_INV.set(proj).invert();
             Vector3f up = SSR_Q.set(cam.rotation()).conjugate().transform(SSR_UP.set(0, 1, 0));
             float time = (float) ((System.currentTimeMillis() % 100000L) / 1000.0);
@@ -228,7 +228,7 @@ public final class PostFx {
         var cam = mc.gameRenderer.getMainCamera();
         float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
         float fov = ((gg.aurora.mixin.GameRendererAccessor) mc.gameRenderer).aurora$getFov(cam, pt, true);
-        Matrix4f proj = mc.gameRenderer.getProjectionMatrix(fov);
+        Matrix4f proj = gg.aurora.Compat.projection(mc, fov);
         Quaternionf rot = new Quaternionf(cam.rotation());
         var pos = cam.position();
         long now = System.nanoTime();

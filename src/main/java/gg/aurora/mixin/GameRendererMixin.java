@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(GameRenderer.class)
 public class GameRendererMixin {
+    //? if <26.2 {
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void aurora$zoom(Camera camera, float partialTick, boolean useFovSetting, CallbackInfoReturnable<Float> cir) {
         if (useFovSetting) cir.setReturnValue(gg.aurora.module.VisualModules.fov(cir.getReturnValueF()));
@@ -20,6 +21,7 @@ public class GameRendererMixin {
         float factor = Modules.zoomFactor();
         if (factor != 1f) cir.setReturnValue(cir.getReturnValueF() * factor);
     }
+    //?}
 
     /** Exact world projection of this frame (bobbing, zoom, nausea): waypoint and ping labels use it to stay put. */
     @org.spongepowered.asm.mixin.injection.ModifyArg(method = "renderLevel", require = 0, at = @At(value = "INVOKE",
@@ -30,7 +32,7 @@ public class GameRendererMixin {
     }
 
     @Inject(method = "bobHurt", at = @At("HEAD"), cancellable = true)
-    private void aurora$noHurtCam(PoseStack poseStack, float partialTick, CallbackInfo ci) {
+    private void aurora$noHurtCam(CallbackInfo ci) {
         if (Modules.NO_HURT_CAM.enabled) ci.cancel();
     }
 }

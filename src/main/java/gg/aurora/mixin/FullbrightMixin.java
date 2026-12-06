@@ -1,6 +1,30 @@
 package gg.aurora.mixin;
 
 import gg.aurora.module.Modules;
+//? if >=26.2 {
+/*import net.minecraft.client.renderer.LightmapRenderStateExtractor;
+import net.minecraft.client.renderer.state.LightmapRenderState;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+// 26.2+ : la lightmap lit ses entrées dans un état extrait ; on les relève à la fin de l'extraction.
+@Mixin(LightmapRenderStateExtractor.class)
+public class FullbrightMixin {
+    @Inject(method = "extract", at = @At("TAIL"))
+    private void aurora$fullbright(LightmapRenderState s, float partialTick, CallbackInfo ci) {
+        float f = Modules.fullbright();
+        if (gg.aurora.module.ClarityModules.NO_NIGHT_VISION.enabled) s.nightVisionEffectIntensity = 0;
+        if (f <= 0) return;
+        s.skyFactor = Math.max(s.skyFactor, f);
+        s.blockFactor = Math.max(s.blockFactor, f);
+        s.nightVisionEffectIntensity = Math.max(s.nightVisionEffectIntensity, f);
+        s.brightness = Math.max(s.brightness, 1 + 2 * f);
+        s.needsUpdate = true;
+    }
+}
+*///?} else {
 import net.minecraft.client.renderer.LightTexture;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -36,3 +60,4 @@ public class FullbrightMixin {
         return f > 0 ? Math.max(v, 1 + 2 * f) : v;
     }
 }
+//?}

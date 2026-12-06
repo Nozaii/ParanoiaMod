@@ -585,7 +585,7 @@ public final class DevWorld {
         if (Boolean.getBoolean("aurora.devfresh")) { // nouveau joueur : modules par défaut contre tout coupé, même scène, FPS non bridés
             if (tick == 20) { Settings.worldMenu = false; Settings.pet = ""; Settings.wings = ""; Settings.aura = ""; Settings.halo = ""; Settings.cape = "";
                 cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "tp @p 60 90 60 45 15"); cmd(mc, "gamerule doMobSpawning false");
-                mc.options.framerateLimit().set(260); mc.options.enableVsync().set(false); mc.options.renderDistance().set(8); mc.levelRenderer.allChanged();
+                mc.options.framerateLimit().set(260); mc.options.enableVsync().set(false); mc.options.renderDistance().set(8); gg.aurora.Compat.reloadChunks(mc);
                 mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); }
             if (tick == 60) { for (int i = 0; i < 8; i++) cmd(mc, "execute at @p run summon armor_stand ~" + (i % 4 * 2 - 3) + " ~ ~" + (i / 4 * 2 + 4)); for (int i = 0; i < 4; i++) cmd(mc, "execute at @p run summon zombie ~" + (i * 2 - 4) + " ~ ~9 {NoAI:1b}"); }
             String[] names = {"off", "defaults", "cosmetics", "off", "defaults", "cosmetics", "off", "defaults", "cosmetics"};
@@ -608,7 +608,7 @@ public final class DevWorld {
                 cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "tp @p 60 90 60 45 15");
                 for (var m : gg.aurora.module.Modules.ALL) m.enabled = false;
                 gg.aurora.module.Modules.byId("fps").enabled = true; gg.aurora.module.WorldModules.OPTIMIZER.enabled = true;
-                mc.options.framerateLimit().set(260); mc.options.enableVsync().set(false); mc.options.renderDistance().set(5); mc.levelRenderer.allChanged(); }
+                mc.options.framerateLimit().set(260); mc.options.enableVsync().set(false); mc.options.renderDistance().set(5); gg.aurora.Compat.reloadChunks(mc); }
             String[] names = {"base", "hud_cache", "adaptive", "cape", "base", "hud_cache", "adaptive", "cape", "base", "hud_cache"};
             int at = tick - 200, phase = at / 160, in = at % 160;
             if (at >= 0 && in == 0) {

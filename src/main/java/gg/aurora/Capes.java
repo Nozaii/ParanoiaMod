@@ -271,12 +271,7 @@ public final class Capes {
     /** File picker and decoding off the render thread, then check, crop if needed and select on the game thread. */
     public static void importDialog() {
         Thread t = new Thread(() -> {
-            String path;
-            try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
-                var filter = stack.mallocPointer(2);
-                filter.put(stack.UTF8("*.png")).put(stack.UTF8("*.gif")).flip();
-                path = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog("Import a cape", "", filter, "PNG or GIF image", false);
-            }
+            String path = gg.aurora.Compat.fileDialog(false, "Import a cape", "", "PNG or GIF image", "png", "gif");
             if (path == null) return;
             java.nio.file.Path src = java.nio.file.Path.of(path);
             try {

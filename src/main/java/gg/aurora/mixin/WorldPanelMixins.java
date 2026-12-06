@@ -21,9 +21,15 @@ public final class WorldPanelMixins {
     /** Le second GuiRenderer dessine dans la texture du panneau au lieu de l'écran. */
     @Mixin(GuiRenderer.class)
     public static class Target {
+        //? if >=26.2 {
+        /*@WrapOperation(method = "draw", at = @At(value = "INVOKE",
+                target = "Lnet/minecraft/client/renderer/GameRenderer;mainRenderTarget()Lcom/mojang/blaze3d/pipeline/RenderTarget;"))
+        private RenderTarget aurora$target(net.minecraft.client.renderer.GameRenderer mc, Operation<RenderTarget> original) {
+        *///?} else {
         @WrapOperation(method = "draw", at = @At(value = "INVOKE",
                 target = "Lnet/minecraft/client/Minecraft;getMainRenderTarget()Lcom/mojang/blaze3d/pipeline/RenderTarget;"))
         private RenderTarget aurora$target(Minecraft mc, Operation<RenderTarget> original) {
+        //?}
             RenderTarget r = WorldPanel.redirect;
             return r != null ? r : original.call(mc);
         }
@@ -42,7 +48,11 @@ public final class WorldPanelMixins {
         }
     }
 
+    //? if >=26.2 {
+    /*@Mixin(net.minecraft.client.gui.Gui.class) // 26.2+ : les écrans passent par Gui.setScreen
+    *///?} else {
     @Mixin(Minecraft.class)
+    //?}
     public static class SetScreen {
         @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
         private void aurora$setScreen(Screen screen, CallbackInfo ci) {

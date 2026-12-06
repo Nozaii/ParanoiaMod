@@ -15,7 +15,7 @@ public class UpscalerMixin {
     private static final String RENDER_LEVEL = "Lnet/minecraft/client/renderer/GameRenderer;renderLevel(Lnet/minecraft/client/DeltaTracker;)V";
 
     @Inject(method = "render", at = @At(value = "INVOKE", target = RENDER_LEVEL))
-    private void aurora$fsrBegin(DeltaTracker delta, boolean advance, CallbackInfo ci) {
+    private void aurora$fsrBegin(CallbackInfo ci) {
         gg.aurora.render.LagWatch.frame();
         gg.aurora.ui.WorldPanel.renderOffscreen();
         int skyMode = gg.aurora.module.WorldModules.ambience();
@@ -25,7 +25,7 @@ public class UpscalerMixin {
     }
 
     @Inject(method = "render", at = @At(value = "INVOKE", target = RENDER_LEVEL, shift = At.Shift.AFTER))
-    private void aurora$fsrEnd(DeltaTracker delta, boolean advance, CallbackInfo ci) {
+    private void aurora$fsrEnd(CallbackInfo ci) {
         long fxT = gg.aurora.Prof.start();
         Upscaler.end(Minecraft.getInstance());
         gg.aurora.render.Filters.apply(Minecraft.getInstance());
@@ -36,20 +36,20 @@ public class UpscalerMixin {
 
     /** Menu 3D : image du monde juste avant l'interface. */
     @Inject(method = "render", at = @At(value = "INVOKE", target = GUI_RENDER))
-    private void aurora$beforeGui(DeltaTracker delta, boolean renderLevel, CallbackInfo ci) {
+    private void aurora$beforeGui(CallbackInfo ci) {
         gg.aurora.render.Panel3D.beforeGui();
     }
 
     /** Menu 3D : reprojection du panneau juste après l'interface. */
     @Inject(method = "render", at = @At(value = "INVOKE", target = GUI_RENDER, shift = At.Shift.AFTER))
-    private void aurora$afterGui(DeltaTracker delta, boolean renderLevel, CallbackInfo ci) {
+    private void aurora$afterGui(CallbackInfo ci) {
         gg.aurora.render.Panel3D.afterGui();
     }
 
     /** Sol miroir : avant le rendu de la main (la profondeur du monde est encore dans le tampon). */
     @Inject(method = "renderLevel", at = @At(value = "INVOKE",
             target = "Lcom/mojang/blaze3d/systems/CommandEncoder;clearDepthTexture(Lcom/mojang/blaze3d/textures/GpuTexture;D)V"))
-    private void aurora$ssr(DeltaTracker delta, CallbackInfo ci) {
+    private void aurora$ssr(CallbackInfo ci) {
         gg.aurora.DevWorld.frame();
         gg.aurora.Bench.frame();
         gg.aurora.render.FrameStats.frame();

@@ -214,7 +214,7 @@ public final class NewModules {
         Minecraft mc = mc();
         var cam = mc.gameRenderer.getMainCamera();
         float pt = delta.getGameTimeDeltaPartialTick(true);
-        Matrix4f proj = mc.gameRenderer.getProjectionMatrix(((GameRendererAccessor) mc.gameRenderer).aurora$getFov(cam, pt, true));
+        Matrix4f proj = gg.aurora.Compat.projection(mc, ((GameRendererAccessor) mc.gameRenderer).aurora$getFov(cam, pt, true));
         Quaternionf view = new Quaternionf(cam.rotation()).conjugate();
         Vec3 c = cam.position();
         long now = System.currentTimeMillis();

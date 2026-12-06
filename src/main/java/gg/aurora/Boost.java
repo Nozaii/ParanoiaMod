@@ -179,7 +179,7 @@ public final class Boost {
     private static void finish(Minecraft mc, boolean rebuild) {
         // effets que les rappels auraient faits, une seule fois
         mc.getWindow().updateVsync(mc.options.enableVsync().get());
-        if (mc.level != null && rebuild) mc.levelRenderer.allChanged();
+        if (mc.level != null && rebuild) gg.aurora.Compat.reloadChunks(mc);
         // le serveur doit connaître la nouvelle distance d'affichage (sinon il envoie encore les chunks lointains)
         if (mc.player != null) mc.options.broadcastOptions();
         mc.options.save();

@@ -1,0 +1,19 @@
+mod.version = "1.9.18"
+deps.fabric_loader = "0.20.1"
+loomx.loom_version = "1.19.6"
+
+["1.21.10"]
+mod.mc_compat = "1.21.10"
+deps.fabric_api = "0.138.4+1.21.10"
+
+["1.21.11"]
+mod.mc_compat = ">=1.21.11 <1.22"
+deps.fabric_api = "0.141.6+1.21.11"
+
+["26.2"]
+mod.mc_compat = "~26.2"
+deps.fabric_api = "0.161.0+26.2"
+
+["26.3"]
+mod.mc_compat = "~26.3"
+deps.fabric_api = "0.167.0+26.3"
