@@ -30,8 +30,12 @@ import java.util.Map;
 public class WardrobeScreen extends SubScreen {
     private static final String[] TABS = {"Wardrobe", "Store", "Rewards"};
     private static final String[][] CATEGORIES = {
-            {"Capes", Icons.CAPE, ""}, {"Nametag", Icons.SPARKLES, ""}, {"Wings", Icons.WAND, ""},
-            {"Auras", Icons.GEM, ""}, {"Head", Icons.SUN, ""}, {"Back", Icons.SWORD, ""}, {"Pets", Icons.SPARKLES, ""}, {"Shields", Icons.SHIELD, ""}};
+            {"Capes", Icons.CAPE}, {"Nametag", Icons.SPARKLES}, {"Wings", Icons.WAND},
+            {"Auras", Icons.GEM}, {"Head", Icons.SUN}, {"Back", Icons.SWORD}, {"Pets", Icons.SPARKLES}, {"Shields", Icons.SHIELD}};
+    /** Cosmetic type per category (null = capes / nametag) and its singular label. */
+    private static final Cosmetics.Type[] TYPES = {null, null, Cosmetics.Type.WINGS, Cosmetics.Type.AURA, Cosmetics.Type.HALO,
+            Cosmetics.Type.BACK, Cosmetics.Type.PET, Cosmetics.Type.SHIELD};
+    private static final String[] LABELS = {"Cape", "Cape", "Wings", "Aura", "Head", "Back", "Pet", "Shield"};
     private static final String[] MODE_SHORT = {"Fixed", "Scroll", "Pulse", "Wave"};
 
     private int category;
@@ -107,15 +111,7 @@ public class WardrobeScreen extends SubScreen {
 
     /** Type de cosmétique de la catégorie affichée (null = capes). */
     private Cosmetics.Type cosType() {
-        return switch (category) {
-            case 2 -> Cosmetics.Type.WINGS;
-            case 3 -> Cosmetics.Type.AURA;
-            case 4 -> Cosmetics.Type.HALO;
-            case 5 -> Cosmetics.Type.BACK;
-            case 6 -> Cosmetics.Type.PET;
-            case 7 -> Cosmetics.Type.SHIELD;
-            default -> null;
-        };
+        return TYPES[category];
     }
 
     private String selectedId() {
@@ -144,15 +140,7 @@ public class WardrobeScreen extends SubScreen {
     }
 
     private String categoryLabel() {
-        return switch (category) {
-            case 2 -> "Wings";
-            case 3 -> "Aura";
-            case 4 -> "Head";
-            case 5 -> "Back";
-            case 6 -> "Pet";
-            case 7 -> "Shield";
-            default -> "Cape";
-        };
+        return LABELS[category];
     }
 
     private int[] colors() {
@@ -256,21 +244,19 @@ public class WardrobeScreen extends SubScreen {
         catRow = rh + 3;
         for (int i = 0; i < CATEGORIES.length; i++) {
             String[] c = CATEGORIES[i];
-            boolean active = i == category, locked = !c[2].isEmpty();
-            if (!active && !locked && inside(mx, my, lx + 5, cy, lw - 10, rh)) {
+            boolean active = i == category;
+            if (!active && inside(mx, my, lx + 5, cy, lw - 10, rh)) {
                 pointer = true;
                 Draw.rrect(g, lx + 5, cy, lw - 10, rh, 6, Draw.withAlpha(Theme.ROW_HOVER, 0.8f * a));
             }
             if (active) {
                 Draw.glass(g, lx + 5, cy, lw - 10, rh, 6, Draw.withAlpha(Theme.tileHover(), 0.9f * a), Draw.withAlpha(Theme.accent(), 0.5f * a));
             }
-            int col = active ? Theme.TEXT : locked ? Theme.TEXT_MUTED : Theme.TEXT_DIM;
+            int col = active ? Theme.TEXT : Theme.TEXT_DIM;
             Draw.icon(g, c[1], lx + 15, cy + rh / 2, 8, Draw.withAlpha(active ? Theme.accent() : col, a));
             Draw.text(g, c[0], lx + 24, cy + rh / 2 - 4, 0.88f, Draw.withAlpha(col, a));
-            if (locked) Draw.icon(g, Icons.LOCK, lx + lw - 15, cy + rh / 2, 8, Draw.withAlpha(Theme.TEXT_MUTED, a));
-            else if (i == 0 || i >= 2 && i <= 7) {
-                Cosmetics.Type ct = i == 2 ? Cosmetics.Type.WINGS : i == 3 ? Cosmetics.Type.AURA : i == 4 ? Cosmetics.Type.HALO
-                        : i == 5 ? Cosmetics.Type.BACK : i == 6 ? Cosmetics.Type.PET : Cosmetics.Type.SHIELD;
+            Cosmetics.Type ct = TYPES[i];
+            if (i == 0 || ct != null) {
                 int total = i == 0 ? Capes.ALL.size() : Cosmetics.of(ct).size();
                 boolean on = i == 0 ? Capes.selected() != null : !Cosmetics.selected(ct).isEmpty();
                 String count = (on ? 1 : 0) + "/" + total;
@@ -460,36 +446,10 @@ public class WardrobeScreen extends SubScreen {
             }
             return;
         }
-        Capes.Cape cape = null;
-        for (Capes.Cape c : Capes.ALL) if (c.id().equals(id)) cape = c;
+        Capes.Cape cape = Capes.byId(id);
         boolean selected = id.equals(Settings.cape);
-        boolean hv = inside(mx, my, x, y, w, h) && my >= gy && my < gy + gh;
-        pointer |= hv && !selected;
-        Spring hs = cardHover.computeIfAbsent(id, k -> new Spring(0, 320, 0.65f));
-        hs.update(dt, hv ? 1 : 0);
-        Spring pick = cardPick.computeIfAbsent(id, k -> new Spring(0, 380, 0.45f));
-        pick.update(dt, 0);
-        float hvv = Draw.clamp01(hs.value);
-        int rc = cape == null ? 0xFFFFFF : cape.rarity().color;
-
-        float s = 1 + 0.035f * hs.value + 0.06f * pick.value;
-        g.pose().pushMatrix();
-        g.pose().translate(x + w / 2, y + h / 2 - 1.5f * hvv);
-        g.pose().scale(s, s);
-        g.pose().translate(-(x + w / 2), -(y + h / 2));
-        if (selected) Draw.glow(g, x, y, w, h, 8, Draw.withAlpha(Theme.accent(), 0.35f * a));
-        else if (hvv > 0.01f) Draw.glow(g, x, y, w, h, 8, Draw.withAlpha(rc, 0.18f * hvv * a));
-        int fill = cape == null ? Draw.lerpColor(0x3A3550, 0x4A4466, hvv) : Draw.lerpColor(Theme.ROW, Draw.lerpColor(Theme.ROW, rc, 0.18f), hvv);
-        Draw.glass(g, x, y, w, h, 7, Draw.withAlpha(fill, 0.95f * a),
-                Draw.withAlpha(selected ? Theme.accent() : rc, (selected ? 0.95f : cape == null ? 0.2f : 0.45f + 0.35f * hvv) * a));
-        if (cape == null) {
-            Draw.centered(g, "None", x + w / 2, y + h / 2 - 4, 0.95f, Draw.withAlpha(Theme.TEXT, a));
-        } else {
-            String r = cape.rarity().label;
-            float tw = Draw.width(r, 0.7f) + 8;
-            Draw.rrect(g, x + 4, y + 4, tw, 10, 5, Draw.withAlpha(rc, 0.2f * a));
-            Draw.ring(g, x + 4, y + 4, tw, 10, 5, Draw.withAlpha(rc, 0.6f * a));
-            Draw.text(g, r, x + 8, y + 6.3f, 0.7f, Draw.withAlpha(rc, a));
+        float hvv = cardStart(g, id, selected, cape == null ? null : cape.rarity(), x, y, w, h, mx, my, a);
+        if (cape != null) {
             float aw = 26, ah = 41.6f;
             if (cape.ready()) {
                 int k = cape.texW() / 64;
@@ -504,8 +464,49 @@ public class WardrobeScreen extends SubScreen {
                             Draw.withAlpha(0xFFFFFF, a * (0.15f + 0.85f * d / 8f)));
                 }
             }
-            float ns = Math.min(0.9f, (w - 8) / Math.max(1, Draw.width(cape.name(), 1f)));
-            Draw.centered(g, cape.name(), x + w / 2, y + h - 13, ns, Draw.withAlpha(Theme.TEXT, a));
+        }
+        cardEnd(g, cape == null ? null : cape.name(), selected, x, y, w, h, a);
+    }
+
+    /**
+     * Card frame shared by capes and cosmetics: hover lift, pick pop, glass tinted by rarity, rarity chip
+     * (or « None »). Pushes a pose that {@link #cardEnd} pops. Returns the hover amount (0..1).
+     */
+    private float cardStart(GuiGraphics g, String key, boolean selected, Capes.Rarity rarity, float x, float y, float w, float h, int mx, int my, float a) {
+        boolean hv = inside(mx, my, x, y, w, h) && my >= gy && my < gy + gh;
+        pointer |= hv && !selected;
+        Spring hs = cardHover.computeIfAbsent(key, k -> new Spring(0, 320, 0.65f));
+        hs.update(dt, hv ? 1 : 0);
+        Spring pick = cardPick.computeIfAbsent(key, k -> new Spring(0, 380, 0.45f));
+        pick.update(dt, 0);
+        float hvv = Draw.clamp01(hs.value);
+        int rc = rarity == null ? 0xFFFFFF : rarity.color;
+        float s = 1 + 0.035f * hs.value + 0.06f * pick.value;
+        g.pose().pushMatrix();
+        g.pose().translate(x + w / 2, y + h / 2 - 1.5f * hvv);
+        g.pose().scale(s, s);
+        g.pose().translate(-(x + w / 2), -(y + h / 2));
+        if (selected) Draw.glow(g, x, y, w, h, 8, Draw.withAlpha(Theme.accent(), 0.35f * a));
+        else if (hvv > 0.01f) Draw.glow(g, x, y, w, h, 8, Draw.withAlpha(rc, 0.18f * hvv * a));
+        int fill = rarity == null ? Draw.lerpColor(0x3A3550, 0x4A4466, hvv) : Draw.lerpColor(Theme.ROW, Draw.lerpColor(Theme.ROW, rc, 0.18f), hvv);
+        Draw.glass(g, x, y, w, h, 7, Draw.withAlpha(fill, 0.95f * a),
+                Draw.withAlpha(selected ? Theme.accent() : rc, (selected ? 0.95f : rarity == null ? 0.2f : 0.45f + 0.35f * hvv) * a));
+        if (rarity == null) {
+            Draw.centered(g, "None", x + w / 2, y + h / 2 - 4, 0.95f, Draw.withAlpha(Theme.TEXT, a));
+        } else {
+            float tw = Draw.width(rarity.label, 0.7f) + 8;
+            Draw.rrect(g, x + 4, y + 4, tw, 10, 5, Draw.withAlpha(rc, 0.2f * a));
+            Draw.ring(g, x + 4, y + 4, tw, 10, 5, Draw.withAlpha(rc, 0.6f * a));
+            Draw.text(g, rarity.label, x + 8, y + 6.3f, 0.7f, Draw.withAlpha(rc, a));
+        }
+        return hvv;
+    }
+
+    /** Name under the art, check mark when worn, then pops the pose of {@link #cardStart}. */
+    private void cardEnd(GuiGraphics g, String name, boolean selected, float x, float y, float w, float h, float a) {
+        if (name != null) {
+            float ns = Math.min(0.9f, (w - 8) / Math.max(1, Draw.width(name, 1f)));
+            Draw.centered(g, name, x + w / 2, y + h - 13, ns, Draw.withAlpha(Theme.TEXT, a));
         }
         if (selected) {
             Draw.rrect(g, x + w - 15, y + 4, 11, 11, 5.5f, Draw.withAlpha(Theme.accent(), a));
@@ -518,33 +519,8 @@ public class WardrobeScreen extends SubScreen {
     private void cosmeticCard(GuiGraphics g, Cosmetics.Type type, String id, float x, float y, float w, float h, int mx, int my, float a) {
         Cosmetics.Item item = Cosmetics.find(type, id);
         boolean selected = id.equals(Cosmetics.selected(type));
-        boolean hv = inside(mx, my, x, y, w, h) && my >= gy && my < gy + gh;
-        pointer |= hv && !selected;
-        String key = type + ":" + id;
-        Spring hs = cardHover.computeIfAbsent(key, k -> new Spring(0, 320, 0.65f));
-        hs.update(dt, hv ? 1 : 0);
-        Spring pick = cardPick.computeIfAbsent(key, k -> new Spring(0, 380, 0.45f));
-        pick.update(dt, 0);
-        float hvv = Draw.clamp01(hs.value);
-        int rc = item == null ? 0xFFFFFF : item.rarity().color;
-        float s = 1 + 0.035f * hs.value + 0.06f * pick.value;
-        g.pose().pushMatrix();
-        g.pose().translate(x + w / 2, y + h / 2 - 1.5f * hvv);
-        g.pose().scale(s, s);
-        g.pose().translate(-(x + w / 2), -(y + h / 2));
-        if (selected) Draw.glow(g, x, y, w, h, 8, Draw.withAlpha(Theme.accent(), 0.35f * a));
-        else if (hvv > 0.01f) Draw.glow(g, x, y, w, h, 8, Draw.withAlpha(rc, 0.18f * hvv * a));
-        int fill = item == null ? Draw.lerpColor(0x3A3550, 0x4A4466, hvv) : Draw.lerpColor(Theme.ROW, Draw.lerpColor(Theme.ROW, rc, 0.18f), hvv);
-        Draw.glass(g, x, y, w, h, 7, Draw.withAlpha(fill, 0.95f * a),
-                Draw.withAlpha(selected ? Theme.accent() : rc, (selected ? 0.95f : item == null ? 0.2f : 0.45f + 0.35f * hvv) * a));
-        if (item == null) {
-            Draw.centered(g, "None", x + w / 2, y + h / 2 - 4, 0.95f, Draw.withAlpha(Theme.TEXT, a));
-        } else {
-            String r = item.rarity().label;
-            float tw = Draw.width(r, 0.7f) + 8;
-            Draw.rrect(g, x + 4, y + 4, tw, 10, 5, Draw.withAlpha(rc, 0.2f * a));
-            Draw.ring(g, x + 4, y + 4, tw, 10, 5, Draw.withAlpha(rc, 0.6f * a));
-            Draw.text(g, r, x + 8, y + 6.3f, 0.7f, Draw.withAlpha(rc, a));
+        float hvv = cardStart(g, type + ":" + id, selected, item == null ? null : item.rarity(), x, y, w, h, mx, my, a);
+        if (item != null) {
             float art = 40, cx = x + w / 2, cy = y + 39 - 1.5f * hvv;
             if (type == Cosmetics.Type.WINGS) {
                 // les deux ailes, la gauche en miroir
@@ -556,18 +532,12 @@ public class WardrobeScreen extends SubScreen {
                 g.pose().pushMatrix();
                 g.pose().translate(cx, cy);
                 if (type != Cosmetics.Type.PET && type != Cosmetics.Type.SHIELD && type != Cosmetics.Type.BACK
-                        && !gg.aurora.cosmetic.Cosmetics.isHat(id)) g.pose().rotate((float) (time() * 0.8));
+                        && !Cosmetics.isHat(id)) g.pose().rotate((float) (time() * 0.8));
                 Draw.image(g, item.texture(), -art / 2, -art / 2, art, art, 256, 256, 0, 0, 256, 256, Draw.withAlpha(0xFFFFFF, a));
                 g.pose().popMatrix();
             }
-            float ns = Math.min(0.9f, (w - 8) / Math.max(1, Draw.width(item.name(), 1f)));
-            Draw.centered(g, item.name(), x + w / 2, y + h - 13, ns, Draw.withAlpha(Theme.TEXT, a));
         }
-        if (selected) {
-            Draw.rrect(g, x + w - 15, y + 4, 11, 11, 5.5f, Draw.withAlpha(Theme.accent(), a));
-            Draw.icon(g, Icons.CHECK, x + w - 9.5f, y + 9.5f, 7, Draw.withAlpha(0xFFFFFF, a));
-        }
-        g.pose().popMatrix();
+        cardEnd(g, item == null ? null : item.name(), selected, x, y, w, h, a);
     }
 
     private void nametag(GuiGraphics g, int mx, int my, float a, float t, float top, float bottom, float rx, float rw) {
@@ -739,7 +709,7 @@ public class WardrobeScreen extends SubScreen {
         }
         if (tab != 0) return false;
         for (int i = 0; i < CATEGORIES.length; i++) {
-            if (CATEGORIES[i][2].isEmpty() && inside(mx, my, catX, catTop + i * catRow, catW, catRow - 3)) {
+            if (inside(mx, my, catX, catTop + i * catRow, catW, catRow - 3)) {
                 if (i != category) {
                     click(1.05f);
                     debugCategory(i);
@@ -753,7 +723,7 @@ public class WardrobeScreen extends SubScreen {
             if (elytra != Settings.elytraCape) {
                 click(1.05f);
                 Settings.elytraCape = elytra;
-                gg.aurora.Config.save();
+                Config.save();
             }
             return true;
         }

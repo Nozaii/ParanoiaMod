@@ -1,5 +1,6 @@
 package gg.aurora.ui;
 
+import static gg.aurora.ui.Draw.fit;
 import gg.aurora.HotLoader;
 import gg.aurora.ModManager;
 import gg.aurora.ModManager.Hit;
@@ -365,11 +366,7 @@ public class ModsScreen extends SubScreen {
             gg.aurora.AuroraClient.LOGGER.warn("Could not open the mods folder: {}", e.toString());
         }
         ModManager.toast(Icons.FOLDER, "Mods folder opened", "Or drop jars on this screen: they start without a restart when they can");
-        openedFolder++;
     }
-
-    /** Times « Add » opened the folder (a test reads it). */
-    public int openedFolder;
 
     @Override
     public void onFilesDrop(List<java.nio.file.Path> files) {
@@ -571,7 +568,7 @@ public class ModsScreen extends SubScreen {
     /** A designed empty page: what is going on, and what to do. */
     private void empty(GuiGraphics g, float cx, float cy, float a) {
         String icon, title, sub;
-        boolean busy = tab == LIBRARY ? false : tab == STORE ? ModManager.searching : ModManager.scanning;
+        boolean busy = tab != LIBRARY && (tab == STORE ? ModManager.searching : ModManager.scanning);
         if (busy) {
             icon = Icons.CLOCK;
             title = tab == 1 ? "Searching Modrinth…" : tab == 2 ? "Checking Modrinth…" : "Reading the mods folder…";
@@ -1083,13 +1080,6 @@ public class ModsScreen extends SubScreen {
         return w;
     }
 
-    static String fit(String s, float scale, float max) {
-        if (max <= 0) return "";
-        if (Draw.width(s, scale) <= max) return s;
-        while (s.length() > 1 && Draw.width(s + "…", scale) > max) s = s.substring(0, s.length() - 1);
-        return s + "…";
-    }
-
     static List<String> wrap(String s, float scale, float max, int maxLines) {
         List<String> out = new ArrayList<>();
         StringBuilder line = new StringBuilder();
@@ -1245,7 +1235,6 @@ public class ModsScreen extends SubScreen {
         dpw = ww - RAIL - 12;
         dph = wh - 12;
         Draw.glow(g, dpx, dpy + 3, dpw, dph, 14, Draw.withAlpha(0x000000, 0.55f * da));
-        Draw.rrect(g, dpx, dpy, dpw, dph, 8, Draw.withAlpha(Theme.PANEL, da));
         Draw.rrect(g, dpx, dpy, dpw, dph, 8, Draw.withAlpha(Theme.PANEL, da));
         Draw.ring(g, dpx, dpy, dpw, dph, 8, Draw.withAlpha(0xFFFFFF, 0.1f * da));
 
@@ -1539,7 +1528,7 @@ public class ModsScreen extends SubScreen {
         private int statusColor() {
             if (i.pending != null || i.working) return Theme.accent();
             if (!i.loaded && i.enabled && ModManager.refused.containsKey(i.path)) return AMBER;
-            return i.enabled ? Theme.TEXT_MUTED : Theme.TEXT_MUTED;
+            return Theme.TEXT_MUTED;
         }
 
         @Override

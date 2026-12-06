@@ -1,5 +1,6 @@
 package gg.aurora.module;
 
+import static gg.aurora.ui.Draw.fit;
 import com.mojang.blaze3d.platform.NativeImage;
 import gg.aurora.media.MediaBridge;
 import gg.aurora.ui.Draw;
@@ -108,12 +109,6 @@ public final class MusicModule {
     private static String time(double s) {
         int t = (int) Math.max(0, s);
         return String.format(Locale.ROOT, "%d:%02d", t / 60, t % 60);
-    }
-
-    private static String fit(String s, float scale, float max) {
-        if (Draw.width(s, scale) <= max) return s;
-        while (s.length() > 1 && Draw.width(s + "…", scale) > max) s = s.substring(0, s.length() - 1);
-        return s + "…";
     }
 
     private static void render(HudModule m, GuiGraphics g, boolean preview) {
