@@ -171,6 +171,7 @@ public final class Boost {
             }
         }
         rebuild |= SodiumBoost.apply(backup);
+        ModBoost.apply(backup, level);
         // étiquette « personnalisé » (les valeurs ne correspondent plus à un préréglage)
         raw(o.graphicsPreset(), GraphicsPreset.CUSTOM);
         appliedLevel = level;
@@ -194,6 +195,7 @@ public final class Boost {
             }
         }
         rebuild |= SodiumBoost.restore(backup);
+        ModBoost.restore(backup);
         // anciennes versions du Boost : mipmaps et filtrage étaient aussi modifiés
         if (backup.get("mipmapLevels") instanceof Integer mip) set((OptionInstance) o.mipmapLevels(), mip);
         if (backup.get("textureFiltering") instanceof TextureFilteringMethod tf) set((OptionInstance) o.textureFiltering(), tf);
@@ -357,6 +359,11 @@ public final class Boost {
                 }
                 continue;
             }
+            if (ModBoost.owns(k)) {
+                var v = b.get(k);
+                if (v.isJsonPrimitive()) backup.put(k, v.getAsJsonPrimitive().isBoolean() ? (Object) v.getAsBoolean() : v.getAsNumber());
+                continue;
+            }
             Object cur = current.get(k);
             var v = b.get(k);
             try {
@@ -365,6 +372,88 @@ public final class Boost {
                 else if (cur instanceof Double) backup.put(k, v.getAsDouble());
                 else if (cur instanceof Enum<?> en) backup.put(k, Enum.valueOf((Class) en.getDeclaringClass(), v.getAsString()));
             } catch (Exception ignored) {
+            }
+        }
+    }
+
+    /**
+     * Réglages d'autres mods (si installés), par réflexion sur leurs champs de config publics :
+     * VulkanMod (culling avancé agressif dès Fort, textures animées figées en Extrême) et Voxy
+     * (distance des LOD divisée par deux en Extrême). Anciennes valeurs dans la sauvegarde du Boost.
+     */
+    static final class ModBoost {
+        private ModBoost() {}
+
+        /** mod, classe, champ statique de la config, champ, niveau mini, valeur visée, méthode d'enregistrement */
+        private record T(String mod, String cls, String inst, String field, int level,
+                         java.util.function.UnaryOperator<Object> target, String save) {}
+
+        private static final T[] TARGETS = {
+                // 1 = agressif (2 normal, 3 prudent, 10 coupé) : moins de sections dessinées
+                new T("vulkanmod", "net.vulkanmod.Initializer", "CONFIG", "advCulling", 1, v -> 1, "write"),
+                new T("vulkanmod", "net.vulkanmod.Initializer", "CONFIG", "textureAnimations", 2, v -> false, "write"),
+                new T("voxy", "me.cortex.voxy.client.config.VoxyConfig", "CONFIG", "sectionRenderDistance", 2,
+                        v -> Math.max(2f, ((Number) v).floatValue() / 2), "save")};
+
+        static boolean owns(String key) {
+            for (T t : TARGETS) if (key.equals(t.mod() + "." + t.field())) return true;
+            return false;
+        }
+
+        private static Object config(T t) throws Exception {
+            if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded(t.mod())) return null;
+            return Class.forName(t.cls()).getField(t.inst()).get(null);
+        }
+
+        private static void set(java.lang.reflect.Field f, Object cfg, Object v) throws Exception {
+            if (f.getType() == int.class) f.setInt(cfg, ((Number) v).intValue());
+            else if (f.getType() == float.class) f.setFloat(cfg, ((Number) v).floatValue());
+            else if (f.getType() == boolean.class) f.setBoolean(cfg, (Boolean) v);
+        }
+
+        static void apply(Map<String, Object> backup, int level) {
+            Map<Object, String> dirty = new java.util.IdentityHashMap<>();
+            for (T t : TARGETS) {
+                if (level < t.level()) continue;
+                try {
+                    Object cfg = config(t);
+                    if (cfg == null) continue;
+                    var f = cfg.getClass().getField(t.field());
+                    Object before = f.get(cfg);
+                    Object after = t.target().apply(before);
+                    backup.put(t.mod() + "." + t.field(), before);
+                    if (!before.equals(after)) {
+                        set(f, cfg, after);
+                        dirty.put(cfg, t.save());
+                    }
+                } catch (Throwable ignored) {
+                    // champ absent dans cette version du mod
+                }
+            }
+            dirty.forEach(ModBoost::save);
+        }
+
+        static void restore(Map<String, Object> backup) {
+            Map<Object, String> dirty = new java.util.IdentityHashMap<>();
+            for (T t : TARGETS) {
+                Object v = backup.get(t.mod() + "." + t.field());
+                if (v == null) continue;
+                try {
+                    Object cfg = config(t);
+                    if (cfg == null) continue;
+                    set(cfg.getClass().getField(t.field()), cfg, v);
+                    dirty.put(cfg, t.save());
+                } catch (Throwable ignored) {
+                }
+            }
+            dirty.forEach(ModBoost::save);
+        }
+
+        private static void save(Object cfg, String method) {
+            try {
+                cfg.getClass().getMethod(method).invoke(cfg);
+            } catch (Throwable t) {
+                AuroraClient.LOGGER.warn("Boost : config de mod non enregistrée ({})", t.toString());
             }
         }
     }
