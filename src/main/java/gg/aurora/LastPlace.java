@@ -102,10 +102,9 @@ public final class LastPlace {
         wanted = false;
         String key = pendingKey, info = pendingInfo;
         var target = Minecraft.getInstance().getMainRenderTarget();
-        // ~1280 px de large : net dans la carte, léger à lire et à écrire
-        int down = Math.max(1, Math.round(target.width / 1280f));
         try {
-            Screenshot.takeScreenshot(target, down, img -> IO.execute(() -> save(img, key, info)));
+            // pleine taille : la réduction intégrée plante sous VulkanMod, on réduit nous-mêmes hors du rendu
+            Screenshot.takeScreenshot(target, img -> IO.execute(() -> save(img, key, info)));
         } catch (RuntimeException e) {
             AuroraClient.LOGGER.warn("Souvenirs du menu : capture impossible", e);
         }
@@ -127,10 +126,29 @@ public final class LastPlace {
         }
     }
 
-    private static void save(NativeImage img, String key, String info) {
-        try (img) {
-            for (int y = 0; y < img.getHeight(); y++)
-                for (int x = 0; x < img.getWidth(); x++) img.setPixel(x, y, img.getPixel(x, y) | 0xFF000000);
+    /** Réduit à ~1280 px de large (moyenne de blocs f×f), opaque : net dans la carte, léger à lire et à écrire. */
+    private static NativeImage shrink(NativeImage src) {
+        int f = Math.max(1, Math.round(src.getWidth() / 1280f));
+        int w = src.getWidth() / f, h = src.getHeight() / f;
+        NativeImage out = new NativeImage(w, h, false);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                int r = 0, gr = 0, b = 0;
+                for (int dy = 0; dy < f; dy++)
+                    for (int dx = 0; dx < f; dx++) {
+                        int c = src.getPixel(x * f + dx, y * f + dy);
+                        r += (c >> 16) & 0xFF;
+                        gr += (c >> 8) & 0xFF;
+                        b += c & 0xFF;
+                    }
+                int n = f * f;
+                out.setPixel(x, y, 0xFF000000 | (r / n) << 16 | (gr / n) << 8 | (b / n));
+            }
+        return out;
+    }
+
+    private static void save(NativeImage full, String key, String info) {
+        try (full; NativeImage img = shrink(full)) {
             Files.createDirectories(DIR);
             // place libre, sinon celle de la plus ancienne vue de la partie
             List<Path> existing = files(key);
