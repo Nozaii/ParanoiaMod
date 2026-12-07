@@ -61,6 +61,14 @@ public final class Draw {
         return Identifier.fromNamespaceAndPath("aurora", "textures/" + path + ".png");
     }
 
+    /**
+     * Facteur des menus Paranoia : la même image quelle que soit l'échelle GUI. Référence : échelle 2 en
+     * 1920 × 1080, soit un canevas de 960 × 540 unités ; à une autre échelle les menus sont zoomés d'autant.
+     */
+    public static float menuScale(int guiW, int guiH) {
+        return Math.min(guiW / 960f, guiH / 540f);
+    }
+
     private static float gs() {
         return (float) Minecraft.getInstance().getWindow().getGuiScale();
     }

@@ -117,8 +117,16 @@ public class ParanoiaTitleScreen extends Screen {
         }
     }
 
+    /** Zoom de l'écran : même image à toute échelle GUI (voir Draw.menuScale) ; width et height sont celles du canevas. */
+    private float zoom = 1;
+
     @Override
     protected void init() {
+        // taille GUI réelle lue sur la fenêtre : l'écran est réutilisé d'une échelle GUI à l'autre
+        var win = minecraft.getWindow();
+        zoom = Draw.menuScale(win.getGuiScaledWidth(), win.getGuiScaledHeight());
+        width = Math.round(win.getGuiScaledWidth() / zoom);
+        height = Math.round(win.getGuiScaledHeight() / zoom);
         gg.aurora.Host.cancelHostNext(); // retour au titre sans avoir lancé de monde
         if (start == 0) start = last = System.nanoTime();
         // style « Aucune » : pas d'écran d'accueil, tout est déjà en place
@@ -266,6 +274,13 @@ public class ParanoiaTitleScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
+        g.pose().pushMatrix();
+        g.pose().scale(zoom, zoom);
+        renderZoomed(g, Math.round(mx / zoom), Math.round(my / zoom), pt);
+        g.pose().popMatrix();
+    }
+
+    private void renderZoomed(GuiGraphics g, int mx, int my, float pt) {
         super.render(g, mx, my, pt);
         if (debugMx >= 0) {
             mx = Math.round(debugMx * width);
@@ -303,7 +318,7 @@ public class ParanoiaTitleScreen extends Screen {
         String headline = last != null ? last.name() : Theme.NAME;
         float textMaxW = heroW * 0.55f;
         // titre aussi grand que la carte le permet, ramené à la largeur disponible
-        float hs = Math.min(Math.min(heroH * 0.27f / CAP, Draw.maxTitleScale()), textMaxW / Math.max(1, Draw.width(Draw.title(headline), 1f)));
+        float hs = Math.min(Math.min(heroH * 0.27f / CAP, Draw.maxTitleScale() / zoom), textMaxW / Math.max(1, Draw.width(Draw.title(headline), 1f)));
         float blockH = CAP * hs + 14 + 9 + 3 + 9 + 14 + 22;
         float py = heroY + (heroH - blockH) / 2 + (1 - a1) * 6;
         title(g, headline, px, py, hs, Draw.withAlpha(Theme.TEXT, a1));
@@ -877,6 +892,7 @@ public class ParanoiaTitleScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean dbl) {
+        if (zoom != 1) event = new MouseButtonEvent(event.x() / zoom, event.y() / zoom, event.buttonInfo());
         if (!entered) {
             enter();
             return true;

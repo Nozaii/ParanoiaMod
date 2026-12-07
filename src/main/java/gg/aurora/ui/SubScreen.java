@@ -109,7 +109,9 @@ public abstract class SubScreen extends Screen {
             realW = width;
             realH = height;
         }
-        uiZoom = embedded ? 1 : Math.max(1, Math.min(1.5f, Math.min((realW - 32) / maxW(), (realH - 28) / maxH()) * 0.94f));
+        // mise en page calculée sur le canevas de référence, puis ramenée à l'échelle GUI réelle
+        float k = Draw.menuScale(realW, realH), vw = realW / k, vh = realH / k;
+        uiZoom = embedded ? 1 : k * Math.max(1, Math.min(1.5f, Math.min((vw - 32) / maxW(), (vh - 28) / maxH()) * 0.94f));
         width = zoomedW = Math.round(realW / uiZoom);
         height = zoomedH = Math.round(realH / uiZoom);
     }
