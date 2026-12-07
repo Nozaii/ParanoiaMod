@@ -500,7 +500,7 @@ public class ClickGuiScreen extends Screen {
         for (Tab t : Tab.values()) {
             if (t == Tab.GARDE_ROBE) out.add(null);
             Runnable r = switch (t) {
-                case GARDE_ROBE, AMIS, PICTURES, MODS, PROFIL -> () -> openPage(t);
+                case GARDE_ROBE, AMIS, PICTURES, MODS, PROFIL -> () -> openFull(t);
                 case REGLAGES -> () -> {
                     closePage();
                     settingsView = true;
@@ -792,6 +792,17 @@ public class ClickGuiScreen extends Screen {
     }
 
     // ---------------------------------------------------------------- vue réglages
+
+    /** Category from the sidebar: its own full-size window, Back returns to this menu (setScreen also goes through the in-world panel). */
+    private void openFull(Tab t) {
+        minecraft.setScreen(switch (t) {
+            case GARDE_ROBE -> new WardrobeScreen(this);
+            case AMIS -> new FriendsScreen(this);
+            case MODS -> new ModsScreen(this);
+            case PROFIL -> new ProfileScreen(this);
+            default -> new PicturesScreen(this);
+        });
+    }
 
     private void openPage(Tab t) {
         if (page != null && pageTab == t) return;

@@ -27,7 +27,7 @@ import java.util.UUID;
  * conversation privée, bouton Rejoindre quand l'ami partage son serveur.
  */
 public class FriendsScreen extends SubScreen {
-    private enum Field { NONE, ADD, CHAT }
+    private enum Field { NONE, ADD, CHAT, SEARCH }
 
     private Field focus = Field.NONE;
     private String addInput = "", chatInput = "";
@@ -40,6 +40,9 @@ public class FriendsScreen extends SubScreen {
     private final Spring tabSlide = Motion.slide(0);
     private UUID selected;
     private long confirmRemoveUntil;
+    private UUID confirmRemoveId;
+    private boolean searchOpen;
+    private String searchInput = "";
 
     private final Spring scroll = new Spring(0, 260, 1f), chatScroll = new Spring(0, 260, 1f);
     private float scrollTarget, chatScrollTarget;
@@ -72,8 +75,21 @@ public class FriendsScreen extends SubScreen {
                 new Rows.Toggle("Friend requests", "Notification for each request", () -> Settings.notifyRequests, v -> Settings.notifyRequests = v),
                 new Rows.Toggle("Messages", "Private message notification", () -> Settings.notifyMessages, v -> Settings.notifyMessages = v),
                 new Rows.Toggle("Friend online", "Notification when they connect", () -> Settings.friendNotify, v -> Settings.friendNotify = v),
-                new Rows.Toggle("Star in front of friends", "Tab and nametags", () -> Settings.friendStar, v -> Settings.friendStar = v)));
+                new Rows.Toggle("Star in front of friends", "Tab and nametags", () -> Settings.friendStar, v -> Settings.friendStar = v),
+                new Rows.Button("Link my Discord account", "Friends see your Discord name", Icons.FRIENDS, Friends::linkDiscord),
+                new Rows.Button("Unlink Discord", null, Icons.TRASH, Friends::unlinkDiscord)));
         Friends.sync(false);
+    }
+
+    public void debugMenu(UUID id) {
+        Friends.Friend f = Friends.get(id);
+        if (f != null) openMenu(f, rx + rw - 136, ry + 23);
+    }
+
+    public void debugSearch(String q) {
+        searchOpen = true;
+        searchInput = q;
+        focus = Field.SEARCH;
     }
 
     public void debugSelect(UUID id) {
@@ -82,7 +98,7 @@ public class FriendsScreen extends SubScreen {
 
     @Override
     public boolean consumesEscape() {
-        return selected != null || gifOpen;
+        return selected != null || gifOpen || menuFor != null || searchOpen;
     }
 
     @Override
@@ -130,6 +146,7 @@ public class FriendsScreen extends SubScreen {
     @Override
     protected void renderPage(GuiGraphics g, int mx, int my, float a) {
         hits.clear();
+        rowAt = null;
         List<Friends.Friend> friends = Friends.all();
         List<Friends.Request> in = Friends.incoming(), out = Friends.outgoing();
 
@@ -148,14 +165,40 @@ public class FriendsScreen extends SubScreen {
             panel(g, lx, top, lw, ph, a);
             panel(g, rx, ry, rw, rh, a);
             long online = friends.stream().filter(Friends.Friend::online).count();
-            header(g, "Friends", null, lx, top, lw, a);
-            // ajouter un ami : seul bouton plein du panneau (accent), comme le « + » d'Essential
-            iconButton(g, Icons.PERSON, lx + lw - 6 - 16, top + 5, ACCENT, mx, my, a, () -> {
+            // en-tête comme Essential : ajouter (accent), héberger, rechercher ; la recherche remplace le titre
+            float hb = lx + lw - 6 - 16;
+            iconButton(g, Icons.PERSON, hb, top + 5, ACCENT, mx, my, a, () -> {
                 tab = 1;
                 scrollTarget = 0;
                 shownAt = System.nanoTime();
                 focus = Field.ADD;
             });
+            hb -= 20;
+            if (gg.aurora.Host.available()) {
+                iconButton(g, Icons.GLOBE, hb, top + 5, PLAIN, mx, my, a, () -> minecraft.setScreen(new HostScreen(this)));
+                hb -= 20;
+            }
+            iconButton(g, searchOpen ? Icons.ARROW_LEFT : Icons.SEARCH, hb, top + 5, PLAIN, mx, my, a, () -> {
+                searchOpen = !searchOpen;
+                searchInput = "";
+                focus = searchOpen ? Field.SEARCH : selected != null ? Field.CHAT : Field.NONE;
+                scrollTarget = 0;
+            });
+            if (searchOpen) {
+                float sfx = lx + 6, sfw = hb - 4 - sfx;
+                boolean sf = focus == Field.SEARCH;
+                Draw.rrect(g, sfx, top + 5, sfw, 16, 5, Draw.withAlpha(Theme.ROW, a));
+                Draw.ring(g, sfx, top + 5, sfw, 16, 5, Draw.withAlpha(0xFFFFFF, (sf ? 0.35f : 0.08f) * a));
+                Draw.icon(g, Icons.SEARCH, sfx + 9, top + 13, 7, Draw.withAlpha(Theme.TEXT_MUTED, a));
+                String shownS = searchInput;
+                while (!shownS.isEmpty() && Draw.width(shownS, 0.8f) > sfw - 24) shownS = shownS.substring(1);
+                if (searchInput.isEmpty()) Draw.text(g, "Search friends", sfx + 17, top + 9.6f, 0.8f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+                else Draw.text(g, shownS, sfx + 17, top + 9.6f, 0.8f, Draw.withAlpha(Theme.TEXT, a));
+                if (sf && caret()) Draw.rrect(g, sfx + 17.5f + Draw.width(shownS, 0.8f), top + 9, 0.8f, 8, 0.4f, Draw.withAlpha(0xFFFFFF, a));
+                pointer |= inside(mx, my, sfx, top + 5, sfw, 16);
+                hit(sfx, top + 5, sfw, 16, () -> focus = Field.SEARCH);
+                Draw.rect(g, lx, top + BAND, lw, 0.5f, Draw.withAlpha(0xFFFFFF, 0.06f * a));
+            } else header(g, "Friends", null, lx, top, lw, a);
             // filtres texte sous l'en-tête
             float fxx = lx + 9;
             for (int i = 0; i < 2; i++) {
@@ -177,7 +220,8 @@ public class FriendsScreen extends SubScreen {
             ly = top + 49;
             lh = top + ph - 4 - ly;
             g.enableScissor((int) lx, (int) ly, (int) Math.ceil(lx + lw), (int) Math.ceil(ly + lh));
-            float content = friendList(g, onlineOnly ? friends.stream().filter(Friends.Friend::online).toList() : friends, mx, my, a);
+            String q = searchOpen ? searchInput.toLowerCase(Locale.ROOT) : "";
+            float content = friendList(g, friends.stream().filter(f -> (!onlineOnly || f.online()) && f.name().toLowerCase(Locale.ROOT).contains(q)).toList(), mx, my, a);
             g.disableScissor();
             clampListScroll(content);
             Friends.Friend sel = selected == null ? null : Friends.get(selected);
@@ -222,6 +266,7 @@ public class FriendsScreen extends SubScreen {
             header(g, "Settings", "What your friends see, and what notifies you", px, top, pw, a);
             options.render(g, px, ry, pw, rh, mx, my, a);
         }
+        if (menuFor != null && tab == 0) drawMenu(g, mx, my, a);
         if (message != null && time() - messageAt < 4f) {
             float e = Draw.clamp01(Math.min((time() - messageAt) * 6, (4f - (time() - messageAt)) * 3));
             String msg = Draw.fit(message, 0.75f, 260);
@@ -229,6 +274,93 @@ public class FriendsScreen extends SubScreen {
             Draw.rrect(g, mxx, myy, mw, 16, 8, Draw.withAlpha(0x0A0A0A, 0.95f * e * a));
             Draw.centered(g, msg, mxx + mw / 2, myy + 4.6f, 0.75f, Draw.withAlpha(messageError ? 0xF2545B : 0x5EE6A8, e * a));
         }
+    }
+
+    // ---- menu d'actions d'un ami (« ⋯ » ou clic droit), comme le menu ≡ d'Essential
+    private record Item(String label, String icon, boolean danger, Runnable run, boolean keepOpen) {}
+
+    private UUID menuFor;
+    private float menuX, menuY, menuW, menuH;
+    private Hit rowAt;
+
+    private void openMenu(Friends.Friend f, float x, float y) {
+        click(1.05f);
+        menuFor = f.id();
+        menuX = x;
+        menuY = y;
+        confirmRemoveId = null;
+    }
+
+    private List<Item> actions(Friends.Friend f) {
+        List<Item> out = new ArrayList<>();
+        if (!f.id().equals(selected)) out.add(new Item("Message", Icons.PENCIL, false, () -> select(f.id()), false));
+        if (gg.aurora.Host.invitedBy(f.id())) out.add(new Item("Join their world", Icons.SHARE, false, () -> gg.aurora.Host.join(f.id()), false));
+        else if (f.server() != null) out.add(new Item("Join game", Icons.SHARE, false, () -> Friends.join(f), false));
+        if (gg.aurora.Host.canHost() && f.online() && !gg.aurora.Host.invited(f.id()))
+            out.add(new Item("Invite to my world", Icons.GLOBE, false, () -> gg.aurora.Host.invite(f, err ->
+                    flash(err == null ? f.name() + " invited to your world" : err, err != null)), false));
+        out.add(new Item("View profile", Icons.PERSON, false, () -> minecraft.setScreen(ProfileScreen.open(host(), f.id())), false));
+        out.add(new Item("Copy name", Icons.COPY, false, () -> {
+            minecraft.keyboardHandler.setClipboard(f.name());
+            flash("Name copied", false);
+        }, false));
+        boolean confirm = f.id().equals(confirmRemoveId) && System.currentTimeMillis() < confirmRemoveUntil;
+        out.add(new Item(confirm ? "Click again to remove" : "Remove friend", Icons.TRASH, true, () -> {
+            if (f.id().equals(confirmRemoveId) && System.currentTimeMillis() < confirmRemoveUntil) {
+                Friends.remove(f.id());
+                flash(f.name() + " removed from your friends", false);
+                if (f.id().equals(selected)) selected = null;
+                menuFor = null;
+                click(0.7f);
+            } else {
+                confirmRemoveId = f.id();
+                confirmRemoveUntil = System.currentTimeMillis() + 3000;
+                click(0.9f);
+            }
+        }, true));
+        return out;
+    }
+
+    private void drawMenu(GuiGraphics g, int mx, int my, float a) {
+        Friends.Friend f = menuFor == null ? null : Friends.get(menuFor);
+        if (f == null) {
+            menuFor = null;
+            return;
+        }
+        List<Item> items = actions(f);
+        float ih = 18, w = 0;
+        for (Item it : items) w = Math.max(w, Draw.width(it.label(), 0.85f));
+        menuW = w + 34;
+        menuH = items.size() * ih + 6;
+        menuX = Math.max(wx + 4, Math.min(wx + ww - 4 - menuW, menuX));
+        menuY = Math.max(wy + 4, Math.min(wy + wh - 4 - menuH, menuY));
+        hit(menuX, menuY, menuW, menuH, () -> {});
+        Draw.glow(g, menuX, menuY + 3, menuW, menuH, 10, Draw.withAlpha(0x000000, 0.45f * a));
+        Draw.rrect(g, menuX, menuY, menuW, menuH, 9, Draw.withAlpha(Theme.PANEL, 0.98f * a));
+        Draw.ring(g, menuX, menuY, menuW, menuH, 9, Draw.withAlpha(0xFFFFFF, 0.08f * a));
+        float y = menuY + 3;
+        for (Item it : items) {
+            boolean h = inside(mx, my, menuX + 3, y, menuW - 6, ih);
+            pointer |= h;
+            if (h) Draw.rrect(g, menuX + 3, y, menuW - 6, ih, 6, Draw.withAlpha(it.danger() ? 0x3A1A1C : Theme.ROW_HOVER, a));
+            int col = it.danger() ? 0xF2545B : h ? Theme.TEXT : Theme.TEXT_DIM;
+            Draw.icon(g, it.icon(), menuX + 13, y + ih / 2, 8, Draw.withAlpha(col, a));
+            Draw.text(g, it.label(), menuX + 23, y + ih / 2 - 3.6f, 0.85f, Draw.withAlpha(it.danger() ? 0xF2545B : Theme.TEXT, a));
+            hit(menuX + 3, y, menuW - 6, ih, () -> {
+                if (!it.keepOpen()) menuFor = null;
+                it.run().run();
+            });
+            y += ih;
+        }
+    }
+
+    @Override
+    protected boolean onClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && tab == 0 && rowAt != null && inside(event.x(), event.y(), rowAt.x(), rowAt.y(), rowAt.w(), rowAt.h())) {
+            rowAt.run().run();
+            return true;
+        }
+        return super.onClicked(event, doubleClick);
     }
 
     private void clampListScroll(float content) {
@@ -369,6 +501,8 @@ public class FriendsScreen extends SubScreen {
             Draw.centered(g, "Nobody here yet", lx + lw / 2, ly + 20, 0.8f, Draw.withAlpha(Theme.TEXT_MUTED, a));
             return 0;
         }
+        // histories fetched up front (once per screen): opening a conversation no longer moves its row
+        for (Friends.Friend f : list) if (prefetched.add(f.id())) Friends.loadHistory(f.id());
         // conversations récentes d'abord, puis en ligne, puis par nom
         List<Friends.Friend> sorted = new ArrayList<>(list);
         sorted.sort((p, q) -> {
@@ -401,12 +535,14 @@ public class FriendsScreen extends SubScreen {
             Friends.Message last = lastMessage(f.id());
             float right = x + w - 7;
             String when = last != null ? when(last.created()) : "";
+            boolean more = hv || menuFor != null && menuFor.equals(f.id());
+            if (more) when = ""; // le bouton « ⋯ » prend la place de l'heure au survol
             if (!when.isEmpty()) {
                 Draw.text(g, when, right - Draw.width(when, 0.7f), y + 9, 0.7f, Draw.withAlpha(Theme.TEXT_MUTED, ra));
             }
             int unread = Friends.unread(f.id());
             float badge = 0;
-            if (unread > 0) {
+            if (unread > 0 && !more) {
                 String u = unread > 9 ? "9+" : String.valueOf(unread);
                 badge = Math.max(11, Draw.width(u, 0.7f) + 5);
                 Draw.rrect(g, right - badge, y + 19, badge, 10, 3, Draw.withAlpha(0xE5484D, ra));
@@ -435,11 +571,17 @@ public class FriendsScreen extends SubScreen {
             hit(x, y, w, rowH, () -> {
                 if (my >= ly && my < ly + lh) select(id);
             });
+            if (hv) rowAt = new Hit(x, y, w, rowH, () -> openMenu(f, mx, my));
+            if (more) {
+                float bx = right - 16 + 2, by = y + rowH / 2 - 8;
+                iconButton(g, Icons.LIST, bx, by, PLAIN, mx, my, ra, () -> openMenu(f, bx, by + 18));
+            }
         }
         return sorted.size() * (rowH + gap);
     }
 
     private boolean onlineOnly;
+    private final java.util.Set<UUID> prefetched = new java.util.HashSet<>();
 
     private static Friends.Message lastMessage(UUID id) {
         List<Friends.Message> c = Friends.chat(id);
@@ -529,20 +671,8 @@ public class FriendsScreen extends SubScreen {
         float nameW = Draw.width(f.name(), 0.9f);
         Draw.text(g, styledName(f.id(), f.name()), rx + 30, top + 9.4f, 0.9f, Draw.withAlpha(Theme.TEXT, a));
         float bx = rx + rw - 6 - 16, by = top + 5;
-        boolean confirm = System.currentTimeMillis() < confirmRemoveUntil;
-        iconButton(g, Icons.TRASH, bx, by, DANGER, mx, my, a, () -> {
-            if (System.currentTimeMillis() < confirmRemoveUntil) {
-                Friends.remove(f.id());
-                flash(f.name() + " removed from your friends", false);
-                selected = null;
-                click(0.7f);
-            } else {
-                confirmRemoveUntil = System.currentTimeMillis() + 3000;
-                flash("Click again to remove " + f.name(), true);
-                click(0.9f);
-            }
-        });
-        if (confirm) Draw.ring(g, bx, by, 16, 16, 5, Draw.withAlpha(0xE5484D, a));
+        float mbx = bx;
+        iconButton(g, Icons.LIST, bx, by, PLAIN, mx, my, a, () -> openMenu(f, mbx + 16 - 130, by + 18));
         bx -= 20;
         iconButton(g, Icons.PERSON, bx, by, PLAIN, mx, my, a, () -> minecraft.setScreen(ProfileScreen.open(host(), f.id())));
         String main = null, mainIcon = Icons.SHARE;
@@ -919,6 +1049,10 @@ public class FriendsScreen extends SubScreen {
 
     @Override
     protected boolean clickPage(double mx, double my) {
+        if (menuFor != null && !inside(mx, my, menuX, menuY, menuW, menuH)) {
+            menuFor = null;
+            return true;
+        }
         Field before = focus;
         focus = Field.NONE;
         for (int i = hits.size() - 1; i >= 0; i--) {
@@ -952,6 +1086,11 @@ public class FriendsScreen extends SubScreen {
         if (gifOpen && gifFocus && event.isAllowedChatCharacter() && gifQuery.length() < 40) {
             gifQuery += c;
             gifTypedAt = System.currentTimeMillis();
+            return true;
+        }
+        if (focus == Field.SEARCH && searchInput.length() < 16 && c.matches("[A-Za-z0-9_]")) {
+            searchInput += c;
+            scrollTarget = 0;
             return true;
         }
         if (focus == Field.ADD && addInput.length() < 16 && c.matches("[A-Za-z0-9_]")) {
@@ -989,13 +1128,20 @@ public class FriendsScreen extends SubScreen {
         }
         if (focus != Field.NONE) {
             if (key == GLFW.GLFW_KEY_BACKSPACE) {
+                if (focus == Field.SEARCH && !searchInput.isEmpty()) searchInput = ctrl ? "" : searchInput.substring(0, searchInput.length() - 1);
                 if (focus == Field.ADD && !addInput.isEmpty()) addInput = ctrl ? "" : addInput.substring(0, addInput.length() - 1);
                 if (focus == Field.CHAT && !chatInput.isEmpty()) chatInput = ctrl ? "" : chatInput.substring(0, chatInput.length() - 1);
                 return true;
             }
             if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
                 if (focus == Field.ADD) sendRequest();
-                else sendChat();
+                else if (focus == Field.SEARCH) {
+                    if (!searchInput.isBlank()) for (Friends.Friend f : Friends.all())
+                        if (f.name().toLowerCase(Locale.ROOT).contains(searchInput.toLowerCase(Locale.ROOT))) {
+                            select(f.id());
+                            break;
+                        }
+                } else sendChat();
                 return true;
             }
             if (key == GLFW.GLFW_KEY_V && ctrl) {
@@ -1004,6 +1150,16 @@ public class FriendsScreen extends SubScreen {
                 if (focus == Field.CHAT && clip != null) chatInput = (chatInput + clip.replace('\n', ' ')).substring(0, Math.min(256, chatInput.length() + clip.length()));
                 return true;
             }
+        }
+        if (key == GLFW.GLFW_KEY_ESCAPE && menuFor != null) {
+            menuFor = null;
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_ESCAPE && searchOpen) {
+            searchOpen = false;
+            searchInput = "";
+            focus = selected != null ? Field.CHAT : Field.NONE;
+            return true;
         }
         if (key == GLFW.GLFW_KEY_ESCAPE && selected != null) {
             selected = null;

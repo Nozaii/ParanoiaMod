@@ -22,10 +22,10 @@ import java.util.function.Supplier;
  * Flashback and Essential do it: vanilla buttons keep their place and their action.
  * <p>
  * Left side: the client (menu, wardrobe, mods). Right side: people and sharing (friends, host, pictures), 3 and 3.
- * The buttons are vanilla Esc-menu buttons (same sprite, hover and focus) with an icon in place of the label.
  * Each button takes the first free slot next to a column row; a slot covered by another mod's widget
  * (Mod Menu, Flashback, Essential...) is skipped, first by moving one step outwards, then to the next row.
- * The icon is drawn after the screen with Draw, over every other widget.
+ * The real widget is a vanilla Button that draws nothing (click, keyboard focus and narration for free); the look is
+ * drawn after the screen with Draw.
  */
 public final class SideButtons {
     private SideButtons() {}
@@ -44,20 +44,15 @@ public final class SideButtons {
                 if (next != null) Minecraft.getInstance().setScreen(next);
             }, DEFAULT_NARRATION);
             this.spec = spec;
-            setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(spec.label)));
         }
 
-        // vanilla button background; the icon is drawn by render() after the screen
+        // drawn by render() after the screen, over every other widget
         //? if >=26.2 {
         /*@Override
-        protected void extractContents(GuiGraphics g, int mx, int my, float delta) {
-            extractDefaultSprite(g);
-        }
+        protected void extractContents(GuiGraphics g, int mx, int my, float delta) {}
         *///?} else {
         @Override
-        protected void renderContents(GuiGraphics g, int mx, int my, float delta) {
-            renderDefaultSprite(g);
-        }
+        protected void renderContents(GuiGraphics g, int mx, int my, float delta) {}
         //?}
     }
 
@@ -155,14 +150,40 @@ public final class SideButtons {
         return x < ox + ow + 1 && x + SIZE + 1 > ox && y < oy + oh + 1 && y + SIZE + 1 > oy;
     }
 
-    /** Icon in place of the vanilla label: white with the same dark drop shadow, grey when inactive. */
+    private static long last = System.nanoTime();
+
     private static void render(GuiGraphics g, Screen screen, List<Side> mine, int mx, int my, float delta) {
+        long now = System.nanoTime();
+        float dt = Math.min(0.05f, (now - last) / 1e9f);
+        last = now;
+        Side tip = null;
         for (Side b : mine) {
             if (!b.visible) continue;
-            float cx = b.getX() + SIZE / 2f, cy = b.getY() + SIZE / 2f;
-            Draw.icon(g, b.spec.icon, cx + 1, cy + 1, 11, 0xFF3F3F3F);
-            Draw.icon(g, b.spec.icon, cx, cy, 11, b.active ? 0xFFFFFFFF : 0xFFA0A0A0);
+            boolean on = b.isHovered() || b.isFocused();
+            b.hover = Draw.smooth(b.hover, on ? 1 : 0, 18, dt);
+            float e = b.hover, x = b.getX(), y = b.getY();
+            // the ghost emblem keeps its white body: on hover it gets a lighter tile instead of the white pill
+            int bgOn = Icons.GHOST.equals(b.spec.icon) ? 0x3A3A3A : 0xFFFFFF;
+            Draw.rrect(g, x, y, SIZE, SIZE, 6, Draw.withAlpha(Draw.lerpColor(Theme.TILE, bgOn, e), 0.92f + 0.08f * e));
+            Draw.ring(g, x, y, SIZE, SIZE, 6, Draw.withAlpha(0xFFFFFF, 0.10f * (1 - e)));
+            int fg = Draw.lerpColor(Theme.TEXT, 0x000000, e);
+            Draw.icon(g, b.spec.icon, x + SIZE / 2f, y + SIZE / 2f, 11, Draw.withAlpha(fg, 1f));
+            if (b.isFocused() && !b.isHovered()) Draw.ring(g, x - 1.5f, y - 1.5f, SIZE + 3, SIZE + 3, 7.5f, Draw.withAlpha(Theme.accent(), 0.9f));
+            if (on) tip = b;
         }
+        if (tip != null) tooltip(g, screen, tip);
+    }
+
+    /** Label pill on the outer side of the button; flipped inwards when it does not fit on screen. */
+    private static void tooltip(GuiGraphics g, Screen screen, Side b) {
+        float tw = Draw.width(b.spec.label, 1f), w = tw + 12, h = 16;
+        float y = b.getY() + (SIZE - h) / 2f;
+        float out = b.spec.left ? b.getX() - GAP - w : b.getX() + SIZE + GAP;
+        float in = b.spec.left ? b.getX() + SIZE + GAP : b.getX() - GAP - w;
+        float x = out >= 2 && out + w <= screen.width - 2 ? out : in;
+        Draw.rrect(g, x, y, w, h, h / 2, Draw.withAlpha(Theme.PANEL, 0.96f));
+        Draw.ring(g, x, y, w, h, h / 2, Draw.withAlpha(0xFFFFFF, 0.12f));
+        Draw.text(g, b.spec.label, x + 6, y + h / 2 - 3.5f, 1f, Draw.withAlpha(Theme.TEXT, 1f));
     }
 
     /** Dev captures: keyboard focus on our i-th side button (shows the focus ring and the label). */
