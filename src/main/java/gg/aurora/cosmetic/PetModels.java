@@ -183,7 +183,7 @@ final class PetModels {
         pose.popPose();
     }
 
-    private static void sphere(PoseStack.Pose p, MultiBufferSource consumers, int light, Identifier texture) {
+    static void sphere(PoseStack.Pose p, MultiBufferSource consumers, int light, Identifier texture) {
         RenderType type = RenderTypes.entityCutout(texture);
         VertexConsumer vc = consumers.getBuffer(type);
         final int LON = 24, LAT = 14;

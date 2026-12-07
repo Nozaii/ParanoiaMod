@@ -16,6 +16,12 @@ public final class Settings {
     // Interface
     public static boolean animations = true;
     public static boolean customTitle = true;
+    /**
+     * Paranoia buttons in the Esc menu and vanilla title: 0 = integrated (take over vanilla rows), 1 = minimal (side icons),
+     * 2 = both (vanilla rows + the side icons they don't already cover).
+     */
+    public static int menuButtons = 1;
+    public static final String[] MENU_BUTTONS = {"Integrated", "Minimal", "Both"};
     /** Dernier serveur rejoint (menu principal : « Jouer » le relance). */
     public static String lastServerName = "", lastServerIp = "";
     public static long lastServerAt = 0;

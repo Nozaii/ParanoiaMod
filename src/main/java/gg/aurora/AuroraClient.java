@@ -133,6 +133,7 @@ public class AuroraClient implements ClientModInitializer {
             Friends.tick(mc);
             if (!keysChecked) fixUnboundKeys(mc);
             Host.tick(mc);
+            LastPlace.tick(mc);
             gg.aurora.cosmetic.Cosmetics.tick(mc);
             gg.aurora.cosmetic.HitSlashes.tick(mc);
             gg.aurora.waypoint.Waypoints.tick(mc);
@@ -218,8 +219,17 @@ public class AuroraClient implements ClientModInitializer {
         });
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
             net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen).register((sc, g, mx, my, delta) -> gg.aurora.ui.Toasts.render(g));
-            if (screen instanceof net.minecraft.client.gui.screens.PauseScreen) gg.aurora.ui.PauseButton.attach(screen);
-            else if (screen instanceof net.minecraft.client.gui.screens.TitleScreen) gg.aurora.ui.PauseButton.takeOverModMenu(screen);
+            // Paranoia entries: integrated in the vanilla rows, minimal side icons, or both (Settings.menuButtons)
+            int mode = gg.aurora.Settings.menuButtons;
+            boolean rows = mode != 1, side = mode != 0, both = rows && side;
+            if (screen instanceof net.minecraft.client.gui.screens.PauseScreen) {
+                // rows first: the side icons then pick slots around them
+                if (rows) gg.aurora.ui.PauseButton.attach(screen, !both);
+                if (side) gg.aurora.ui.SideButtons.pause(screen, both);
+            } else if (screen instanceof net.minecraft.client.gui.screens.TitleScreen t) {
+                if (rows) gg.aurora.ui.PauseButton.takeOverModMenu(screen);
+                if (side) gg.aurora.ui.SideButtons.title(t, both);
+            }
             // Now Playing : les boutons du widget sont cliquables quand le chat est ouvert
             if (screen instanceof net.minecraft.client.gui.screens.ChatScreen) {
                 net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen)

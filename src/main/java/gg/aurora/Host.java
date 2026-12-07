@@ -18,8 +18,8 @@ import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.players.UserWhiteListEntry;
 import net.minecraft.util.HttpUtil;
 
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -44,13 +44,16 @@ public final class Host {
 
     private static volatile boolean hosting, hostNext;
     private static volatile String domain;
-    private static final Set<UUID> INVITED = ConcurrentHashMap.newKeySet();
+    /** Amis invités dans notre monde : uuid → pseudo. */
+    private static final Map<UUID, String> INVITED = new ConcurrentHashMap<>();
     /** Amis qui nous invitent dans leur monde (rempli par Friends.sync). */
     private static volatile Map<UUID, Invite> invites = Map.of();
 
     /** Le tunnel e4mc est-il là ? Sans lui, le monde ne serait joignable qu'en réseau local. */
     public static boolean available() {
-        return net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("e4mc");
+        var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
+        // client de dev : e4mc n'y tourne pas (jars imbriqués), le menu Host reste visible pour tester l'interface
+        return loader.isModLoaded("e4mc") || loader.isDevelopmentEnvironment();
     }
 
     public static boolean canHost() {
@@ -58,7 +61,7 @@ public final class Host {
     }
 
     public static boolean invited(UUID friend) {
-        return INVITED.contains(friend);
+        return INVITED.containsKey(friend);
     }
 
     public static boolean invitedBy(UUID host) {
@@ -137,7 +140,7 @@ public final class Host {
                     b.addProperty("address", d);
                     Friends.Res r = Friends.http("POST", "/v2/host/invite", b);
                     if (r.code() != 200) err = r.message();
-                    else INVITED.add(f.id());
+                    else INVITED.put(f.id(), f.name());
                 }
             } catch (Exception e) {
                 err = "Server unreachable";
@@ -148,13 +151,54 @@ public final class Host {
         });
     }
 
+    /** Invités pas encore partis (copie). */
+    public static Map<UUID, String> invitedNames() {
+        return Map.copyOf(INVITED);
+    }
+
+    /** Retire un invité : sorti de la whitelist et du monde. Thread du jeu. */
+    public static void remove(UUID id) {
+        String name = INVITED.remove(id);
+        IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (server == null) return;
+        server.execute(() -> {
+            if (name != null) server.getPlayerList().getWhiteList().remove(new NameAndId(id, name));
+            var p = server.getPlayerList().getPlayer(id);
+            if (p != null) p.connection.disconnect(Component.literal("Removed from the world"));
+        });
+    }
+
+    /**
+     * « Stop Hosting » : on ne peut pas refermer un monde ouvert au LAN, mais whitelist vide = plus personne
+     * n'entre (le propriétaire passe toujours). Les invités sont sortis et l'invitation retirée côté serveur.
+     */
+    public static void stop() {
+        IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
+        for (UUID id : INVITED.keySet()) remove(id);
+        hosting = false;
+        if (server != null) {
+            UUID me = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getUUID() : null;
+            server.execute(() -> {
+                for (var p : List.copyOf(server.getPlayerList().getPlayers())) {
+                    if (!p.getUUID().equals(me)) p.connection.disconnect(Component.literal("The host stopped hosting"));
+                }
+            });
+        }
+        EXEC.execute(() -> {
+            try {
+                Friends.http("POST", "/v2/host/close", new JsonObject());
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
     /** Thread du jeu, chaque tick : les invitations tombent quand le monde se ferme. */
     public static void tick(Minecraft mc) {
         if (hostNext && mc.player != null && mc.screen == null) {
             hostNext = false;
             if (mc.getSingleplayerServer() != null) {
                 open();
-                mc.setScreen(new gg.aurora.ui.InviteScreen(null));
+                mc.setScreen(new gg.aurora.ui.HostScreen(null));
             }
         }
         if (!hosting) return;

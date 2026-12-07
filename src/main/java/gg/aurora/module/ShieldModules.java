@@ -50,6 +50,9 @@ public final class ShieldModules {
                     new Rows.Toggle("Text on the HUD", "Status and time left", () -> ShieldModules.STATUS.flag("text", true),
                             v -> ShieldModules.STATUS.set("text", v))));
 
+    /** Wardrobe preview: the shield resolves its raised (blocking) model. */
+    public static boolean previewBlocking;
+
     /** Design du bouclier en cours de rendu (texture), null = vanilla. */
     public static net.minecraft.resources.Identifier renderDesign;
 

@@ -30,14 +30,24 @@ public final class PauseButton {
     private static final Set<String> REPLACE = Set.of("menu.sendFeedback", "menu.feedback", "menu.reportBugs");
     private static final String MOD_MENU = "com.terraformersmc.modmenu";
 
-    public static void attach(Screen screen) {
+    /** hostButton : petit bouton terre à côté de « Ouvrir au LAN » (sauf en mode Both, où Host est une icône latérale). */
+    public static void attach(Screen screen, boolean hostButton) {
         List<AbstractWidget> buttons = Screens.getButtons(screen);
-        // « Ouvrir au LAN » devient « Inviter des amis » (façon Essential) : monde ouvert au premier ami invité.
-        // Sans tunnel (e4mc absent), le bouton vanilla reste.
-        if (gg.aurora.Host.available()) for (AbstractWidget b : List.copyOf(buttons)) if (b instanceof Button && "menu.shareToLan".equals(key(b))) {
-            buttons.remove(b);
-            buttons.add(Button.builder(Component.literal("Invite friends"), x -> Minecraft.getInstance().setScreen(new InviteScreen(screen)))
-                    .bounds(b.getX(), b.getY(), b.getWidth(), b.getHeight()).build());
+        // « Host » (façon Essential) : petit bouton carré avec une terre en pixel art, à droite de « Ouvrir au LAN »
+        // (à gauche si l'écran est trop étroit). Fenêtre membres, réglages et invitations. Sans tunnel (e4mc absent), rien.
+        if (hostButton && gg.aurora.Host.available()) for (AbstractWidget b : List.copyOf(buttons)) if (b instanceof Button && "menu.shareToLan".equals(key(b))) {
+            int s = 20, x = b.getX() + b.getWidth() + 4;
+            if (x + s > screen.width - 2) x = b.getX() - s - 4;
+            Button host = Button.builder(Component.empty(), w -> Minecraft.getInstance().setScreen(new HostScreen(screen)))
+                    .bounds(x, b.getY() + (b.getHeight() - s) / 2, s, s)
+                    .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Host")))
+                    .build();
+            buttons.add(host);
+            ScreenEvents.afterRender(screen).register((sc, g, mx, my, delta) -> {
+                if (!host.visible || !Screens.getButtons(sc).contains(host)) return;
+                PixelArt.earthMono(g, host.getX() + 5, host.getY() + 5, 1, host.active ? 0xFFFFFF : 0xA0A0A0, 1);
+            });
+            break;
         }
         // Mod Menu a déjà refait la ligne Feedback / Bugs en un bouton pleine largeur : on la partage
         // « Paranoia Client | Mods » au lieu d'ajouter une ligne
