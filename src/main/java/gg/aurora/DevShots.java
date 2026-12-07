@@ -36,9 +36,36 @@ final class DevShots {
             case 130 -> shot(mc, "t_menu");
             case 132 -> title.debugMouse(0.5f, 0.56f);
             case 150 -> shot(mc, "t_menu_hover");
-            case 152 -> mc.stop();
+            case 152 -> title.debugHoverPlayer();
+            case 170 -> shot(mc, "t_player_hover");
+            case 172 -> title.debugClickPlayer();
+            case 175 -> shot(mc, "t_player_hop");
+            // Wardrobe (opened by the click) at GUI scale 2, then 4
+            case 200 -> wardrobe(mc, 0, 2);
+            case 225 -> shot(mc, "w_s2_capes");
+            case 227 -> wardrobe(mc, 6, 2);
+            case 245 -> shot(mc, "w_s2_pets");
+            case 247 -> wardrobe(mc, 1, 2);
+            case 265 -> shot(mc, "w_s2_nametag");
+            case 267 -> wardrobe(mc, 0, 4);
+            case 290 -> shot(mc, "w_s4_capes");
+            case 292 -> wardrobe(mc, 2, 4);
+            case 310 -> shot(mc, "w_s4_wings");
+            case 312 -> wardrobe(mc, 1, 4);
+            case 330 -> shot(mc, "w_s4_nametag");
+            case 332 -> mc.stop();
             default -> {}
         }
+    }
+
+    private static void wardrobe(Minecraft mc, int category, int scale) {
+        if (mc.options.guiScale().get() != scale) {
+            mc.options.guiScale().set(scale);
+            //? if <26.2 {
+            mc.resizeDisplay();
+            //?}
+        }
+        if (mc.screen instanceof gg.aurora.ui.WardrobeScreen w) w.debugCategory(category);
     }
 
     private static void shot(Minecraft mc, String name) {

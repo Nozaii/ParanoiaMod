@@ -311,22 +311,37 @@ public class ParanoiaTitleScreen extends Screen {
         pill(g, "multi", "Multiplayer", x, by, 22, false, false, mx, my, a1, this::openMultiplayer);
 
         // joueur : arrive en marchant depuis la droite et se pose dans la carte, la tête suit la souris
-        float skinScale = heroH * 0.40f, feet = heroY + heroH - 24, endX = m + heroW * 0.80f;
+        // le joueur est un bouton : au survol il se tourne vers toi et s'éclaire, au clic il saute puis ouvre le Wardrobe
+        float skinScale = heroH * 0.36f, feet = heroY + heroH - 22, endX = m + heroW * 0.80f;
+        float pHalf = skinScale * 0.42f, pTop = feet - 2.0f * skinScale;
+        boolean overPlayer = arrived && entered && enterT >= 1 && mx >= endX - pHalf && mx <= endX + pHalf && my >= pTop && my <= feet;
+        playerHover = hv("player", overPlayer);
+        playerAt[0] = endX / w;
+        playerAt[1] = (feet - skinScale) / h;
+        stepHop(frameDt, skinScale);
+        float lift = hopY + 2 * playerHover;
         if (walkClock >= 0) {
             float startX = w * 1.10f;
             walkTotal = Math.max(0.1f, (startX - endX) / skinScale);
             if (!arrived) stepWalk(frameDt);
             float sx = arrived ? endX : startX - walkDist * skinScale;
-            renderAvatar(g, mx, my, sx, feet, skinScale, arrived ? 1 : walkDist / walkTotal);
+            if (playerHover > 0.01f) {
+                float gr = skinScale * 1.25f;
+                Draw.image(g, GLOW, sx - gr, feet - 1.0f * skinScale - gr - lift, gr * 2, gr * 2, 96, 96, 0, 0, 96, 96,
+                        Draw.withAlpha(Theme.aurora(), 0.22f * playerHover * a1));
+            }
+            renderAvatar(g, mx, my, sx, feet, skinScale, arrived ? 1 : walkDist / walkTotal, lift);
         }
         if (arrived) {
-            String nick = minecraft.getGameProfile().name();
             float na = Draw.clamp01((walkClock - 0.2f) * 2) * a1;
-            float nw = Draw.width(nick, 0.95f), lw = Draw.width("Wardrobe", 0.95f), all = nw + 10 + lw;
-            float nx = endX - all / 2, ny = feet + 8;
-            Draw.text(g, nick, nx, ny, 0.95f, Draw.withAlpha(Theme.TEXT_DIM, na));
-            Draw.text(g, "·", nx + nw + 3, ny, 0.95f, Draw.withAlpha(Theme.TEXT_MUTED, na));
-            pointer |= link(g, "wardrobe", "Wardrobe", nx + nw + 10, ny, 0.95f, mx, my, na, () -> minecraft.setScreen(new WardrobeScreen(this)));
+            // bouton Wardrobe au-dessus de la tête (et d'un halo éventuel), il monte avec le saut
+            float bh = 18, bw = Draw.width("Wardrobe", 0.9f) + bh * 1.3f;
+            float by2 = Math.max(heroY + 6, feet - 2.3f * skinScale - bh) - lift;
+            pill(g, "wardrobe", "Wardrobe", endX - bw / 2, by2, bh, false, false, mx, my, na, this::openWardrobe);
+            addHit("player", endX - pHalf, pTop, pHalf * 2, feet - pTop, this::hopToWardrobe);
+            pointer |= overPlayer;
+            String nick = minecraft.getGameProfile().name();
+            Draw.centered(g, nick, endX, feet + 8, 0.95f, Draw.withAlpha(Theme.TEXT_DIM, na));
         }
 
         // ---- rangée basse : récents (liste, la colonne la plus large), amis, bloc violet du client
@@ -532,19 +547,6 @@ public class ParanoiaTitleScreen extends Screen {
         }
     }
 
-    /** Lien texte souligné. Renvoie vrai au survol. */
-    private boolean link(GuiGraphics g, String key, String label, float x, float y, float scale, int mx, int my, float a, Runnable action) {
-        float w = Draw.width(label, scale), h = 9 * scale;
-        boolean on = mx >= x && mx <= x + w && my >= y - 1 && my <= y + h;
-        float e = hv(key, on);
-        int col = Draw.lerpColor(Theme.TEXT_DIM, Theme.TEXT, e);
-        Draw.text(g, label, x, y, scale, Draw.withAlpha(col, a));
-        Draw.rect(g, x, y + h, w, 0.8f, Draw.withAlpha(col, a));
-        focusRing(g, key, x, y - 1, w, h + 2, 2, a);
-        addHit(key, x, y - 1, w, h + 2, action);
-        return on;
-    }
-
     /** Carte « Récents » : les derniers mondes et serveurs, empilés ; état vide ou chargement à la place. */
     private void drawRecents(GuiGraphics g, float x, float y, float w, float h, int mx, int my, float a) {
         Draw.rrect(g, x, y, w, h, 14, Draw.withAlpha(Theme.TILE, a));
@@ -665,8 +667,41 @@ public class ParanoiaTitleScreen extends Screen {
         }
     }
 
-    /** Le joueur (feetY = position des pieds), tête orientée vers la souris une fois arrivé. */
-    private void renderAvatar(GuiGraphics g, int mx, int my, float cx, float feetY, float scale, float walk) {
+    // ---- joueur cliquable
+    /** Survol lissé du joueur (0..1), hauteur et vitesse du saut (pixels, pixels/s), Wardrobe à ouvrir à l'atterrissage. */
+    private float playerHover, hopY, hopV, hopClock = -1;
+
+    private void openWardrobe() {
+        minecraft.setScreen(new WardrobeScreen(this));
+    }
+
+    /** Clic sur le joueur : petit saut, le Wardrobe s'ouvre en haut du saut. */
+    private void hopToWardrobe() {
+        if (hopClock >= 0) return;
+        if (!Settings.anim()) {
+            openWardrobe();
+            return;
+        }
+        hopV = -1; // armé : la vitesse dépend de l'échelle, posée au prochain pas
+        hopClock = 0;
+    }
+
+    private void stepHop(float dt, float scale) {
+        if (hopClock < 0) return;
+        float grav = 10f * scale;
+        if (hopV == -1) hopV = (float) Math.sqrt(2 * grav * 0.22f * scale);
+        hopClock += dt;
+        hopV -= grav * dt;
+        hopY = Math.max(0, hopY + hopV * dt);
+        if (hopClock >= 0.24f) {
+            hopClock = -1;
+            hopY = hopV = 0;
+            openWardrobe();
+        }
+    }
+
+    /** Le joueur (feetY = position des pieds), tête orientée vers la souris une fois arrivé ; lift le soulève (saut, survol). */
+    private void renderAvatar(GuiGraphics g, int mx, int my, float cx, float feetY, float scale, float walk, float lift) {
         AvatarRenderState s = avatar;
         refreshSkin();
         s.skin = skin.get();
@@ -698,7 +733,8 @@ public class ParanoiaTitleScreen extends Screen {
         float targetPitch = Math.max(-28, Math.min(28, (float) -Math.toDegrees(Math.atan(dy)) * 0.6f));
         if (!entered || !arrived) targetYaw = targetPitch = 0;
         // de profil pendant la marche (vers la gauche), puis face à l'écran
-        bodyYaw = Draw.smooth(bodyYaw, arrived ? FACING : 270, 6, frameDt);
+        // au survol il se tourne vers toi
+        bodyYaw = Draw.smooth(bodyYaw, arrived ? FACING - 24 * playerHover : 270, 6, frameDt);
         headYaw = Draw.smooth(headYaw, targetYaw, 10, frameDt);
         headPitch = Draw.smooth(headPitch, targetPitch, 10, frameDt);
         s.bodyRot = bodyYaw;
@@ -710,7 +746,7 @@ public class ParanoiaTitleScreen extends Screen {
                 Draw.withAlpha(0x000000, 0.6f));
 
         float half = scale * 1.4f;
-        float centerY = feetY - 0.9f * scale;
+        float centerY = feetY - 0.9f * scale - lift;
         int x0 = Math.round(cx - half), x1 = Math.round(cx + half);
         int y0 = Math.round(centerY - half), y1 = Math.round(centerY + half);
         Quaternionf rot = new Quaternionf().rotateZ((float) Math.PI);
@@ -800,6 +836,18 @@ public class ParanoiaTitleScreen extends Screen {
     /** Dev : avancement de l'arrivée du joueur (0..1). */
     public float walkProgress() {
         return walkClock < 0 ? 0 : arrived ? 1 : walkDist / walkTotal;
+    }
+
+    private final float[] playerAt = new float[2];
+
+    /** Dev : souris sur le joueur. */
+    public void debugHoverPlayer() {
+        debugMouse(playerAt[0], playerAt[1]);
+    }
+
+    /** Dev : clic sur le joueur (saut puis Wardrobe). */
+    public void debugClickPlayer() {
+        hopToWardrobe();
     }
 
     /** Dev : position de souris simulée (fraction de l'écran). */
