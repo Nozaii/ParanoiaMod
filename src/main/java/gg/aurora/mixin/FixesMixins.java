@@ -1,6 +1,5 @@
 package gg.aurora.mixin;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import gg.aurora.Settings;
 import gg.aurora.module.Modules;
 import net.minecraft.client.gui.Gui;

@@ -11,7 +11,6 @@ import java.util.Locale;
 /** Dégradé animé d'un nametag : 1 à 4 couleurs, un mode d'animation et une vitesse. */
 public record NametagStyle(int[] colors, String mode, float speed, boolean logo) {
     public static final String[] MODES = {"static", "scroll", "pulse", "wave"};
-    public static final String[] MODE_LABELS = {"Static", "Scrolling", "Pulse", "Wave"};
 
     public record Preset(String name, String colors) {}
 
@@ -80,13 +79,7 @@ public record NametagStyle(int[] colors, String mode, float speed, boolean logo)
         if (colors.length == 1) return colors[0];
         u = Math.max(0f, Math.min(1f, u)) * (colors.length - 1);
         int i = Math.min(colors.length - 2, (int) Math.floor(u));
-        return lerp(colors[i], colors[i + 1], u - i);
-    }
-
-    private static int lerp(int a, int b, float t) {
-        int ar = a >> 16 & 255, ag = a >> 8 & 255, ab = a & 255;
-        int br = b >> 16 & 255, bg = b >> 8 & 255, bb = b & 255;
-        return (Math.round(ar + (br - ar) * t) << 16) | (Math.round(ag + (bg - ag) * t) << 8) | Math.round(ab + (bb - ab) * t);
+        return gg.aurora.ui.Draw.lerpColor(colors[i], colors[i + 1], u - i);
     }
 
     public JsonObject toJson() {

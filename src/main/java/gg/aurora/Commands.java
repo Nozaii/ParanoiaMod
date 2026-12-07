@@ -2,8 +2,6 @@ package gg.aurora;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
-import gg.aurora.ui.AuroraScreen;
-import gg.aurora.ui.FriendsScreen;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -60,6 +58,17 @@ final class Commands {
                     String name = StringArgumentType.getString(c, "pseudo");
                     Friends.add(name, err -> reply(c.getSource(), err == null ? "Request sent to " + name : err,
                             err == null ? 0x5EE6A8 : 0xF2545B));
+                    return 1;
+                })))
+                .then(literal("joinworld").then(argument("pseudo", StringArgumentType.word()).executes(c -> {
+                    String name = StringArgumentType.getString(c, "pseudo");
+                    var host = Host.findHost(name);
+                    if (host == null) {
+                        reply(c.getSource(), "No invite from this player", 0xF2545B);
+                        return 0;
+                    }
+                    // la commande tourne pendant le traitement du chat : on quitte le monde au tick suivant
+                    Minecraft.getInstance().execute(() -> Host.join(host));
                     return 1;
                 })))
                 .then(literal("accept").then(argument("pseudo", StringArgumentType.word()).executes(c -> {

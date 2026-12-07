@@ -1,5 +1,9 @@
 package gg.aurora.render;
 
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -73,6 +77,26 @@ public final class FxRender {
         }
         return MIRROR.computeIfAbsent(texture, t -> RenderTypeInvoker.aurora$create("aurora_mirror",
                 RenderSetup.builder(mirror).withTexture("Sampler0", t).sortOnUpload().createRenderSetup()));
+    }
+
+    /** Sommet plein feu (lumière max, sans overlay) des effets. */
+    public static void vertex(VertexConsumer vc, Matrix4f m, float x, float y, float z, float u, float v, int col) {
+        vc.addVertex(m, x, y, z).setColor(col).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(0, 1, 0);
+    }
+
+    /** Quad face caméra (r, u : axes droite et haut de la caméra), demi-largeur w, demi-hauteur h. */
+    public static void quad(VertexConsumer vc, Matrix4f m, Vector3f r, Vector3f u, float x, float y, float z, float w, float h, int col) {
+        float rx = r.x * w, ry = r.y * w, rz = r.z * w, ux = u.x * h, uy = u.y * h, uz = u.z * h;
+        vertex(vc, m, x - rx - ux, y - ry - uy, z - rz - uz, 0, 1, col);
+        vertex(vc, m, x + rx - ux, y + ry - uy, z + rz - uz, 1, 1, col);
+        vertex(vc, m, x + rx + ux, y + ry + uy, z + rz + uz, 1, 0, col);
+        vertex(vc, m, x - rx + ux, y - ry + uy, z - rz + uz, 0, 0, col);
+    }
+
+    /** Sprite carré face caméra, opacité a (0..1) ; rien si invisible. */
+    public static void sprite(VertexConsumer vc, Matrix4f m, Vector3f r, Vector3f u, float x, float y, float z, float s, int rgb, float a) {
+        if (a <= 0.004f) return;
+        quad(vc, m, r, u, x, y, z, s, s, (Math.min(255, Math.round(a * 255)) << 24) | (rgb & 0xFFFFFF));
     }
 
     /** Type de rendu additif pour une texture (blanche pour la géométrie, halo doux pour le bloom). */

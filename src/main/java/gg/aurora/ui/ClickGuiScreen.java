@@ -51,6 +51,7 @@ public class ClickGuiScreen extends Screen {
     private static final net.minecraft.resources.Identifier EMBLEM = Draw.tex("ui/title_logo");
     private static final String[] FILTERS = {"All", "Enabled", "Favorites", "Heavy"};
     private static final String[] PRESETS = {"Quality", "Balanced", "High FPS"};
+    private static final String[] QUALITY = {"high", "balanced", "performance"};
 
     /** Modules d'optimisation (le reste des catégories se répartit entre cosmétique et confort). */
     private static final Set<String> OPTIM = Set.of("optimizer", "smooth_scroll", "hud_cache", "smart_culling", "adaptive_detail", "menu_fps", "adaptive_mode",
@@ -203,14 +204,22 @@ public class ClickGuiScreen extends Screen {
         return Tab.CONFORT;
     }
 
+    private static String favKey;
+    private static Set<String> favSet = Set.of();
+
+    /** Read several times a frame: re-parsed only when the setting string changes. */
     private static Set<String> favorites() {
-        Set<String> s = new LinkedHashSet<>();
-        for (String id : Settings.favorites.split(",")) if (!id.isBlank()) s.add(id);
-        return s;
+        if (!Settings.favorites.equals(favKey)) {
+            Set<String> s = new LinkedHashSet<>();
+            for (String id : Settings.favorites.split(",")) if (!id.isBlank()) s.add(id);
+            favSet = s;
+            favKey = Settings.favorites;
+        }
+        return favSet;
     }
 
     private static void setFavorite(String id, boolean on) {
-        Set<String> s = favorites();
+        Set<String> s = new LinkedHashSet<>(favorites());
         if (on) s.add(id);
         else s.remove(id);
         Settings.favorites = String.join(",", s);
@@ -286,10 +295,10 @@ public class ClickGuiScreen extends Screen {
 
     // ===================================================================== animation
 
-    /** 0 → 1 à l'ouverture, 1 → 0 à la fermeture. */
     /** Outil de dev : progression figée pour les captures (-1 = normal). */
     public static float devProgress = -1;
 
+    /** 0 → 1 à l'ouverture, 1 → 0 à la fermeture. */
     private float progress() {
         if (devProgress >= 0) return devProgress;
         if (WorldPanel.hosted == this) return closing ? 0 : 1; // dans le monde : pas d'arrivée à l'écran
@@ -304,10 +313,10 @@ public class ClickGuiScreen extends Screen {
         return Settings.menuAnim == 3;
     }
 
-    /** Entrée du contenu après un changement de vue : fondu + 6 unités de montée, 180 ms. */
     /** Sens de l'entrée du contenu : 1 = il monte (élément plus bas choisi), -1 = il descend. */
     private float contentDir = 1;
 
+    /** Entrée du contenu après un changement de vue : fondu + 6 unités de montée, 180 ms. */
     private float contentIn() {
         if (!Settings.anim()) return 1;
         return Draw.easeOutCubic((System.nanoTime() - contentShownAt) / (0.18e9f / Settings.animFactor()));
@@ -383,7 +392,8 @@ public class ClickGuiScreen extends Screen {
             boolean see = inWorld();
             if (p >= 1 || flat) Draw.glow(g, px, py + 10, pw, ph, 24, Draw.withAlpha(0x000000, (see ? 0.3f : 0.6f) * a));
             // surface pleine (DA Paranoia) : en jeu, à peine translucide, le texte garde son contraste sur un monde clair
-            Draw.rrect(g, px, py, pw, ph, 10, Draw.withAlpha(Theme.PANEL, (see ? 0.92f : 0.98f) * a));        }
+            Draw.rrect(g, px, py, pw, ph, 10, Draw.withAlpha(Theme.PANEL, (see ? 0.92f : 0.98f) * a));
+        }
         Draw.ring(g, px, py, pw, ph, 10, Draw.withAlpha(0xFFFFFF, (inWorld() ? 0.16f : 0.10f) * a));
         drawHeader(g, mx, my, a);
         drawSidebar(g, mx, my, a);
@@ -599,17 +609,16 @@ public class ClickGuiScreen extends Screen {
             Draw.centered(g, "×", sx + sw - 6.5f, y + 2.8f, 0.95f, Draw.withAlpha(xh ? Theme.TEXT : Theme.TEXT_DIM, a));
         }
 
-        // tiroir : la grille lui laisse la place
+        // réglages du module : page entière qui glisse par-dessus la grille
         drawer.update(frameDt, selected != null ? 1 : 0);
         float d = Draw.clamp01(drawer.value);
         gridY = y + 20;
         gridH = py + ph - FOOTER - 4 - gridY;
-        float gw = cw - (drawerW + 8) * d;
-        drawGrid(g, mx, my, cx, gw, a);
+        drawerW = cw;
+        if (d < 0.99f) drawGrid(g, mx, my, cx, cw, a * (1 - d));
         if (d > 0.01f) {
-            drawerX = cx + cw - drawerW * d + (drawerW + 8) * 0; // glisse depuis le bord droit
-            drawerX = cx + cw - drawerW + drawerW * (1 - d);
-            g.enableScissor((int) (cx + gw + 4), (int) gridY - 2, (int) Math.ceil(cx + cw + 1), (int) Math.ceil(gridY + gridH + 2));
+            drawerX = cx + cw * (1 - d) * 0.25f;
+            g.enableScissor((int) cx - 1, (int) gridY - 2, (int) Math.ceil(cx + cw + 1), (int) Math.ceil(gridY + gridH + 2));
             drawDrawer(g, mx, my, drawerX, gridY - 1, drawerW, gridH + 1, a * Math.min(1, d * 1.5f));
             g.disableScissor();
         }
@@ -744,7 +753,7 @@ public class ClickGuiScreen extends Screen {
             int lc = low < fps * 0.3f ? 0xF2545B : Theme.TEXT_DIM;
             Draw.text(g, l, x + 44 + fw, y + 23, 0.72f, Draw.withAlpha(lc, a));
         }
-        Draw.text(g, "Boost: " + (Boost.active ? "on" : "off") + "  ·  cosmetics " + new String[]{"high", "balanced", "performance"}[Math.max(0, Math.min(2, Settings.cosmeticQuality))],
+        Draw.text(g, "Boost: " + (Boost.active ? "on" : "off") + "  ·  cosmetics " + QUALITY[Math.max(0, Math.min(2, Settings.cosmeticQuality))],
                 x + 10, y + 36, 0.62f, Draw.withAlpha(Theme.TEXT_MUTED, a));
         benchX = x + w - benchW - 10;
         benchY = y + 15;
@@ -970,7 +979,10 @@ public class ClickGuiScreen extends Screen {
                 query = "";
                 searchFocus = false;
                 contentShownAt = System.nanoTime();
-            } else searchFocus = true;
+            } else {
+                searchFocus = true;
+                if (selected != null) select(null, false); // la page cache la grille : chercher la referme
+            }
             return true;
         }
         searchFocus = false;
@@ -1032,7 +1044,10 @@ public class ClickGuiScreen extends Screen {
         mx /= zoom;
         my /= zoom;
         if (page != null) return page.mouseScrolled(mx, my, sx, sy);
-        if (settingsView) return settingsPanel.scroll(mx, my, sy) || true;
+        if (settingsView) {
+            settingsPanel.scroll(mx, my, sy);
+            return true;
+        }
         if (selected != null && detail.scroll(mx, my, sy)) return true;
         if (inside(mx, my, cx, gridY, gridW, gridH)) {
             gridTarget -= (float) sy * 30;
@@ -1087,7 +1102,7 @@ public class ClickGuiScreen extends Screen {
                 return true;
             }
             // RShift ferme toujours le menu ; Échap sans champ actif revient aux modules
-            if (!esc && key != GLFW.GLFW_KEY_RIGHT_SHIFT && !(page.typing() && key == GLFW.GLFW_KEY_RIGHT_SHIFT) && page.keyPressed(event)) return true;
+            if (!esc && key != GLFW.GLFW_KEY_RIGHT_SHIFT && page.keyPressed(event)) return true;
         }
         if (settingsView && (settingsPanel.focused() != null || Rows.KeyBind.listening != null) && settingsPanel.keyPressed(key, event.modifiers())) return true;
         if (!settingsView && detail.keyPressed(key, event.modifiers())) return true;

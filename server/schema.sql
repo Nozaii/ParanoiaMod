@@ -76,3 +76,13 @@ CREATE TABLE IF NOT EXISTS pack_likes (pack TEXT NOT NULL, user TEXT NOT NULL, P
 CREATE TABLE IF NOT EXISTS pack_views (pack TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (pack, user));
 CREATE TABLE IF NOT EXISTS pack_downloads (pack TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (pack, user));
 CREATE TABLE IF NOT EXISTS pack_reports (pack TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (pack, user));
+
+-- invitations dans un monde solo hébergé (src/host.js), effacées quand l'hôte ferme son monde
+CREATE TABLE IF NOT EXISTS invites (
+  host TEXT NOT NULL,
+  guest TEXT NOT NULL,
+  address TEXT NOT NULL,           -- adresse e4mc du monde
+  created INTEGER NOT NULL,
+  PRIMARY KEY (host, guest)
+);
+CREATE INDEX IF NOT EXISTS invites_guest ON invites(guest);

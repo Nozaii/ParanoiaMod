@@ -7,6 +7,8 @@
   "client": [
     "SmoothFontMixins$Atlas",
     "SmoothFontMixins$Glyph",
+    "E4mcDomainMixin",
+    "E4mcNestedMixin",
     "AbstractClientPlayerMixin",
     "GameRendererMixin",
     "OptionInstanceAccessor",
@@ -24,6 +26,7 @@
     "LevelMixin",
     "ParticleEngineMixin",
     "EntityRenderDispatcherMixin",
+    "FriendGlowStateMixin",
     "WaterFogEnvironmentMixin",
     "ScreenEffectRendererMixin",
     "TotemActivationMixin",
@@ -82,7 +85,8 @@
     "MiniSkinMixin",
     "MiniHeadMixin",
     "ConsumableMixins$Living",
-    "ConsumableMixins$Local"
+    "ConsumableMixins$Local",
+    "BorderlessMixin"
   ],
   "injectors": {
     "defaultRequire": 1

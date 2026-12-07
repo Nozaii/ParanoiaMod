@@ -197,8 +197,7 @@ public class AuroraScreen extends Screen {
         if (searching) {
             searchBox.target(panelX, panelY, PANEL_W, panelH, 1);
         } else {
-            float bx = barX(1);
-            searchBox.target(bx, barY.value, BTN_W, BTN_H, 0);
+            searchBox.target(barX(1), barY.value, BTN_W, BTN_H, 0);
         }
     }
 
@@ -440,7 +439,7 @@ public class AuroraScreen extends Screen {
             float rx = innerX + (1 - re) * 18;
             // en-tête de groupe au-dessus du premier module du groupe
             if (!searching && (i == 0 || !mods.get(i - 1).group.equals(m.group))) {
-                String gname = m.group.toUpperCase(java.util.Locale.ROOT);
+                String gname = m.group.toUpperCase(Locale.ROOT);
                 float hy = ry - HEAD_H + 3.5f;
                 Draw.text(g, gname, rx + 2, hy, 0.68f, Draw.withAlpha(Theme.accent(), 0.95f * ra));
                 float lx = rx + 6 + Draw.width(gname, 0.68f);
@@ -597,7 +596,7 @@ public class AuroraScreen extends Screen {
 
     private void openSettings(Module m) {
         modalModule = m;
-        java.util.List<Rows.Row> rows = new java.util.ArrayList<>();
+        List<Rows.Row> rows = new ArrayList<>();
         // widgets du HUD : aperçu en direct en haut des réglages
         if (m instanceof gg.aurora.module.HudModule h) rows.add(new HudPreviewRow(h));
         rows.addAll(m.settings());
@@ -725,15 +724,6 @@ public class AuroraScreen extends Screen {
         openCategory(c);
     }
 
-    public void debugSkip() {
-        contentDelay = -10;
-    }
-
-    public void debugSearch(String q) {
-        openSearch();
-        query = q;
-    }
-
     private void goHome() {
         selected = null;
         searching = false;
@@ -841,17 +831,15 @@ public class AuroraScreen extends Screen {
                     if (my >= ry && my < ry + ROW_H) idx = i;
                 }
                 if (idx >= 0) {
-                    {
-                        Module m = mods.get(idx);
-                        float[] gr = gearRects.get(m);
-                        if (m.hasSettings() && gr != null && inside(mx, my, gr[0] - 2, gr[1] - 2, gr[2] + 4, gr[3] + 4)) {
-                            openSettings(m);
-                            return true;
-                        }
-                        m.toggle();
-                        click(m.enabled ? 1.25f : 0.85f);
-                        Config.save();
+                    Module m = mods.get(idx);
+                    float[] gr = gearRects.get(m);
+                    if (m.hasSettings() && gr != null && inside(mx, my, gr[0] - 2, gr[1] - 2, gr[2] + 4, gr[3] + 4)) {
+                        openSettings(m);
+                        return true;
                     }
+                    m.toggle();
+                    click(m.enabled ? 1.25f : 0.85f);
+                    Config.save();
                 }
             }
             return true;
@@ -863,7 +851,10 @@ public class AuroraScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        if (modalModule != null) return modalRows.scroll(mx, my, sy) || true;
+        if (modalModule != null) {
+            modalRows.scroll(mx, my, sy);
+            return true;
+        }
         if (open()) {
             scrollTarget -= (float) sy * (ROW_H + ROW_GAP) * 1.6f;
             return true;

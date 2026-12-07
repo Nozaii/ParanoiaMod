@@ -25,11 +25,6 @@ public final class AuroraBackground {
         return sinking && rise[0].value < 0.02f && veil.value < 0.05f;
     }
 
-    /** Avancement de la montée (0..1), sert à enchaîner l'apparition du contenu. */
-    public float riseProgress() {
-        return Draw.clamp01(rise[2].value);
-    }
-
     /** Montagnes instantanément en place (retour d'un sous-écran). */
     public void skipIntro() {
         for (Spring s : rise) s.set(1);

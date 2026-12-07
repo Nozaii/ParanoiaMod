@@ -27,12 +27,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -462,7 +460,15 @@ public final class Friends {
                     MESSAGE_IDS.put(msg, m.get("id").getAsLong());
                     fresh.add(msg);
                 }
-                mc.execute(() -> apply(fr, in, out, fresh));
+                Map<UUID, Host.Invite> inv = new HashMap<>();
+                if (o.has("invites")) for (JsonElement e : o.getAsJsonArray("invites")) {
+                    JsonObject i = e.getAsJsonObject();
+                    inv.put(uuid(i.get("uuid").getAsString()), new Host.Invite(i.get("name").getAsString(), i.get("address").getAsString()));
+                }
+                mc.execute(() -> {
+                    apply(fr, in, out, fresh);
+                    Host.receive(inv);
+                });
                 connected = true;
                 status = "Connected";
                 PlayerPages.reportSkin();

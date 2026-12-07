@@ -17,8 +17,6 @@ import java.util.Map;
 
 import static gg.aurora.cosmetic.Mesh.argb;
 import static gg.aurora.cosmetic.Mesh.lerp;
-import static gg.aurora.cosmetic.Mesh.v;
-
 /**
  * Familiers : méduse translucide en 3D qui flotte près de l'épaule. Cloche qui se contracte en
  * pulsant (nervures et bord lumineux), tentacules et bras oraux qui ondulent et traînent derrière

@@ -96,12 +96,6 @@ public final class PlayerPages {
             return error != null;
         }
 
-        public Badge titleBadge() {
-            if (look == null || look.title() == null) return null;
-            for (Badge b : badges) if (b.id().equals(look.title())) return b;
-            return null;
-        }
-
         public int poseIndex() {
             for (int i = 0; i < POSES.length; i++) if (POSES[i].equals(pose)) return i;
             return 0;

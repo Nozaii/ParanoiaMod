@@ -3,7 +3,6 @@ package gg.aurora;
 import com.mojang.blaze3d.platform.InputConstants;
 import gg.aurora.module.HudModule;
 import gg.aurora.module.Modules;
-import gg.aurora.ui.AuroraScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -114,6 +113,7 @@ public class AuroraClient implements ClientModInitializer {
             long tickT = Prof.start();
             if (!optionsSynced) {
                 Modules.syncVanillaOptions();
+                Borderless.init(mc);
                 optionsSynced = true;
             }
             while (menuKey.consumeClick()) {
@@ -132,6 +132,7 @@ public class AuroraClient implements ClientModInitializer {
             gg.aurora.nametag.NametagSync.tick(mc);
             Friends.tick(mc);
             if (!keysChecked) fixUnboundKeys(mc);
+            Host.tick(mc);
             gg.aurora.cosmetic.Cosmetics.tick(mc);
             gg.aurora.cosmetic.HitSlashes.tick(mc);
             gg.aurora.waypoint.Waypoints.tick(mc);
