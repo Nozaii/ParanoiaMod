@@ -146,12 +146,11 @@ public final class Settings {
     public static boolean pingSound = true;
     public static int pingSeconds = 8;
 
-    // Rendu : upscaling
-    public static int perfProfile = 1;
     /** Boost : niveau (0 léger, 1 fort, 2 extrême), activation auto sous un seuil de FPS. */
     public static int boostLevel = 1;
     public static boolean boostAuto = false;
-    public static int boostThreshold = 60;       // index dans PerfProfiles.NAMES
+    public static int boostThreshold = 60;       // FPS sous lesquels le Boost auto s'active (après 8 s)
+    // Rendu : upscaling
     public static int upscaler = 0;          // 0 = désactivé, 1 = FSR 1.0
     public static int fsrQuality = 1;        // index dans Upscaler.QUALITIES
     public static float fsrSharpness = 0.8f; // 0 .. 1
