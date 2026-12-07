@@ -72,6 +72,30 @@ public final class Draw {
         nine(g, FILL, 64, 24, x, y, w, h, r, argb);
     }
 
+    private static Identifier fillInverse;
+
+    /**
+     * Coins extérieurs d'un rectangle arrondi, pleins de la couleur argb : posés par-dessus une image carrée,
+     * ils l'arrondissent comme {@link #rrect} (même anticrénelage) sur un fond de cette couleur.
+     */
+    public static void cornerMask(GuiGraphics g, float x, float y, float w, float h, float r, int argb) {
+        if (fillInverse == null) {
+            try (var in = Minecraft.getInstance().getResourceManager().open(FILL)) {
+                var img = com.mojang.blaze3d.platform.NativeImage.read(in);
+                for (int py = 0; py < img.getHeight(); py++)
+                    for (int px = 0; px < img.getWidth(); px++) {
+                        int a = 255 - (img.getPixel(px, py) >>> 24);
+                        img.setPixel(px, py, (a << 24) | 0xFFFFFF);
+                    }
+                fillInverse = Identifier.fromNamespaceAndPath("aurora", "ui/fill_inverse");
+                Minecraft.getInstance().getTextureManager().register(fillInverse, new gg.aurora.render.SmoothTexture(() -> "Paranoia fill inverse", img));
+            } catch (java.io.IOException e) {
+                return;
+            }
+        }
+        nine(g, fillInverse, 64, 24, x, y, w, h, r, argb, true);
+    }
+
     /** Sharp rectangle snapped to real pixels. */
     public static void rect(GuiGraphics g, float x, float y, float w, float h, int argb) {
         push(g);
@@ -135,6 +159,10 @@ public final class Draw {
     }
 
     private static void nine(GuiGraphics g, Identifier tex, int size, int corner, float x, float y, float w, float h, float r, int argb) {
+        nine(g, tex, size, corner, x, y, w, h, r, argb, false);
+    }
+
+    private static void nine(GuiGraphics g, Identifier tex, int size, int corner, float x, float y, float w, float h, float r, int argb, boolean cornersOnly) {
         if ((argb >>> 24) == 0 || w <= 0 || h <= 0) return;
         if (square > 0 && tex != GLOW) r = 0.01f;
         else if (tex != GLOW && r < Math.min(w, h) / 2 - 0.75f) r = Math.max(1f, r * radiusScale);
@@ -150,6 +178,10 @@ public final class Draw {
         blit(g, tex, X + W - R, Y, R, R, size - corner, 0, corner, corner, size, argb);
         blit(g, tex, X, Y + H - R, R, R, 0, size - corner, corner, corner, size, argb);
         blit(g, tex, X + W - R, Y + H - R, R, R, size - corner, size - corner, corner, corner, size, argb);
+        if (cornersOnly) {
+            g.pose().popMatrix();
+            return;
+        }
         // bords
         if (innerW > 0) {
             blit(g, tex, X + R, Y, innerW, R, corner, 0, mid, corner, size, argb);

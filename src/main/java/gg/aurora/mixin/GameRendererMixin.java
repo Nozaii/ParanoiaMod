@@ -15,6 +15,10 @@ public class GameRendererMixin {
     //? if <26.2 {
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void aurora$zoom(Camera camera, float partialTick, boolean useFovSetting, CallbackInfoReturnable<Float> cir) {
+        if (useFovSetting && gg.aurora.LastPlace.capturing()) {
+            cir.setReturnValue(gg.aurora.LastPlace.fov(0));
+            return;
+        }
         if (useFovSetting) cir.setReturnValue(gg.aurora.module.VisualModules.fov(cir.getReturnValueF()));
         // le zoom ne touche que la vue du monde (useFovSetting), pas la main
         if (!useFovSetting) return;
@@ -29,6 +33,12 @@ public class GameRendererMixin {
     private org.joml.Matrix4f aurora$captureProjection(org.joml.Matrix4f m) {
         gg.aurora.waypoint.Projector.capture(m);
         return m;
+    }
+
+    /** Plan extérieur du menu principal : pas de main dans l'image. */
+    @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true, require = 0)
+    private void aurora$lastPlaceNoHand(CallbackInfo ci) {
+        if (gg.aurora.LastPlace.capturing()) ci.cancel();
     }
 
     @Inject(method = "bobHurt", at = @At("HEAD"), cancellable = true)

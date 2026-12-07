@@ -132,6 +132,7 @@ public class AuroraClient implements ClientModInitializer {
             gg.aurora.nametag.NametagSync.tick(mc);
             Friends.tick(mc);
             Host.tick(mc);
+            LastPlace.tick(mc);
             gg.aurora.cosmetic.Cosmetics.tick(mc);
             gg.aurora.cosmetic.HitSlashes.tick(mc);
             gg.aurora.waypoint.Waypoints.tick(mc);

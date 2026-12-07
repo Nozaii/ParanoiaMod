@@ -41,8 +41,17 @@ public final class DevWorld {
         tick++;
         var p = mc.player;
         mc.getFramerateLimitTracker().onInputReceived();
+        if (Boolean.getBoolean("aurora.devplace")) { // menu principal : capture du dernier endroit (pause), retour au titre
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "worldborder set 1000000"); cmd(mc, "spreadplayers " + System.getProperty("aurora.devplacexz", "4000 4000") + " 0 20 false @a"); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); p.setXRot(5); }
+            if (tick == 400) mc.pauseGame(false);
+            if (tick == 440) { Settings.menuAnim = 0; mc.disconnectFromWorld(net.minecraft.network.chat.Component.literal("devplace")); }
+            if (tick == 500) mc.setScreen(new gg.aurora.ui.ParanoiaTitleScreen());
+            if (tick == 540) shot(mc, "devplace_title");
+            if (tick == 560) { Settings.menuAnim = 2; mc.stop(); }
+            return;
+        }
         if (Boolean.getBoolean("aurora.devwpui")) { // waypoints menu: folders, tabs, square look
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear"); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
                 p.setYRot(0); p.setXRot(10);
                 gg.aurora.waypoint.Waypoints.LIST.removeIf(w -> w.name.startsWith("Dev "));
                 gg.aurora.waypoint.Waypoints.FOLDERS.removeIf(f -> f.name.startsWith("Dev "));
@@ -80,7 +89,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devping")) { // pings (item, danger, remote, off-screen), wheel, waypoint labels, settings
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "gamemode creative @p"); cmd(mc, "kill @e[type=item]");
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "gamemode creative @p"); cmd(mc, "kill @e[type=item]");
                 setCosmetics(false); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
                 p.setYRot(0); p.setXRot(18); }
             if (tick == 30) {
@@ -145,7 +154,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devsat")) { // saturation (contours dorés, aperçu) puis élytres d'une cape importée
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "spreadplayers 60 60 0 1 false @p"); cmd(mc, "gamemode survival @p");
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "spreadplayers 60 60 0 1 false @p"); cmd(mc, "gamemode survival @p");
                 setCosmetics(false); Settings.back = ""; Settings.pet = ""; gg.aurora.module.NewModules.SATURATION.enabled = true;
                 cmd(mc, "effect clear @p"); cmd(mc, "effect give @p hunger 6 255 true"); cmd(mc, "item replace entity @p weapon.mainhand with golden_apple 5");
                 mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); }
@@ -170,7 +179,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devshulker")) { // tooltip de shulker : vue regroupée puis boîte entière
-            if (tick == 20) { cmd(mc, "time set 6000"); setCosmetics(false); gg.aurora.module.ShulkerViewer.MODULE.enabled = true; }
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); setCosmetics(false); gg.aurora.module.ShulkerViewer.MODULE.enabled = true; }
             // -Daurora.devshulkers=black,blue,... : one compact capture per box colour (« none » = plain box)
             String[] colors = System.getProperty("aurora.devshulkers", "").isBlank() ? null : System.getProperty("aurora.devshulkers").split(",");
             if (colors != null) {
@@ -213,7 +222,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devpage")) { // page de joueur : lecture, édition, Discord, contre un serveur local (-Daurora.api)
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear"); setCosmetics(false);
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); setCosmetics(false);
                 String api = System.getProperty("aurora.api", ""); if (!api.isEmpty()) Settings.apiUrl = api;
                 mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); gg.aurora.Friends.sync(true); }
             if (tick == 30) cmd(mc, "execute as @p at @s run tp @s ~ ~ ~ 0 10");
@@ -241,7 +250,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devnew")) { // bouton pause vanilla, HUD sans barres, éditeur HUD, Pictures, pages intégrées
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear"); setCosmetics(false);
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); setCosmetics(false);
                 mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
                 int n = 0; for (var h : gg.aurora.module.Modules.hudModules()) { if (n++ < 5) h.enabled = true; } }
             if (tick == 30) cmd(mc, "execute as @p at @s run tp @s ~ ~ ~ 0 10");
@@ -271,7 +280,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devgui")) { // nouveau menu : grille, tiroir, filtres, vue réglages
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear"); setCosmetics(false);
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); setCosmetics(false);
                 mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); }
             if (tick == 30) cmd(mc, "execute as @p at @s run tp @s ~ ~ ~ 0 10");
             if (tick == 40) { var gui = new gg.aurora.ui.ClickGuiScreen(); gui.debugTab(0); mc.setScreen(gui); }
@@ -292,7 +301,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devmini")) { // végétation masquée, interrupteurs de cosmétiques, mini skin équipé
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "spreadplayers 60 60 0 1 false @p");
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "spreadplayers 60 60 0 1 false @p");
                 setCosmetics(false); Settings.pet = ""; Settings.wings = "angel"; Settings.back = "katana";
                 mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); }
             if (tick == 30) { cmd(mc, "execute as @p at @s run tp @s ~ ~ ~ 0 25");
@@ -327,7 +336,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devback")) { // objets de dos, dragon, mini skin
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "spreadplayers 60 60 0 1 false @p");
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "spreadplayers 60 60 0 1 false @p");
                 setCosmetics(false); Settings.back = "guitare"; Settings.pet = "";
                 mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); }
             if (tick == 30) cmd(mc, "execute as @p at @s run tp @s ~ ~ ~ 20 20");
@@ -475,7 +484,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devshader")) {
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "execute as @p at @s run tp @s ~ ~ ~ 0 5");
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "execute as @p at @s run tp @s ~ ~ ~ 0 5");
                 gg.aurora.module.WorldModules.WEATHER.enabled = false; }
             if (tick == 40) { Settings.worldMenu = true; mc.setScreen(new gg.aurora.ui.ClickGuiScreen()); }
             if (tick == 70) shot(mc, "sh_panel");
@@ -851,7 +860,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devui")) {
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear");
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear");
                 cmd(mc, "effect give @p speed 300 1"); cmd(mc, "effect give @p strength 200 0"); cmd(mc, "effect give @p fire_resistance 90 0");
                 cmd(mc, "item replace entity @p armor.head with diamond_helmet"); cmd(mc, "item replace entity @p armor.chest with netherite_chestplate");
                 cmd(mc, "item replace entity @p armor.feet with golden_boots"); cmd(mc, "give @p golden_apple 12"); cmd(mc, "give @p ender_pearl 16");
@@ -872,7 +881,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devpacks")) {
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "item replace entity @p weapon.mainhand with diamond_sword");
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "item replace entity @p weapon.mainhand with diamond_sword");
                 Settings.itemPacks = "cat:swords=TestRouge.zip"; mc.reloadResourcePacks(); }
             if (tick == 120) shot(mc, "pack_sword");
             if (tick == 125) mc.setScreen(new gg.aurora.ui.ItemPacksScreen(new net.minecraft.client.gui.screens.TitleScreen(), null));
@@ -881,7 +890,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devbench")) { // tout coupé, en l'air : coût fixe du mod
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "execute as @p at @s run tp @s ~ 300 ~ 0 -30");
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "execute as @p at @s run tp @s ~ 300 ~ 0 -30");
                 for (var m : gg.aurora.module.Modules.ALL) if (!(m instanceof gg.aurora.module.HudModule)) m.enabled = false;
                 setCosmetics(false); Settings.worldMenu = false; }
             if (tick == 70) shot(mc, "hud_cache");
@@ -890,7 +899,7 @@ public final class DevWorld {
             return;
         }
         if (Boolean.getBoolean("aurora.devhold")) { // longues poses pour captures d'écran externes (VulkanMod)
-            if (tick == 20) { cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "execute as @p at @s run tp @s ~ ~ ~ 0 0"); }
+            if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "execute as @p at @s run tp @s ~ ~ ~ 0 0"); }
             if (tick == 30) { Settings.worldMenu = true; mc.setScreen(new gg.aurora.ui.ClickGuiScreen()); }
             if (tick == 330) { gg.aurora.ui.WorldPanel.close(); cmd(mc, "weather rain"); gg.aurora.module.WorldModules.WEATHER.enabled = false;
                 gg.aurora.module.VisualModules.MIRROR.enabled = true; gg.aurora.module.VisualModules.MIRROR.set("puddles", true);
