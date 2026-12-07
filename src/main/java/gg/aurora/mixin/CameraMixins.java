@@ -25,34 +25,19 @@ public final class CameraMixins {
     }
 
     @Mixin(Camera.class)
-    public abstract static class Rotation {
+    public static class Rotation {
         //? if >=26.2 {
         /*// 26.2+ : le champ de vision du monde est calculé par la caméra (la main a son propre calcul)
         @Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
         private void aurora$zoom(float partialTick, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Float> cir) {
             float fov = gg.aurora.module.VisualModules.fov(cir.getReturnValueF()) * Modules.zoomFactor();
-            cir.setReturnValue(gg.aurora.LastPlace.fov(fov));
+            cir.setReturnValue(fov);
         }
 
         private static final String SETUP = "alignWithEntity";
         *///?} else {
         private static final String SETUP = "setup";
         //?}
-
-        @org.spongepowered.asm.mixin.Shadow
-        protected abstract void setRotation(float yaw, float pitch);
-
-        @org.spongepowered.asm.mixin.Shadow
-        protected abstract void setPosition(double x, double y, double z);
-
-        /** Plan extérieur du menu principal (LastPlace) : caméra posée dans le ciel le temps de la capture. */
-        @Inject(method = SETUP, at = @At("TAIL"))
-        private void aurora$lastPlace(CallbackInfo ci) {
-            double[] c = gg.aurora.LastPlace.camera();
-            if (c == null) return;
-            setRotation((float) c[3], (float) c[4]);
-            setPosition(c[0], c[1], c[2]);
-        }
 
         @ModifyArg(method = SETUP, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"), index = 0)
         private float aurora$yaw(float yaw) {

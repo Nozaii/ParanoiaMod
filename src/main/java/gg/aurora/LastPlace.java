@@ -3,13 +3,10 @@ package gg.aurora;
 import com.mojang.blaze3d.platform.NativeImage;
 import gg.aurora.render.SmoothTexture;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
-import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
@@ -17,6 +14,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,10 +27,9 @@ import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 
 /**
- * Dernier endroit de chaque monde / serveur, vu de l'extérieur : en ouvrant le menu pause, un plan large est rendu
- * depuis le ciel derrière le joueur (sans HUD, main ni contour de bloc). Le menu principal l'affiche en fond de la
- * carte « Jouer ».
- * Fichiers dans config/aurora/places : une image et ses infos (dimension, coordonnées) par partie, 12 au plus.
+ * Souvenirs de partie pour le menu principal : pendant que le joueur joue, une vue du monde (sans HUD ni main)
+ * est enregistrée chaque minute, les {@value #SLOTS} plus récentes par monde ou serveur. Une fois déconnecté,
+ * la carte « Jouer » du menu les fait défiler. Fichiers dans config/aurora/places.
  */
 public final class LastPlace {
     private LastPlace() {}
@@ -43,22 +40,23 @@ public final class LastPlace {
         t.setDaemon(true);
         return t;
     });
-    private static final int KEEP = 12;
-    /** Plan large : format de la carte du menu, champ vertical serré pour limiter la déformation sur les bords. */
-    private static final int SHOT_W = 2048, SHOT_H = 512;
-    private static final float SHOT_FOV = 42;
-    /** Images rendues avant la capture : laisse au moteur le temps de voir et préparer les sections depuis le ciel. */
-    private static final int WARM_FRAMES = 6;
+    /** Première vue peu après l'arrivée (le monde a fini de charger), puis une par minute de jeu. */
+    private static final long FIRST_MS = 8_000, PERIOD_MS = Long.getLong("aurora.placeperiod", 60_000);
+    /** Vues gardées par partie, et parties gardées au total. */
+    private static final int SLOTS = 6, KEEP_GAMES = 12;
 
-    private static boolean pauseShot;
-    /** Caméra du plan en cours : x, y, z, lacet, tangage ; null hors capture. */
-    private static double[] camera;
+    // ---- capture (thread de rendu)
+    private static boolean wanted;
+    private static long playedMs, lastTickAt, nextShotAt = FIRST_MS;
+    private static String pendingKey, pendingInfo;
 
-    /** Image chargée pour le menu : texture, taille, « Overworld · 12, 64, -30 ». */
-    public record Shot(Identifier tex, int w, int h, String info, long mtime) {}
+    /** Une vue chargée pour le menu : texture, taille, « Overworld · 12, 64, -30 », date. */
+    public record Shot(Identifier tex, int w, int h, String info, long at) {}
 
-    private static final Map<String, Shot> loaded = new HashMap<>();
-    /** En cours de lecture, ou sans image (jusqu'au prochain refresh) : pas de nouvelle lecture. */
+    /** Vues chargées par partie, de la plus récente à la plus ancienne, et l'empreinte des fichiers lus. */
+    private static final Map<String, List<Shot>> loaded = new HashMap<>();
+    private static final Map<String, Long> loadedStamp = new HashMap<>();
+    /** En cours de lecture, ou sans vue (jusqu'au prochain refresh) : pas de nouvelle lecture. */
     private static final Set<String> loading = new HashSet<>();
     private static int texCounter;
 
@@ -73,104 +71,43 @@ public final class LastPlace {
         return server != null ? "server:" + server.ip : null;
     }
 
-    /** Caméra imposée pendant la capture (CameraMixins), null sinon. */
-    public static double[] camera() {
-        return camera;
-    }
-
-    public static boolean capturing() {
-        return camera != null;
-    }
-
-    /** Champ de vision imposé pendant la capture. */
-    public static float fov(float fov) {
-        return camera != null ? SHOT_FOV : fov;
-    }
-
     public static void tick(Minecraft mc) {
+        long now = System.currentTimeMillis();
         if (mc.level == null || mc.player == null) {
-            pauseShot = false;
+            playedMs = 0;
+            nextShotAt = FIRST_MS;
+            lastTickAt = 0;
+            wanted = false;
             return;
         }
-        if (mc.screen instanceof PauseScreen) {
-            // le joueur s'apprête peut-être à quitter : c'est ce plan qu'il retrouvera au menu
-            if (!pauseShot) {
-                pauseShot = true;
-                shoot(mc);
-            }
-        } else if (mc.screen == null) {
-            pauseShot = false;
-        }
-    }
-
-    /**
-     * Point de vue extérieur : en retrait derrière le joueur, au-dessus du relief, regard légèrement plongeant
-     * dans sa direction. Sous terre, la caméra remonte à la surface ; dans le Nether (plafond), elle reste
-     * à hauteur du joueur.
-     */
-    private static double[] vantage(Minecraft mc) {
-        var p = mc.player;
-        var level = mc.level;
-        float yaw = p.getYRot();
-        double r = Math.toRadians(yaw), fx = -Math.sin(r), fz = Math.cos(r);
-        if (level.dimension() == Level.NETHER) {
-            return new double[]{p.getX() - fx * 6, p.getEyeY() + 3, p.getZ() - fz * 6, yaw, 12};
-        }
-        double back = 24, cx = p.getX() - fx * back, cz = p.getZ() - fz * back;
-        int ground = (int) p.getY();
-        // relief entre la caméra et un peu devant le joueur : la vue passe au-dessus
-        for (int i = 0; i <= 4; i++) {
-            double t = i / 4.0 * (back + 24);
-            int x = (int) Math.floor(cx + fx * t), z = (int) Math.floor(cz + fz * t);
-            ground = Math.max(ground, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
-        }
-        return new double[]{cx, ground + 26, cz, yaw, 13};
-    }
-
-    /** Rend le plan dans une image large hors écran (comme la capture panoramique du jeu) puis l'enregistre. */
-    private static void shoot(Minecraft mc) {
+        // seul le temps de jeu compte : menus ouverts, mort ou fenêtre en arrière-plan ne déclenchent rien
+        boolean playing = mc.screen == null && mc.player.isAlive() && (mc.isWindowActive() || DevWorld.ENABLED);
+        if (playing && lastTickAt > 0) playedMs += Math.min(1000, now - lastTickAt);
+        lastTickAt = now;
+        if (!playing || playedMs < nextShotAt) return;
+        nextShotAt = playedMs + PERIOD_MS;
         String key = currentKey(mc);
         if (key == null) return;
         var pos = mc.player.blockPosition();
         var dim = mc.level.dimension();
         String where = dim == Level.OVERWORLD ? "Overworld" : dim == Level.NETHER ? "Nether" : dim == Level.END ? "The End" : "Somewhere";
-        String info = where + "  ·  " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
+        pendingKey = key;
+        pendingInfo = where + "  ·  " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
+        wanted = true;
+    }
 
-        var window = mc.getWindow();
-        var target = mc.getMainRenderTarget();
-        var gr = mc.gameRenderer;
-        int ow = window.getWidth(), oh = window.getHeight();
+    /** Appelé quand le monde est dessiné, avant la main et le HUD (GameRendererMixin). */
+    public static void onWorldRendered() {
+        if (!wanted) return;
+        wanted = false;
+        String key = pendingKey, info = pendingInfo;
+        var target = Minecraft.getInstance().getMainRenderTarget();
+        // ~1280 px de large : net dans la carte, léger à lire et à écrire
+        int down = Math.max(1, Math.round(target.width / 1280f));
         try {
-            camera = vantage(mc);
-            gr.setRenderBlockOutline(false);
-            window.setWidth(SHOT_W);
-            window.setHeight(SHOT_H);
-            target.resize(SHOT_W, SHOT_H);
-            for (int i = 0; i < WARM_FRAMES; i++) {
-                //? if <26.2 {
-                gr.updateCamera(DeltaTracker.ONE);
-                //?} else {
-                /*gr.update(DeltaTracker.ONE);
-                gr.extract(DeltaTracker.ONE, true);
-                *///?}
-                //? if <26.3 {
-                gr.renderLevel(DeltaTracker.ONE);
-                //?} else {
-                /*gr.renderLevel();
-                *///?}
-                    if (i < WARM_FRAMES - 1) Thread.sleep(10);
-            }
-            Screenshot.takeScreenshot(target, img -> IO.execute(() -> save(img, key, info)));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (RuntimeException ignored) {
-            // rendu impossible (contexte graphique, mod de rendu) : le menu garde l'image précédente
-        } finally {
-            camera = null;
-            gr.setRenderBlockOutline(true);
-            window.setWidth(ow);
-            window.setHeight(oh);
-            target.resize(ow, oh);
+            Screenshot.takeScreenshot(target, down, img -> IO.execute(() -> save(img, key, info)));
+        } catch (RuntimeException e) {
+            AuroraClient.LOGGER.warn("Souvenirs du menu : capture impossible", e);
         }
     }
 
@@ -178,12 +115,34 @@ public final class LastPlace {
         return key.replaceAll("[^A-Za-z0-9._-]", "_") + "-" + Integer.toHexString(key.hashCode());
     }
 
+    /** Images d'une partie, de la plus récente à la plus ancienne. */
+    private static List<Path> files(String key) throws IOException {
+        if (!Files.isDirectory(DIR)) return List.of();
+        String prefix = fileName(key) + "-";
+        try (Stream<Path> s = Files.list(DIR)) {
+            return s.filter(f -> {
+                String n = f.getFileName().toString();
+                return n.startsWith(prefix) && n.endsWith(".png");
+            }).sorted(Comparator.comparingLong((Path f) -> f.toFile().lastModified()).reversed()).toList();
+        }
+    }
+
     private static void save(NativeImage img, String key, String info) {
         try (img) {
             for (int y = 0; y < img.getHeight(); y++)
                 for (int x = 0; x < img.getWidth(); x++) img.setPixel(x, y, img.getPixel(x, y) | 0xFF000000);
             Files.createDirectories(DIR);
-            String name = fileName(key);
+            // place libre, sinon celle de la plus ancienne vue de la partie
+            List<Path> existing = files(key);
+            String base = fileName(key) + "-";
+            int slot = 0;
+            if (existing.size() >= SLOTS) {
+                String oldest = existing.get(existing.size() - 1).getFileName().toString();
+                slot = Integer.parseInt(oldest.substring(base.length(), oldest.length() - 4));
+            } else {
+                while (Files.exists(DIR.resolve(base + slot + ".png"))) slot++;
+            }
+            String name = base + slot;
             Path tmp = DIR.resolve(name + ".png.tmp");
             img.writeToFile(tmp);
             Properties p = new Properties();
@@ -195,71 +154,100 @@ public final class LastPlace {
             }
             Files.move(tmp, DIR.resolve(name + ".png"), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             prune();
-        } catch (IOException | RuntimeException ignored) {
-            // disque plein ou dossier verrouillé : le menu garde l'image précédente
+        } catch (IOException | RuntimeException e) {
+            AuroraClient.LOGGER.warn("Souvenirs du menu : enregistrement impossible", e);
         }
     }
 
+    /** Garde les {@value #KEEP_GAMES} parties jouées le plus récemment. */
     private static void prune() throws IOException {
-        List<Path> pngs;
+        List<Path> all;
         try (Stream<Path> s = Files.list(DIR)) {
-            pngs = s.filter(f -> f.getFileName().toString().endsWith(".png"))
-                    .sorted(Comparator.comparingLong((Path f) -> f.toFile().lastModified()).reversed()).toList();
+            all = s.filter(f -> f.getFileName().toString().endsWith(".png")).toList();
         }
-        for (int i = KEEP; i < pngs.size(); i++) {
-            Path f = pngs.get(i);
-            String base = f.getFileName().toString();
+        Map<String, Long> games = new HashMap<>();
+        for (Path f : all) games.merge(game(f), f.toFile().lastModified(), Math::max);
+        if (games.size() <= KEEP_GAMES) return;
+        List<String> old = games.entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                .skip(KEEP_GAMES).map(Map.Entry::getKey).toList();
+        for (Path f : all) {
+            if (!old.contains(game(f))) continue;
+            String n = f.getFileName().toString();
             Files.deleteIfExists(f);
-            Files.deleteIfExists(DIR.resolve(base.substring(0, base.length() - 4) + ".properties"));
+            Files.deleteIfExists(DIR.resolve(n.substring(0, n.length() - 4) + ".properties"));
         }
+    }
+
+    /** « world_x-1a2b » pour « world_x-1a2b-3.png ». */
+    private static String game(Path f) {
+        String n = f.getFileName().toString();
+        return n.substring(0, n.lastIndexOf('-'));
     }
 
     // ---- lecture (menu principal)
 
-    /** Oublie les images remplacées depuis leur chargement (à l'ouverture du menu). */
+    /** Empreinte des vues d'une partie sur le disque : change dès qu'une vue est ajoutée ou remplacée. */
+    private static long stamp(String key) {
+        try {
+            long h = 17;
+            for (Path f : files(key)) h = h * 31 + f.toFile().lastModified();
+            return h;
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    /** À l'ouverture du menu : relit les parties dont les vues ont changé depuis leur chargement. */
     public static void refresh() {
         loading.clear();
         loaded.entrySet().removeIf(e -> {
-            long m = DIR.resolve(fileName(e.getKey()) + ".png").toFile().lastModified();
-            if (m == e.getValue().mtime()) return false;
-            Minecraft.getInstance().getTextureManager().release(e.getValue().tex());
+            if (stamp(e.getKey()) == loadedStamp.getOrDefault(e.getKey(), 0L)) return false;
+            for (Shot s : e.getValue()) Minecraft.getInstance().getTextureManager().release(s.tex());
+            loadedStamp.remove(e.getKey());
             return true;
         });
     }
 
-    /** Image de la partie, ou null tant qu'elle n'est pas chargée (ou s'il n'y en a pas). */
-    public static Shot get(String key) {
-        if (key == null) return null;
-        Shot s = loaded.get(key);
-        if (s != null || !loading.add(key)) return s;
-        Path png = DIR.resolve(fileName(key) + ".png"), props = DIR.resolve(fileName(key) + ".properties");
+    /** Vues de la partie (la plus récente d'abord) ; liste vide tant qu'elles ne sont pas chargées ou s'il n'y en a pas. */
+    public static List<Shot> get(String key) {
+        if (key == null) return List.of();
+        List<Shot> s = loaded.get(key);
+        if (s != null || !loading.add(key)) return s != null ? s : List.of();
         IO.execute(() -> {
-            NativeImage img = null;
-            String info = "";
-            long mtime = png.toFile().lastModified();
-            try (InputStream in = Files.newInputStream(png)) {
-                img = NativeImage.read(in);
-                if (Files.exists(props)) {
-                    Properties p = new Properties();
-                    try (var pin = Files.newInputStream(props)) {
-                        p.load(pin);
+            record Read(NativeImage img, String info, long at) {}
+            List<Read> reads = new ArrayList<>();
+            long st = stamp(key);
+            try {
+                for (Path png : files(key)) {
+                    String n = png.getFileName().toString();
+                    Path props = DIR.resolve(n.substring(0, n.length() - 4) + ".properties");
+                    try (InputStream in = Files.newInputStream(png)) {
+                        NativeImage img = NativeImage.read(in);
+                        Properties p = new Properties();
+                        if (Files.exists(props)) try (var pin = Files.newInputStream(props)) {
+                            p.load(pin);
+                        }
+                        reads.add(new Read(img, p.getProperty("info", ""), png.toFile().lastModified()));
+                    } catch (IOException | RuntimeException ignored) {
+                        // image abîmée : les autres suffisent
                     }
-                    info = p.getProperty("info", "");
                 }
-            } catch (IOException | RuntimeException e) {
-                if (img != null) img.close();
-                img = null;
+            } catch (IOException ignored) {
+                // dossier illisible : pas de vue
             }
-            NativeImage done = img;
-            String text = info;
             Minecraft.getInstance().execute(() -> {
-                if (done == null) return; // pas encore de capture : on retentera au prochain menu (refresh)
+                if (reads.isEmpty()) return; // pas encore de vue : on retentera au prochain menu (refresh)
+                List<Shot> shots = new ArrayList<>();
+                for (Read r : reads) {
+                    Identifier id = Identifier.fromNamespaceAndPath("aurora", "place/" + texCounter++);
+                    Minecraft.getInstance().getTextureManager().register(id, new SmoothTexture(() -> "Paranoia last place", r.img()));
+                    shots.add(new Shot(id, r.img().getWidth(), r.img().getHeight(), r.info(), r.at()));
+                }
+                loaded.put(key, List.copyOf(shots));
+                loadedStamp.put(key, st);
                 loading.remove(key);
-                Identifier id = Identifier.fromNamespaceAndPath("aurora", "place/" + texCounter++);
-                Minecraft.getInstance().getTextureManager().register(id, new SmoothTexture(() -> "Paranoia last place", done));
-                loaded.put(key, new Shot(id, done.getWidth(), done.getHeight(), text, mtime));
             });
         });
-        return null;
+        return List.of();
     }
 }

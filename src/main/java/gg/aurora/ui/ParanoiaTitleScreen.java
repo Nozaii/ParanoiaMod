@@ -377,39 +377,48 @@ public class ParanoiaTitleScreen extends Screen {
         if (pointer) g.requestCursor(CursorTypes.POINTING_HAND);
     }
 
+    /** Durée d'affichage d'une vue, et du fondu vers la suivante (s). */
+    private static final float SLIDE_HOLD = 8f, SLIDE_FADE = 1.6f;
+    /** Horloge du défilement des vues (s). */
+    private float slideClock;
+
+    /** Vue affichée et suivante (en fondu), avec l'avancement du fondu (0 = seule la première). */
+    private record Slide(gg.aurora.LastPlace.Shot cur, gg.aurora.LastPlace.Shot next, float mix, float curT, float nextT, int index) {}
+
+    private Slide slide(List<gg.aurora.LastPlace.Shot> shots) {
+        int n = shots.size();
+        float period = SLIDE_HOLD + SLIDE_FADE;
+        int i = (int) (slideClock / period);
+        float local = slideClock - i * period;
+        float mix = n > 1 && local > SLIDE_HOLD ? (local - SLIDE_HOLD) / SLIDE_FADE : 0;
+        if (Settings.menuAnim == 0) mix = mix > 0.5f ? 1 : 0;
+        // la vue suivante a déjà commencé son travelling pendant le fondu
+        return new Slide(shots.get(i % n), shots.get((i + 1) % n), mix, local / (period + SLIDE_FADE), (local - SLIDE_HOLD) / (period + SLIDE_FADE), i);
+    }
+
     /**
-     * Fond de la carte héros : le dernier endroit vu dans la partie que « Jouer » relance, assombri à gauche
-     * pour le texte et en bas pour le pseudo, coins arrondis comme la carte.
+     * Fond de la carte héros : les vues enregistrées pendant les dernières parties dans le monde que « Jouer »
+     * relance, de la plus récente à la plus ancienne, en fondu enchaîné. Assombri à gauche pour le texte et en bas
+     * pour le pseudo, coins arrondis comme la carte.
      */
     private void place(GuiGraphics g, Recent last, float x, float y, float w, float h, float a) {
-        var shot = gg.aurora.LastPlace.get(last != null ? last.key() : null);
-        if (shot == null) {
+        var shots = gg.aurora.LastPlace.get(last != null ? last.key() : null);
+        if (shots.isEmpty()) {
             placeFade = 0;
+            placeTex = null;
             return;
         }
-        if (!shot.tex().equals(placeTex)) {
-            placeTex = shot.tex();
+        if (!shots.get(0).tex().equals(placeTex)) {
+            placeTex = shots.get(0).tex();
             placeFade = entered && enterT >= 1 && Settings.menuAnim != 0 ? 0 : 1;
+            slideClock = 0;
         }
         placeFade = Math.min(1, placeFade + frameDt * 2.5f);
+        slideClock += frameDt;
         float k = Draw.easeOutCubic(placeFade) * a;
-        // recadrage « cover » centré : l'image remplit la carte sans se déformer
-        float iw = shot.w(), ih = shot.h(), u = 0, v = 0, uw = iw, vh = ih;
-        if (iw / ih > w / h) {
-            uw = ih * w / h;
-            u = (iw - uw) / 2;
-        } else {
-            vh = iw * h / w;
-            v = (ih - vh) / 2;
-        }
-        // travelling lent : léger zoom, la vue glisse d'un bord à l'autre du panorama (immobile si les animations sont coupées)
-        float zoom = 1.12f, drift = 0.5f + 0.5f * (float) Math.sin(time * 0.04f);
-        float nuw = uw / zoom, nvh = vh / zoom;
-        u += (uw - nuw) * drift;
-        v += (vh - nvh) * 0.5f;
-        uw = nuw;
-        vh = nvh;
-        Draw.image(g, shot.tex(), x, y, w, h, shot.w(), shot.h(), u, v, uw, vh, Draw.withAlpha(0xFFFFFF, k));
+        Slide sl = slide(shots);
+        shotImage(g, sl.cur(), x, y, w, h, sl.curT(), sl.index(), k);
+        if (sl.mix() > 0) shotImage(g, sl.next(), x, y, w, h, sl.nextT(), sl.index() + 1, k * sl.mix());
         // voile horizontal : opaque sous le titre, léger à droite où se tient le joueur
         int strips = 48;
         for (int i = 0; i < strips; i++) {
@@ -426,12 +435,34 @@ public class ParanoiaTitleScreen extends Screen {
         Draw.cornerMask(g, x, y, w, h, 14, 0xFF000000 | Theme.BG);
     }
 
-    /** Où le joueur s'est arrêté (dimension, coordonnées) : en bas à gauche de la carte, s'il reste la place sous les boutons. */
+    /** Une vue recadrée pour remplir la carte, avec un lent travelling (sens alterné d'une vue à l'autre). */
+    private void shotImage(GuiGraphics g, gg.aurora.LastPlace.Shot shot, float x, float y, float w, float h, float t, int index, float alpha) {
+        if (alpha <= 0.004f) return;
+        float iw = shot.w(), ih = shot.h(), u = 0, v = 0, uw = iw, vh = ih;
+        if (iw / ih > w / h) {
+            uw = ih * w / h;
+            u = (iw - uw) / 2;
+        } else {
+            vh = iw * h / w;
+            v = (ih - vh) / 2;
+        }
+        // immobile si les animations sont coupées
+        float p = Settings.menuAnim == 0 ? 0.5f : Draw.clamp01(t);
+        if (index % 2 == 1) p = 1 - p;
+        float zoom = 1.12f, nuw = uw / zoom, nvh = vh / zoom;
+        u += (uw - nuw) * p;
+        v += (vh - nvh) * 0.5f;
+        Draw.image(g, shot.tex(), x, y, w, h, shot.w(), shot.h(), u, v, nuw, nvh, Draw.withAlpha(0xFFFFFF, alpha));
+    }
+
+    /** Où était le joueur sur la vue affichée (dimension, coordonnées) : en bas à gauche, s'il reste la place sous les boutons. */
     private void placeInfo(GuiGraphics g, Recent last, float x, float y, float w, float h, float minY, float a) {
-        var shot = gg.aurora.LastPlace.get(last != null ? last.key() : null);
-        if (shot == null || shot.info().isEmpty()) return;
+        var shots = gg.aurora.LastPlace.get(last != null ? last.key() : null);
+        if (shots.isEmpty()) return;
+        Slide sl = slide(shots);
+        var shot = sl.mix() > 0.5f ? sl.next() : sl.cur();
         float pad = Math.max(14, w * 0.035f), ty = y + h - 18;
-        if (ty < minY) return;
+        if (shot.info().isEmpty() || ty < minY) return;
         Draw.text(g, shot.info(), x + pad, ty, 0.85f, Draw.withAlpha(Theme.TEXT_MUTED, Draw.easeOutCubic(placeFade) * a));
     }
 

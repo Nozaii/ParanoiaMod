@@ -15,10 +15,6 @@ public class GameRendererMixin {
     //? if <26.2 {
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void aurora$zoom(Camera camera, float partialTick, boolean useFovSetting, CallbackInfoReturnable<Float> cir) {
-        if (useFovSetting && gg.aurora.LastPlace.capturing()) {
-            cir.setReturnValue(gg.aurora.LastPlace.fov(0));
-            return;
-        }
         if (useFovSetting) cir.setReturnValue(gg.aurora.module.VisualModules.fov(cir.getReturnValueF()));
         // le zoom ne touche que la vue du monde (useFovSetting), pas la main
         if (!useFovSetting) return;
@@ -35,10 +31,16 @@ public class GameRendererMixin {
         return m;
     }
 
-    /** Plan extérieur du menu principal : pas de main dans l'image. */
-    @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true, require = 0)
-    private void aurora$lastPlaceNoHand(CallbackInfo ci) {
-        if (gg.aurora.LastPlace.capturing()) ci.cancel();
+    /** Menu principal : capture du monde déjà dessiné, avant la main et le HUD. */
+    @Inject(method = "renderItemInHand", at = @At("HEAD"), require = 0)
+    private void aurora$lastPlaceBeforeHand(CallbackInfo ci) {
+        gg.aurora.LastPlace.onWorldRendered();
+    }
+
+    /** Main masquée (F1, spectateur) ou rendu remplacé : la capture se fait en fin de rendu du monde. */
+    @Inject(method = "renderLevel", at = @At("TAIL"), require = 0)
+    private void aurora$lastPlaceAfterLevel(CallbackInfo ci) {
+        gg.aurora.LastPlace.onWorldRendered();
     }
 
     @Inject(method = "bobHurt", at = @At("HEAD"), cancellable = true)

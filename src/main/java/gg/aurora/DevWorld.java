@@ -41,13 +41,16 @@ public final class DevWorld {
         tick++;
         var p = mc.player;
         mc.getFramerateLimitTracker().onInputReceived();
-        if (Boolean.getBoolean("aurora.devplace")) { // menu principal : capture du dernier endroit (pause), retour au titre
+        if (Boolean.getBoolean("aurora.devplace")) { // menu principal : vues enregistrées en jouant (toutes les 5 s ici), puis défilement sur le titre
             if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "worldborder set 1000000"); cmd(mc, "spreadplayers " + System.getProperty("aurora.devplacexz", "4000 4000") + " 0 20 false @a"); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); p.setXRot(5); }
-            if (tick == 400) mc.pauseGame(false);
-            if (tick == 440) { Settings.menuAnim = 0; mc.disconnectFromWorld(net.minecraft.network.chat.Component.literal("devplace")); }
+            if (tick == 230) p.setYRot(p.getYRot() + 120);
+            if (tick == 330) p.setYRot(p.getYRot() + 120);
+            if (tick == 480) { Settings.menuAnim = 0; mc.disconnectFromWorld(net.minecraft.network.chat.Component.literal("devplace")); }
             if (tick == 500) mc.setScreen(new gg.aurora.ui.ParanoiaTitleScreen());
-            if (tick == 540) shot(mc, "devplace_title");
-            if (tick == 560) { Settings.menuAnim = 2; mc.stop(); }
+            if (tick == 505) Settings.menuAnim = 2;
+            if (tick == 560) shot(mc, "devplace_title");
+            if (tick == 735) shot(mc, "devplace_title_fade");
+            if (tick == 800) mc.stop();
             return;
         }
         if (Boolean.getBoolean("aurora.devwpui")) { // waypoints menu: folders, tabs, square look
