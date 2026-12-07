@@ -16,6 +16,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -23,6 +24,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Locale;
@@ -58,8 +60,19 @@ public final class MiniSkinPet {
         final Body body;
         Player owner;
         boolean mine;
-        /** x, y, z, vx, vz, orientation (degrés), phase de marche. */
-        float[] s;
+        /** Chemin réellement suivi par le propriétaire (le plus récent à la fin). */
+        final ArrayDeque<Pt> trail = new ArrayDeque<>();
+        boolean init;
+        /** Position du propriétaire à l'image précédente (détection des téléportations). */
+        double lpx, lpy, lpz;
+        /** Abscisse du mini sur le chemin (même odomètre que {@link Pt#s}) et sa vitesse le long du chemin. */
+        double ms, speed;
+        /** Écart qui s'efface en douceur après un raccourci (le mini glisse au lieu de se téléporter). */
+        double ox, oy, oz;
+        /** Position et vitesse affichées (blocs, blocs/s). */
+        double x, y, z, vx, vy, vz;
+        float yaw, pitch, phase, swim, flyTime, seatDy, sitDy, size = SIZE_OTHERS;
+        int flags;
         long seen;
         PlayerSkin skin = DefaultPlayerSkin.getDefaultSkin(), skinBase;
         String capeKey, equipKey;
@@ -215,6 +228,7 @@ public final class MiniSkinPet {
         var r = m.remote;
         m.head = m.mine ? (float) Settings.miniHead : r != null ? r.head() : HEAD_OTHERS;
         float size = m.mine ? (float) Settings.miniSize : r != null ? r.size() : SIZE_OTHERS;
+        m.size = size;
         String helmet = m.mine ? Settings.miniHelmet : r != null ? r.helmet() : "", chest = m.mine ? Settings.miniChest : r != null ? r.chest() : "",
                 legs = m.mine ? Settings.miniLegs : r != null ? r.legs() : "", boots = m.mine ? Settings.miniBoots : r != null ? r.boots() : "",
                 main = m.mine ? Settings.miniMain : r != null ? r.main() : "", off = m.mine ? Settings.miniOff : r != null ? r.off() : "";
@@ -247,7 +261,7 @@ public final class MiniSkinPet {
         }
         for (Mini m : MINIS.values()) {
             m.body.tickCount++;
-            m.body.avatarState().tick(m.body.position(), new Vec3(m.s[3] / 20, 0, m.s[4] / 20));
+            m.body.avatarState().tick(m.body.position(), new Vec3(m.vx / 20, m.vy / 20, m.vz / 20));
         }
         if (preview != null) {
             preview.body.tickCount++;
@@ -285,18 +299,34 @@ public final class MiniSkinPet {
             float yaw = (float) Math.toRadians(net.minecraft.util.Mth.rotLerp(pt, p.yBodyRotO, p.yBodyRot));
             double px = net.minecraft.util.Mth.lerp(pt, p.xo, p.getX()), py = net.minecraft.util.Mth.lerp(pt, p.yo, p.getY()),
                     pz = net.minecraft.util.Mth.lerp(pt, p.zo, p.getZ());
-            float amp = move(mc, m, px, py, pz, yaw, dt);
-            float[] s = m.s;
-            place(m.body, s[0], s[1], s[2], s[5]);
+            float amp = follow(mc, m, p, px, py, pz, yaw, dt);
+            int fl = m.flags;
+            boolean fly = (fl & FLY) != 0, swimming = (fl & SWIM) != 0;
+            float hs = (float) Math.sqrt(m.vx * m.vx + m.vz * m.vz);
+            // assis : le propriétaire est assis (monture, siège) et le mini ne court pas pour le rattraper
+            boolean sit = p.isPassenger() && !fly && !swimming && hs < 1.5f;
+            boolean crouch = p.isCrouching() && !fly && !swimming && !sit;
+            // jambes à l'horizontale : on abaisse le corps pour que le mini soit posé au sol
+            m.sitDy += ((sit ? -0.5f * m.size : 0) - m.sitDy) * (1 - (float) Math.exp(-dt * 10));
+            place(m.body, m.x, m.y + m.sitDy, m.z, m.yaw);
             EntityRenderState st = dispatcher.extractEntity(m.body, pt);
             if (st instanceof AvatarRenderState as) {
                 // vanilla : jambes = cos(pos * 0,6662) * 1,4 * vitesse
-                as.walkAnimationPos = s[6] / 0.6662f;
-                as.walkAnimationSpeed = amp * 0.8f;
+                as.walkAnimationPos = m.phase / 0.6662f;
+                as.walkAnimationSpeed = fly || sit ? 0 : amp * 0.8f;
                 as.ageInTicks = time * 20;
-                as.bodyRot = s[5];
+                as.bodyRot = m.yaw;
                 as.yRot = 0;
-                as.xRot = Mesh.sin(time * 0.9f) * 3f;
+                as.xRot = fly || m.swim > 0 ? m.pitch : Mesh.sin(time * 0.9f) * 3f;
+                as.isFallFlying = fly;
+                as.fallFlyingTimeInTicks = m.flyTime;
+                as.shouldApplyFlyingYRot = false;
+                as.swimAmount = m.swim;
+                as.isVisuallySwimming = swimming;
+                as.isInWater = (fl & WATER) != 0;
+                as.isCrouching = crouch;
+                as.isPassenger = sit;
+                as.pose = fly ? Pose.FALL_FLYING : swimming ? Pose.SWIMMING : crouch ? Pose.CROUCHING : Pose.STANDING;
                 as.nameTag = null;
                 as.scoreText = null;
                 as.outlineColor = 0;
@@ -321,41 +351,174 @@ public final class MiniSkinPet {
         e.setOldPosAndRot();
     }
 
-    /** Suit le joueur (ressort amorti), se tourne dans le sens de la marche. Retourne l'amplitude de marche 0..1. */
-    private static float move(Minecraft mc, Mini m, double px, double py, double pz, float yawRad, float dt) {
-        float fx = -Mesh.sin(yawRad), fz = Mesh.cos(yawRad);
-        float rx = -Mesh.cos(yawRad), rz = -Mesh.sin(yawRad);
-        // à droite du joueur, un peu en retrait
-        float tx = (float) px + rx * 0.85f - fx * 0.45f, tz = (float) pz + rz * 0.85f - fz * 0.45f;
-        float playerYaw = (float) Math.toDegrees(yawRad);
-        if (m.s == null) m.s = new float[]{tx, (float) py, tz, 0, 0, playerYaw, 0};
-        float[] s = m.s;
-        if (Math.abs(s[0] - tx) > 10 || Math.abs(s[2] - tz) > 10 || Math.abs(s[1] - py) > 6) {
-            s[0] = tx;
-            s[1] = (float) py;
-            s[2] = tz;
-            s[3] = s[4] = 0;
+    /** Point du chemin du propriétaire : position, abscisse curviligne (odomètre) et état à cet endroit. */
+    record Pt(double x, double y, double z, double s, int flags) {}
+
+    static final int FLY = 1, SWIM = 2, WATER = 4, SEAT = 8;
+    /** Distance (le long du chemin) à laquelle le mini s'arrête derrière son propriétaire. */
+    private static final double FOLLOW = 1.8;
+    /** Pas d'enregistrement du chemin, longueur gardée, retard au-delà duquel le mini coupe, saut = téléportation. */
+    private static final double STEP = 0.15, KEEP = 64, LOST = 48, TELEPORT = 24;
+
+    private static int state(Player p) {
+        int f = 0;
+        if (p.isFallFlying()) f |= FLY;
+        if (p.isVisuallySwimming()) f |= SWIM;
+        if (p.isInWater()) f |= WATER;
+        if (p.isPassenger()) f |= SEAT;
+        return f;
+    }
+
+    private static double dist(double ax, double ay, double az, double bx, double by, double bz) {
+        double dx = ax - bx, dy = ay - by, dz = az - bz;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
+     * Point du chemin à l'abscisse {@code s} : x, y, z et l'état du propriétaire quand il y est passé.
+     * Le dernier tronçon va du dernier point enregistré à la position actuelle du propriétaire.
+     */
+    private static double[] at(Mini m, double s, double px, double py, double pz, double ps, int live) {
+        double nx = px, ny = py, nz = pz, ns = ps;
+        int nf = live;
+        for (Iterator<Pt> it = m.trail.descendingIterator(); it.hasNext(); ) {
+            Pt q = it.next();
+            if (q.s() <= s) {
+                double len = ns - q.s(), t = len < 1e-6 ? 0 : Math.min(1, (s - q.s()) / len);
+                return new double[]{q.x() + (nx - q.x()) * t, q.y() + (ny - q.y()) * t, q.z() + (nz - q.z()) * t, q.flags()};
+            }
+            nx = q.x();
+            ny = q.y();
+            nz = q.z();
+            ns = q.s();
+            nf = q.flags();
         }
-        // ressort amorti : démarre et s'arrête en douceur
-        float w = 6f;
-        s[3] += (w * w * (tx - s[0]) - 2 * w * s[3]) * dt;
-        s[4] += (w * w * (tz - s[2]) - 2 * w * s[4]) * dt;
-        float sp = (float) Math.sqrt(s[3] * s[3] + s[4] * s[4]);
-        if (sp > 7) {
-            s[3] *= 7 / sp;
-            s[4] *= 7 / sp;
-            sp = 7;
+        return new double[]{nx, ny, nz, nf};
+    }
+
+    /** Repart de zéro (apparition, changement de monde, vraie téléportation) : posé juste derrière le propriétaire. */
+    private static void reset(Minecraft mc, Mini m, double px, double py, double pz, float yawRad, int live) {
+        double bx = px + Mesh.sin(yawRad) * FOLLOW, bz = pz - Mesh.cos(yawRad) * FOLLOW;
+        double by = (live & (FLY | SWIM)) != 0 ? py : ground(mc, (float) bx, py, (float) bz);
+        m.trail.clear();
+        m.trail.addLast(new Pt(bx, by, bz, 0, live));
+        m.trail.addLast(new Pt(px, py, pz, dist(bx, by, bz, px, py, pz), live));
+        m.ms = m.speed = 0;
+        m.ox = m.oy = m.oz = 0;
+        m.x = bx;
+        m.y = by;
+        m.z = bz;
+        m.vx = m.vy = m.vz = 0;
+        m.yaw = (float) Math.toDegrees(yawRad);
+        m.pitch = m.seatDy = m.flyTime = 0;
+        m.flags = live;
+        m.swim = (live & SWIM) != 0 ? 1 : 0;
+        m.init = true;
+    }
+
+    /** Déplace le mini sur l'abscisse {@code ns} sans saut visible : l'écart glisse ensuite jusqu'à zéro. */
+    private static void rebase(Mini m, double ns, double px, double py, double pz, double ps, int live) {
+        double[] a = at(m, m.ms, px, py, pz, ps, live), b = at(m, ns, px, py, pz, ps, live);
+        m.ox += a[0] - b[0];
+        m.oy += a[1] - b[1];
+        m.oz += a[2] - b[2];
+        m.ms = ns;
+        if (dist(m.ox, m.oy, m.oz, 0, 0, 0) > TELEPORT) m.ox = m.oy = m.oz = 0;
+    }
+
+    /**
+     * Suit le chemin réellement pris par le propriétaire (enregistré point par point), sans décalage fixe par rapport
+     * à son orientation : le mini marche dans ses pas et s'arrête à {@link #FOLLOW} derrière lui. Raccourcit quand le
+     * chemin boucle, ne se téléporte que pour un vrai saut (monde, /tp lointain). Retourne l'amplitude de marche 0..1.
+     */
+    private static float follow(Minecraft mc, Mini m, Player p, double px, double py, double pz, float yawRad, float dt) {
+        int live = state(p);
+        if (!m.init || dist(px, py, pz, m.lpx, m.lpy, m.lpz) > TELEPORT) reset(mc, m, px, py, pz, yawRad, live);
+        m.lpx = px;
+        m.lpy = py;
+        m.lpz = pz;
+
+        Pt head = m.trail.peekLast();
+        double hd = dist(head.x(), head.y(), head.z(), px, py, pz);
+        if (hd > STEP || head.flags() != live) {
+            head = new Pt(px, py, pz, head.s() + hd, live);
+            m.trail.addLast(head);
+            hd = 0;
         }
-        s[0] += s[3] * dt;
-        s[2] += s[4] * dt;
-        float ground = ground(mc, s[0], py, s[2]);
-        s[1] += (ground - s[1]) * (1 - (float) Math.exp(-dt * 12));
-        // orientation : sens de la marche, sinon celle du joueur
-        float want = sp > 0.35f ? (float) Math.toDegrees(Math.atan2(-s[3], s[4])) : playerYaw;
-        float diff = ((want - s[5]) % 360 + 540) % 360 - 180;
-        s[5] += diff * (1 - (float) Math.exp(-dt * 8));
-        s[6] += dt * sp * 4.2f;
-        return Math.min(1, sp / 2.5f);
+        double ps = head.s() + hd;
+
+        // trop loin derrière (chemin très long) : reprend un peu derrière le propriétaire, en glissant
+        if (ps - m.ms > LOST) rebase(m, ps - 6, px, py, pz, ps, live);
+
+        // le chemin boucle (demi-tour, cercle) : saute au point le plus récent qui passe tout près du mini
+        double[] c = at(m, m.ms, px, py, pz, ps, live);
+        for (Iterator<Pt> it = m.trail.descendingIterator(); it.hasNext(); ) {
+            Pt q = it.next();
+            if (q.s() <= m.ms + 1.5) break;
+            double d = dist(q.x(), q.y(), q.z(), c[0], c[1], c[2]);
+            if (d < 1.2 && q.s() - m.ms > d * 2 + 1.5) {
+                rebase(m, q.s(), px, py, pz, ps, live);
+                c = at(m, m.ms, px, py, pz, ps, live);
+                break;
+            }
+        }
+
+        // vitesse le long du chemin : rattrape d'autant plus vite qu'il est en retard (suit aussi un vol en élytres)
+        double e = ps - m.ms - FOLLOW;
+        boolean near = dist(c[0], c[1], c[2], px, py, pz) <= FOLLOW;
+        double target = e > 0 && !near ? e * (4 + 0.25 * e) : 0;
+        m.speed += (target - m.speed) * (1 - Math.exp(-dt * (target < m.speed ? 10 : 5)));
+        m.ms = Math.min(m.ms + Math.max(0, m.speed) * dt, Math.max(m.ms, ps - 1.0));
+
+        // oublie le chemin déjà parcouru
+        while (m.trail.size() > 2) {
+            Iterator<Pt> it = m.trail.iterator();
+            Pt first = it.next(), second = it.next();
+            if (second.s() > m.ms || (first.s() > ps - KEEP && m.trail.size() < 2048)) break;
+            m.trail.pollFirst();
+        }
+
+        double[] n = at(m, m.ms, px, py, pz, ps, live);
+        int fl = (int) n[3];
+        m.flags = fl;
+        float decay = (float) Math.exp(-dt * 5);
+        m.ox *= decay;
+        m.oy *= decay;
+        m.oz *= decay;
+        double nx = n[0] + m.ox, ny = n[1] + m.oy, nz = n[2] + m.oz;
+        // propriétaire sur une monture ou un siège : le chemin est en hauteur, le mini reste au sol
+        float seat = (fl & SEAT) != 0 ? ground(mc, (float) nx, ny, (float) nz) - (float) ny : 0;
+        m.seatDy += (seat - m.seatDy) * (1 - (float) Math.exp(-dt * 10));
+        ny += m.seatDy;
+        if (dt > 0) {
+            double k = 1 - Math.exp(-dt * 12);
+            m.vx += ((nx - m.x) / dt - m.vx) * k;
+            m.vy += ((ny - m.y) / dt - m.vy) * k;
+            m.vz += ((nz - m.z) / dt - m.vz) * k;
+        }
+        m.x = nx;
+        m.y = ny;
+        m.z = nz;
+
+        // orientation : sens de la marche ; à l'arrêt, regarde son propriétaire
+        float hs = (float) Math.sqrt(m.vx * m.vx + m.vz * m.vz);
+        float want = m.yaw, rate = 4;
+        if (hs > 0.4f) {
+            want = (float) Math.toDegrees(Math.atan2(-m.vx, m.vz));
+            rate = 10;
+        } else if (dist(px, 0, pz, m.x, 0, m.z) > 0.3) {
+            want = (float) Math.toDegrees(Math.atan2(-(px - m.x), pz - m.z));
+        }
+        float diff = ((want - m.yaw) % 360 + 540) % 360 - 180;
+        m.yaw += diff * (1 - (float) Math.exp(-dt * rate));
+        // inclinaison (vol, nage) : suit la pente de la trajectoire
+        float sp = (float) Math.sqrt(hs * hs + m.vy * m.vy);
+        float wantPitch = sp > 1 ? (float) -Math.toDegrees(Math.atan2(m.vy, hs)) : 0;
+        m.pitch += (wantPitch - m.pitch) * (1 - (float) Math.exp(-dt * 6));
+        m.swim = (fl & SWIM) != 0 ? Math.min(1, m.swim + dt * 1.8f) : Math.max(0, m.swim - dt * 1.8f);
+        m.flyTime = (fl & FLY) != 0 ? m.flyTime + dt * 20 : 0;
+        m.phase += dt * hs * 4.2f;
+        return Math.min(1, hs / 2.5f);
     }
 
     /** Mini de l'écran de réglages : mêmes skin, tête, équipement et cosmétiques que le mien, immobile. */
