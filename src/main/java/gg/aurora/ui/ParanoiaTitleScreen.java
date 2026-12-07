@@ -361,9 +361,9 @@ public class ParanoiaTitleScreen extends Screen {
         if (arrived) {
             float na = Draw.clamp01((walkClock - 0.2f) * 2) * a1;
             // bouton Wardrobe au-dessus de la tête (et d'un halo éventuel), il monte avec le saut
-            float bh = 18, bw = Draw.width("Wardrobe", 0.9f) + bh * 1.3f;
+            float bh = 22;
             float by2 = Math.max(heroY + 6, feet - 2.3f * skinScale - bh) - lift;
-            pill(g, "wardrobe", "Wardrobe", endX - bw / 2, by2, bh, false, false, mx, my, na, this::openWardrobe);
+            iconButton(g, "wardrobe", Icons.ARMOR, endX - bh / 2, by2, bh, mx, my, na, this::openWardrobe);
             addHit("player", endX - pHalf, pTop, pHalf * 2, feet - pTop, this::hopToWardrobe);
             pointer |= overPlayer;
             String nick = minecraft.getGameProfile().name();
@@ -608,6 +608,16 @@ public class ParanoiaTitleScreen extends Screen {
         focusRing(g, key, x, y, w, h, h / 2, a);
         addHit(key, x, y, w, h, action);
         return w;
+    }
+
+    /** Carré blanc avec une icône noire, il grisaille au survol. */
+    private void iconButton(GuiGraphics g, String key, String icon, float x, float y, float s, int mx, int my, float a, Runnable action) {
+        boolean on = entered && enterT >= 1 && mx >= x && mx <= x + s && my >= y && my <= y + s;
+        float e = hv(key, on);
+        Draw.rrect(g, x, y, s, s, s * 0.27f, Draw.withAlpha(Draw.lerpColor(0xFFFFFF, 0xDADADA, e), a));
+        Draw.icon(g, icon, x + s / 2, y + s / 2, s * 0.55f, Draw.withAlpha(0x000000, a));
+        focusRing(g, key, x, y, s, s, s * 0.27f, a);
+        addHit(key, x, y, s, s, action);
     }
 
     /**

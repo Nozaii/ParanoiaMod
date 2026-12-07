@@ -371,6 +371,33 @@ public final class Friends {
     private static final List<Message> offlineMessages = new ArrayList<>();
     private static final Map<Message, Long> MESSAGE_IDS = new HashMap<>();
 
+    /** Dernier message vu, partagé par toutes les instances du joueur. */
+    private static final java.nio.file.Path SHARED_SEEN = java.nio.file.Path.of(System.getProperty("user.home"), ".paranoia", "last-message");
+
+    private static long parseLong(String s) {
+        try {
+            return Long.parseLong(s.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private static long sharedSeen() {
+        try {
+            return parseLong(java.nio.file.Files.readString(SHARED_SEEN));
+        } catch (java.io.IOException e) {
+            return 0;
+        }
+    }
+
+    private static void writeSharedSeen(long id) {
+        try {
+            java.nio.file.Files.createDirectories(SHARED_SEEN.getParent());
+            java.nio.file.Files.writeString(SHARED_SEEN, Long.toString(id));
+        } catch (java.io.IOException ignored) {
+        }
+    }
+
     private static boolean lastSeenBefore(Message m, long seen) {
         Long id = MESSAGE_IDS.get(m);
         return id != null && id > seen;
@@ -583,15 +610,14 @@ public final class Friends {
         }
         boolean first = firstSync;
         firstSync = false;
-        long seen = 0;
-        try {
-            seen = Long.parseLong(Settings.socialLastMessage);
-        } catch (NumberFormatException ignored) {
-        }
-        if (lastMessageId > seen) {
+        long seen = Math.max(sharedSeen(), parseLong(Settings.socialLastMessage));
+        // Nouvelle instance sans repère : l'historique déjà reçu n'est pas « non lu ».
+        if (seen == 0) seen = lastMessageId;
+        if (lastMessageId > parseLong(Settings.socialLastMessage)) {
             Settings.socialLastMessage = String.valueOf(lastMessageId);
             Config.save();
         }
+        if (lastMessageId > sharedSeen()) writeSharedSeen(lastMessageId);
         if (first) {
             // demandes et messages reçus hors ligne : annoncés dès que le joueur est en jeu
             loginNotice = !in.isEmpty();

@@ -291,14 +291,18 @@ public class FriendsScreen extends SubScreen {
         confirmRemoveId = null;
     }
 
+    private void invite(Friends.Friend f) {
+        String where = gg.aurora.Host.serverAddress() != null ? "this server" : "your world";
+        gg.aurora.Host.invite(f, err -> flash(err == null ? f.name() + " invited to " + where : err, err != null));
+    }
+
     private List<Item> actions(Friends.Friend f) {
         List<Item> out = new ArrayList<>();
         if (!f.id().equals(selected)) out.add(new Item("Message", Icons.PENCIL, false, () -> select(f.id()), false));
         if (gg.aurora.Host.invitedBy(f.id())) out.add(new Item("Join their world", Icons.SHARE, false, () -> gg.aurora.Host.join(f.id()), false));
         else if (f.server() != null) out.add(new Item("Join game", Icons.SHARE, false, () -> Friends.join(f), false));
-        if (gg.aurora.Host.canHost() && f.online() && !gg.aurora.Host.invited(f.id()))
-            out.add(new Item("Invite to my world", Icons.GLOBE, false, () -> gg.aurora.Host.invite(f, err ->
-                    flash(err == null ? f.name() + " invited to your world" : err, err != null)), false));
+        if (gg.aurora.Host.canInvite() && f.online() && !gg.aurora.Host.invited(f.id()))
+            out.add(new Item("Invite friend", Icons.GLOBE, false, () -> invite(f), false));
         out.add(new Item("View profile", Icons.PERSON, false, () -> minecraft.setScreen(ProfileScreen.open(host(), f.id())), false));
         out.add(new Item("Copy name", Icons.COPY, false, () -> {
             minecraft.keyboardHandler.setClipboard(f.name());
@@ -683,12 +687,11 @@ public class FriendsScreen extends SubScreen {
         } else if (f.server() != null) {
             main = "Join game";
             mainRun = () -> Friends.join(f);
-        } else if (gg.aurora.Host.canHost() && f.online()) {
+        } else if (gg.aurora.Host.canInvite() && f.online()) {
             boolean done = gg.aurora.Host.invited(f.id());
-            main = done ? "Invited" : "Invite";
+            main = done ? "Invited" : "Invite friend";
             mainIcon = done ? Icons.CHECK : Icons.GLOBE;
-            mainRun = done ? null : () -> gg.aurora.Host.invite(f, err ->
-                    flash(err == null ? f.name() + " invited to your world" : err, err != null));
+            mainRun = done ? null : () -> invite(f);
         }
         float actionsX = bx;
         if (main != null) {

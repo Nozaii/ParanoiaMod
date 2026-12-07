@@ -60,6 +60,18 @@ public final class Host {
         return available() && Minecraft.getInstance().getSingleplayerServer() != null;
     }
 
+    /** Adresse du serveur multijoueur en cours, null en solo ou hors partie. */
+    public static String serverAddress() {
+        Minecraft mc = Minecraft.getInstance();
+        var data = mc.getCurrentServer();
+        return mc.getSingleplayerServer() == null && data != null && !data.isLan() ? data.ip.trim().toLowerCase(java.util.Locale.ROOT) : null;
+    }
+
+    /** « Invite friend » : vers le serveur où l'on joue, ou dans son monde solo (whitelist + e4mc). */
+    public static boolean canInvite() {
+        return canHost() || serverAddress() != null;
+    }
+
     public static boolean invited(UUID friend) {
         return INVITED.containsKey(friend);
     }
@@ -119,19 +131,22 @@ public final class Host {
     /** Ouvre le monde (au premier appel) et invite l'ami. Thread du jeu. */
     public static void invite(Friends.Friend f, Consumer<String> done) {
         Minecraft mc = Minecraft.getInstance();
-        String failed = open();
-        if (failed != null) {
-            done.accept(failed);
-            return;
+        String serverIp = serverAddress();
+        if (serverIp == null) {
+            String failed = open();
+            if (failed != null) {
+                done.accept(failed);
+                return;
+            }
+            IntegratedServer server = mc.getSingleplayerServer();
+            server.execute(() -> server.getPlayerList().getWhiteList().add(new UserWhiteListEntry(new NameAndId(f.id(), f.name()))));
         }
-        IntegratedServer server = mc.getSingleplayerServer();
-        server.execute(() -> server.getPlayerList().getWhiteList().add(new UserWhiteListEntry(new NameAndId(f.id(), f.name()))));
         EXEC.execute(() -> {
             String err = null;
             try {
                 // e4mc met quelques secondes à obtenir son adresse
-                for (int i = 0; domain == null && i < 100; i++) Thread.sleep(150);
-                String d = domain;
+                for (int i = 0; serverIp == null && domain == null && i < 100; i++) Thread.sleep(150);
+                String d = serverIp != null ? serverIp : domain;
                 if (d == null) err = "e4mc tunnel did not start";
                 else if (!Friends.ensureSession()) err = Friends.status;
                 else {
@@ -223,12 +238,12 @@ public final class Host {
         for (Map.Entry<UUID, Invite> e : fresh.entrySet()) {
             if (invites.containsKey(e.getKey())) continue;
             String name = e.getValue().name();
-            Toasts.push(Icons.GLOBE, name + " invites you", "Open Friends to join their world", true);
+            Toasts.push(Icons.GLOBE, name + " invites you", "Open Friends to join them", true);
             if (mc.player != null) mc.gui.getChat().addMessage(Component.empty()
-                    .append(Component.literal(name + " invites you to their world  ").withStyle(Style.EMPTY.withColor(0xBDB8D6)))
+                    .append(Component.literal(name + " invites you to play  ").withStyle(Style.EMPTY.withColor(0xBDB8D6)))
                     .append(Component.literal("[Join]").withStyle(Style.EMPTY.withColor(0x5EE6A8).withBold(true)
                             .withClickEvent(new ClickEvent.RunCommand("/paranoia joinworld " + name))
-                            .withHoverEvent(new HoverEvent.ShowText(Component.literal("Join " + name + "'s world"))))));
+                            .withHoverEvent(new HoverEvent.ShowText(Component.literal("Join " + name))))));
         }
         invites = Map.copyOf(fresh);
     }
