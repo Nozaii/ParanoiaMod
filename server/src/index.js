@@ -81,13 +81,17 @@ export default {
     const { pathname } = new URL(request.url);
     try {
       if (request.method === "GET" && pathname === "/v1/health") return json({ ok: true });
-      // mises à jour du mod : publiées avec tools/publish_update.sh
-      if (request.method === "GET" && pathname === "/v1/update") {
-        const m = await env.PROFILES.get("update:manifest", "json");
-        return m ? json(m) : json({ error: "aucune version publiée" }, 404);
-      }
-      if (request.method === "GET" && pathname === "/v1/update/jar") {
-        const jar = await env.PROFILES.get("update:jar", "arrayBuffer");
+      // mises à jour du mod : publiées avec tools/publish_update.sh, un jar par version de Minecraft (?mc=26.3).
+      // Sans ?mc : anciennes clés figées (clients <= 1.9.22, qui ne disent pas leur version de Minecraft).
+      if (request.method === "GET" && (pathname === "/v1/update" || pathname === "/v1/update/jar")) {
+        const mc = new URL(request.url).searchParams.get("mc");
+        if (mc !== null && !/^[0-9][0-9.]{0,15}$/.test(mc)) return json({ error: "version invalide" }, 400);
+        const suffix = mc === null ? "" : ":" + mc;
+        if (pathname === "/v1/update") {
+          const m = await env.PROFILES.get("update:manifest" + suffix, "json");
+          return m ? json(m) : json({ error: "aucune version publiée" }, 404);
+        }
+        const jar = await env.PROFILES.get("update:jar" + suffix, "arrayBuffer");
         if (!jar) return json({ error: "aucune version publiée" }, 404);
         return new Response(jar, { headers: { "content-type": "application/java-archive", "cache-control": "no-store" } });
       }

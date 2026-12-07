@@ -9,9 +9,11 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -95,23 +97,35 @@ public final class Updater {
             }
             status = "Checking…";
             String api = NametagSync.DEFAULT_API;
-            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(api + "/v1/update")).timeout(Duration.ofSeconds(10)).GET().build(),
+            // un jar par version de Minecraft : « 1.9.23+26.3 » -> ?mc=26.3
+            String current = currentVersion();
+            String mc = current.contains("+") ? current.substring(current.indexOf('+') + 1) : "";
+            if (mc.isEmpty()) {
+                status = "Unavailable for this build";
+                return;
+            }
+            String query = "?mc=" + URLEncoder.encode(mc, StandardCharsets.UTF_8);
+            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(api + "/v1/update" + query)).timeout(Duration.ofSeconds(10)).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             if (r.statusCode() != 200) {
-                status = "Server unavailable (" + r.statusCode() + ")";
+                status = r.statusCode() == 404 ? "No update published for " + mc : "Server unavailable (" + r.statusCode() + ")";
                 return;
             }
             JsonObject o = JsonParser.parseString(r.body()).getAsJsonObject();
             String latest = o.get("version").getAsString();
             String sha = o.get("sha256").getAsString().toLowerCase();
             long size = o.get("size").getAsLong();
-            if (compare(latest, currentVersion()) <= 0) {
+            if (!latest.endsWith("+" + mc)) {
+                status = "Server sent a jar for another Minecraft version, ignored";
+                return;
+            }
+            if (compare(latest, current) <= 0) {
                 status = "Up to date (" + currentVersion() + ")";
                 if (manual) Toasts.push(Icons.CHECK, "Paranoia", "You already have the latest version", false);
                 return;
             }
             status = "Downloading " + latest + "…";
-            HttpResponse<byte[]> jr = HTTP.send(HttpRequest.newBuilder(URI.create(api + "/v1/update/jar")).timeout(Duration.ofSeconds(60)).GET().build(),
+            HttpResponse<byte[]> jr = HTTP.send(HttpRequest.newBuilder(URI.create(api + "/v1/update/jar" + query)).timeout(Duration.ofSeconds(60)).GET().build(),
                     HttpResponse.BodyHandlers.ofByteArray());
             byte[] data = jr.body();
             String got = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
