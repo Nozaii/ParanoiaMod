@@ -249,6 +249,29 @@ public final class DevWorld {
             if (tick == 522) { gg.aurora.ui.ClickGuiScreen.devProgress = -1; mc.stop(); }
             return;
         }
+        //? if <26.2 {
+        if (Boolean.getBoolean("aurora.devside")) { // side buttons next to the vanilla columns: Esc menu and vanilla title, scales 2 and 4
+            if (tick == 10) org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().handle(), 1920, 1080);
+            int[] scales = {2, 4};
+            for (int i = 0; i < 2; i++) {
+                int t0 = 30 + i * 120, s = scales[i];
+                if (tick == t0) { mc.options.guiScale().set(s); mc.resizeDisplay(); mc.setScreen(new net.minecraft.client.gui.screens.PauseScreen(true)); }
+                if (tick == t0 + 20) shot(mc, "side_pause_x" + s);
+                if (tick == t0 + 22) gg.aurora.ui.SideButtons.debugFocus(mc.screen, 0);
+                if (tick == t0 + 40) shot(mc, "side_pause_focus_x" + s);
+                if (tick == t0 + 42) { Settings.customTitle = false; mc.setScreen(new net.minecraft.client.gui.screens.TitleScreen()); }
+                if (tick == t0 + 70) shot(mc, "side_title_x" + s);
+                if (tick == t0 + 72) gg.aurora.ui.SideButtons.debugFocus(mc.screen, 4);
+                if (tick == t0 + 90) shot(mc, "side_title_focus_x" + s);
+                if (tick == t0 + 92) { Settings.customTitle = true; mc.setScreen(null); }
+            }
+            if (tick == 272) { Settings.menuButtons = 0; mc.options.guiScale().set(2); mc.resizeDisplay(); mc.setScreen(new net.minecraft.client.gui.screens.PauseScreen(true)); }
+            if (tick == 292) shot(mc, "side_integrated_x2");
+            if (tick == 294) { Settings.menuButtons = 1; mc.setScreen(null); }
+            if (tick == 300) mc.stop();
+            return;
+        }
+        //?}
         if (Boolean.getBoolean("aurora.devnew")) { // bouton pause vanilla, HUD sans barres, éditeur HUD, Pictures, pages intégrées
             if (tick == 20) { cmd(mc, "gamemode creative @a"); cmd(mc, "time set 6000"); cmd(mc, "weather clear"); setCosmetics(false);
                 mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);

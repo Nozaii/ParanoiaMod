@@ -34,6 +34,7 @@ public final class SettingsSections {
         sections.add(new Section("Interface", Icons.MONITOR, List.of(
                 group("Menus"),
                 new Rows.Toggle("Paranoia main menu", "Replaces the Minecraft title screen", () -> Settings.customTitle, v -> Settings.customTitle = v),
+                new Rows.Choice("Esc menu buttons", Settings.MENU_BUTTONS, () -> Settings.menuButtons, i -> Settings.menuButtons = i),
                 new Rows.Toggle("Per-item packs", "The Resource Packs button opens the per-item picker (swords, axes, cobweb…)",
                         () -> Settings.itemPackMenu, v -> Settings.itemPackMenu = v),
                 new Rows.Toggle("Menu sounds", "Small click on buttons", () -> Settings.sounds, v -> Settings.sounds = v),
