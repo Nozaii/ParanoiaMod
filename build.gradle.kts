@@ -16,6 +16,8 @@ dependencies {
     loomx.applyMojangMappings()
     modImplementation("net.fabricmc:fabric-loader:${sc.properties["deps.fabric_loader"]}")
     modImplementation("net.fabricmc.fabric-api:fabric-api:${sc.properties["deps.fabric_api"]}")
+    // MixinExtras 0.5.4 (Fabric Loader 0.19.3) plante sur nos mixins de TextureTransform : on embarque 0.5.5, Fabric prend la plus récente
+    include("io.github.llamalad7:mixinextras-fabric:0.5.5")
     // WebP pictures from Modrinth (icons, galleries): TwelveMonkeys ImageIO (BSD-3, pure Java), shipped inside the jar
     for (lib in listOf("com.twelvemonkeys.imageio:imageio-webp", "com.twelvemonkeys.imageio:imageio-core", "com.twelvemonkeys.imageio:imageio-metadata",
             "com.twelvemonkeys.common:common-lang", "com.twelvemonkeys.common:common-io", "com.twelvemonkeys.common:common-image")) {
