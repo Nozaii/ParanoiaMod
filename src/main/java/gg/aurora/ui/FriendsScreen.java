@@ -108,73 +108,79 @@ public class FriendsScreen extends SubScreen {
     // ======================================================================= rendu
 
     @Override
+    protected boolean ownChrome() {
+        return true;
+    }
+
+    // plein écran (marges fines), comme le Social d'Essential
+    @Override
+    protected float maxW() {
+        return 10_000;
+    }
+
+    @Override
+    protected float maxH() {
+        return 10_000;
+    }
+
+    private static final float BAR = 22;
+    private boolean addOpen, menuOpen, menuWasOpen;
+
+    @Override
     protected void renderPage(GuiGraphics g, int mx, int my, float a) {
         hits.clear();
         List<Friends.Friend> friends = Friends.all();
         List<Friends.Request> in = Friends.incoming(), out = Friends.outgoing();
-        long online = friends.stream().filter(Friends.Friend::online).count();
 
-        // en-tête : titre centré, état à droite (point + texte, sans cadre)
-        float tx = wx + ww / 2;
-        Draw.icon(g, Icons.FRIENDS, tx - Draw.width("Friends", 1.1f) / 2 - 9, wy + 16, 10, Draw.withAlpha(Theme.TEXT_DIM, a));
-        Draw.centered(g, "Friends", tx + 3, wy + 11, 1.1f, Draw.withAlpha(Theme.TEXT, a));
-        String st = Friends.connected ? online + " online" : Friends.status;
-        int stc = Friends.connected ? 0x5EE6A8 : 0xF5B54A;
-        float sw = Draw.width(st, 0.82f), sx = wx + ww - 14 - sw;
-        Draw.rrect(g, sx - 9, wy + 14.5f, 5, 5, 2.5f, Draw.withAlpha(stc, a));
-        Draw.text(g, st, sx, wy + 13, 0.82f, Draw.withAlpha(Theme.TEXT_DIM, a));
-        Draw.rrect(g, wx + 10, wy + 31, ww - 20, 0.8f, 0.4f, Draw.withAlpha(0xFFFFFF, 0.08f * a));
-
-        float top = wy + 38;
-        lx = wx + 10;
-        lw = Math.min(200, ww * 0.44f);
-        rx = lx + lw + 8;
-        rw = wx + ww - 10 - rx;
+        // deux colonnes : barre latérale ~27 %, conversation le reste, gouttière fine
+        float pad = 5, gut = 3;
+        lx = wx + pad;
+        lw = Math.max(150, (ww - pad * 2 - gut) * 0.27f);
+        rx = lx + lw + gut;
+        rw = wx + ww - pad - rx;
+        float top = wy + pad, bottom = wy + wh - pad;
         ry = top;
-        rh = wy + wh - 10 - top;
+        rh = bottom - top;
 
-        // ---- ajout par pseudo : champ gris + pilule blanche
-        fx = lx;
-        fy = top;
-        float addW = Draw.width("Add", 0.85f) + 22, fh = 18;
-        fw = lw - addW - 4;
-        boolean ff = focus == Field.ADD;
-        Draw.rrect(g, fx, fy, fw, fh, fh / 2, Draw.withAlpha(Theme.ROW, a));
-        if (ff) Draw.ring(g, fx, fy, fw, fh, fh / 2, Draw.withAlpha(0xFFFFFF, 0.45f * a));
-        Draw.icon(g, Icons.PERSON, fx + 10, fy + fh / 2, 8, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        float tyy = fy + fh / 2 - 3.5f;
-        if (addInput.isEmpty()) Draw.text(g, "Add a username…", fx + 19, tyy, 0.85f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        else Draw.text(g, addInput, fx + 19, tyy, 0.85f, Draw.withAlpha(Theme.TEXT, a));
-        if (ff && caret()) Draw.rrect(g, fx + 19.5f + Draw.width(addInput, 0.85f), tyy - 0.5f, 0.8f, 8, 0.4f, Draw.withAlpha(0xFFFFFF, a));
-        pointer |= inside(mx, my, fx, fy, fw, fh);
-        hit(fx, fy, fw, fh, () -> focus = Field.ADD);
-        pill(g, sending ? "…" : "Add", fx + fw + 4, fy, addW, fh, PRIMARY, mx, my, a, this::sendRequest);
-        if (message != null && time() - messageAt < 4f) {
-            float e = Draw.clamp01(Math.min((time() - messageAt) * 6, (4f - (time() - messageAt)) * 3));
-            Draw.text(g, message, fx + 4, fy + fh + 3, 0.75f, Draw.withAlpha(messageError ? 0xF2545B : 0x5EE6A8, e * a));
+        // ---- barre latérale : en-tête
+        Draw.rrect(g, lx, top, lw, BAR, 4, Draw.withAlpha(Theme.ROW, a));
+        iconButton(g, Icons.ARROW_LEFT, lx + 3, top + 3, false, mx, my, a, this::leave);
+        Draw.text(g, "Social", lx + 23, top + BAR / 2 - 4, 1f, Draw.withAlpha(Theme.TEXT, a));
+        float ib = lx + lw - 3 - 16;
+        iconButton(g, Icons.GEAR, ib, top + 3, selected == null, mx, my, a, () -> {
+            click(1f);
+            selected = null;
+        });
+        iconButton(g, Icons.PERSON, ib - 18, top + 3, addOpen, mx, my, a, () -> {
+            click(1f);
+            addOpen = !addOpen;
+            focus = addOpen ? Field.ADD : Field.NONE;
+        });
+        if (Friends.connected) {
+            long online = friends.stream().filter(Friends.Friend::online).count();
+            String st = online + " online";
+            float sw = Draw.width(st, 0.75f);
+            float sx = ib - 18 - 6 - sw;
+            if (sx > lx + 23 + Draw.width("Social", 1f) + 8) {
+                Draw.rrect(g, sx - 6, top + BAR / 2 - 2, 4, 4, 2, Draw.withAlpha(0x5EE6A8, a));
+                Draw.text(g, st, sx, top + BAR / 2 - 3.1f, 0.75f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            }
         }
 
-        // ---- onglets : piste grise, sélection en pilule blanche (comme SubScreen.tabs)
-        float ty = top + 32, tw = lw / 2, th = 18;
-        tabSlide.update(dt, tab);
-        Draw.rrect(g, lx, ty, lw, th, th / 2, Draw.withAlpha(Theme.ROW, a));
-        Draw.rrect(g, lx + 2 + tabSlide.value * (tw - 2), ty + 2, tw - 2, th - 4, (th - 4) / 2, Draw.withAlpha(0xFFFFFF, 0.95f * a));
-        String[] labels = {"Friends  " + friends.size(), "Requests"};
+        // ---- corps : onglets texte, champ d'ajout (repliable), liste
+        float by = top + BAR + 2;
+        Draw.rrect(g, lx, by, lw, bottom - by, 4, Draw.withAlpha(Theme.TILE, a));
+        String[] labels = {"Friends", in.isEmpty() ? "Requests" : "Requests " + in.size()};
+        float tx = lx + 8;
         for (int i = 0; i < 2; i++) {
-            float x = lx + i * tw;
-            boolean hv = inside(mx, my, x, ty, tw, th);
+            float w = Draw.width(labels[i], 0.88f);
+            boolean hv = inside(mx, my, tx - 3, by + 3, w + 6, 14);
             pointer |= hv && i != tab;
-            float off = i == 1 && !in.isEmpty() ? 6 : 0;
-            Draw.centered(g, labels[i], x + tw / 2 - off, ty + th / 2 - 3.5f, 0.82f,
-                    Draw.withAlpha(i == tab ? 0x000000 : hv ? Theme.TEXT : Theme.TEXT_DIM, a));
-            if (i == 1 && !in.isEmpty()) {
-                // demandes reçues en attente : pastille rouge (état réel)
-                float bxx = x + tw / 2 + Draw.width(labels[i], 0.82f) / 2 - 2;
-                Draw.rrect(g, bxx, ty + th / 2 - 5, 10, 10, 5, Draw.withAlpha(0xE5484D, a));
-                Draw.centered(g, String.valueOf(in.size()), bxx + 5, ty + th / 2 - 3, 0.65f, Draw.withAlpha(0xFFFFFF, a));
-            }
+            int col = i == tab ? Theme.accent() : hv ? Theme.TEXT : Theme.TEXT_DIM;
+            if (i == 1 && !in.isEmpty() && i != tab) col = hv ? Theme.TEXT : 0xE5484D;
+            Draw.text(g, labels[i], tx, by + 6.5f, 0.88f, Draw.withAlpha(col, a));
             int ii = i;
-            hit(x, ty, tw, th, () -> {
+            hit(tx - 3, by + 3, w + 6, 14, () -> {
                 if (tab != ii) {
                     click(1.05f);
                     tab = ii;
@@ -182,32 +188,73 @@ public class FriendsScreen extends SubScreen {
                     shownAt = System.nanoTime();
                 }
             });
+            tx += w + 10;
         }
-
-        // ---- liste : lignes à plat, sans cadre
-        ly = ty + th + 6;
-        lh = wy + wh - 10 - ly;
+        float y = by + 19;
+        Draw.rect(g, lx, y, lw, 0.8f, Draw.withAlpha(0xFFFFFF, 0.06f * a));
+        y += 1;
+        if (addOpen || message != null && time() - messageAt < 4f) {
+            fx = lx + 5;
+            fy = y + 4;
+            float addW = Draw.width("Add", 0.8f) + 16, fh = 15;
+            fw = lw - 10 - addW - 3;
+            if (addOpen) {
+                boolean ff = focus == Field.ADD;
+                Draw.rrect(g, fx, fy, fw, fh, 3, Draw.withAlpha(Theme.ROW, a));
+                if (ff) Draw.ring(g, fx, fy, fw, fh, 3, Draw.withAlpha(0xFFFFFF, 0.4f * a));
+                float tyy = fy + fh / 2 - 3.3f;
+                String shown = addInput;
+                while (!shown.isEmpty() && Draw.width(shown, 0.8f) > fw - 12) shown = shown.substring(1);
+                if (addInput.isEmpty()) Draw.text(g, "Username", fx + 6, tyy, 0.8f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+                else Draw.text(g, shown, fx + 6, tyy, 0.8f, Draw.withAlpha(Theme.TEXT, a));
+                if (ff && caret()) Draw.rrect(g, fx + 6.5f + Draw.width(shown, 0.8f), tyy - 0.5f, 0.8f, 8, 0.4f, Draw.withAlpha(0xFFFFFF, a));
+                pointer |= inside(mx, my, fx, fy, fw, fh);
+                hit(fx, fy, fw, fh, () -> focus = Field.ADD);
+                pill(g, sending ? "…" : "Add", fx + fw + 3, fy, addW, fh, PRIMARY, mx, my, a, this::sendRequest);
+                y = fy + fh;
+            } else y = fy - 4;
+            if (message != null && time() - messageAt < 4f) {
+                float e = Draw.clamp01(Math.min((time() - messageAt) * 6, (4f - (time() - messageAt)) * 3));
+                Draw.text(g, Draw.fit(message, 0.72f, lw - 12), lx + 6, y + 3, 0.72f, Draw.withAlpha(messageError ? 0xF2545B : 0x5EE6A8, e * a));
+                y += 10;
+            }
+            y += 4;
+        }
+        ly = y;
+        lh = bottom - 2 - ly;
         g.enableScissor((int) lx, (int) ly, (int) Math.ceil(lx + lw), (int) Math.ceil(ly + lh));
         float content = tab == 0 ? friendList(g, friends, mx, my, a) : requestList(g, in, out, mx, my, a);
         g.disableScissor();
-        float maxScroll = Math.max(0, content - lh + 6);
+        float maxScroll = Math.max(0, content - lh + 4);
         scrollTarget = Math.max(0, Math.min(maxScroll, scrollTarget));
         scroll.update(dt, scrollTarget);
 
-        // ---- panneau de droite : bloc plat
-        Draw.rrect(g, rx, ry, rw, rh, 10, Draw.withAlpha(Theme.TILE, a));
+        // ---- colonne de droite
         Friends.Friend sel = selected == null ? null : Friends.get(selected);
         if (sel != null) conversation(g, sel, mx, my, a);
         else {
-            Draw.text(g, "Settings", rx + 10, ry + 9, 0.85f, Draw.withAlpha(Theme.TEXT_DIM, a));
-            options.render(g, rx, ry + 18, rw, rh - 22, mx, my, a);
+            Draw.rrect(g, rx, top, rw, BAR, 4, Draw.withAlpha(Theme.ROW, a));
+            Draw.text(g, "Settings", rx + 8, top + BAR / 2 - 4, 1f, Draw.withAlpha(Theme.TEXT, a));
+            float cy = top + BAR + 2;
+            Draw.rrect(g, rx, cy, rw, bottom - cy, 4, Draw.withAlpha(Theme.TILE, a));
+            float ow = Math.min(rw, 360);
+            options.render(g, rx + (rw - ow) / 2, cy + 6, ow, bottom - cy - 10, mx, my, a);
         }
+    }
+
+    /** Bouton carré 16 : icône grise, fond au survol, blanc quand actif. */
+    private void iconButton(GuiGraphics g, String icon, float x, float y, boolean on, int mx, int my, float a, Runnable run) {
+        boolean h = inside(mx, my, x, y, 16, 16);
+        pointer |= h;
+        if (on || h) Draw.rrect(g, x, y, 16, 16, 3, Draw.withAlpha(on ? 0xFFFFFF : Theme.ROW_HOVER, a));
+        Draw.icon(g, icon, x + 8, y + 8, 8, Draw.withAlpha(on ? 0x000000 : h ? Theme.TEXT : Theme.TEXT_DIM, a));
+        hit(x, y, 16, 16, run);
     }
 
     private static final int PRIMARY = 0, SECONDARY = 1, DANGER = 2;
     private final Map<String, Spring> pillHover = new HashMap<>();
 
-    /** Pilule DA : blanche texte noir (principale), grise (secondaire) ; DANGER = grise, rouge au survol. */
+    /** Bouton DA : blanc texte noir (principal), gris (secondaire) ; DANGER = gris, rouge au survol. */
     private void pill(GuiGraphics g, String label, float x, float y, float w, float h, int kind, int mx, int my, float a, Runnable run) {
         boolean hov = run != null && inside(mx, my, x, y, w, h);
         pointer |= hov;
@@ -217,8 +264,8 @@ public class FriendsScreen extends SubScreen {
         int fill = kind == PRIMARY ? Draw.lerpColor(0xFFFFFF, 0xDADADA, e)
                 : kind == DANGER ? Draw.lerpColor(Theme.ROW_HOVER, 0xE5484D, e) : Draw.lerpColor(Theme.ROW_HOVER, 0x3A3A3A, e);
         int fg = run == null ? Theme.TEXT_MUTED : kind == PRIMARY ? 0x000000 : kind == DANGER ? Draw.lerpColor(Theme.TEXT_DIM, 0xFFFFFF, e) : Theme.TEXT;
-        Draw.rrect(g, x, y, w, h, h / 2, Draw.withAlpha(fill, a));
-        Draw.centered(g, label, x + w / 2, y + h / 2 - 3.5f, 0.82f, Draw.withAlpha(fg, a));
+        Draw.rrect(g, x, y, w, h, kind == PRIMARY ? h / 2 : 3, Draw.withAlpha(fill, a));
+        Draw.centered(g, label, x + w / 2, y + h / 2 - 3.3f, 0.8f, Draw.withAlpha(fg, a));
         if (run != null) hit(x, y, w, h, run);
     }
 
@@ -231,15 +278,15 @@ public class FriendsScreen extends SubScreen {
         return animated() ? Draw.easeOutCubic((t - Math.min(i, 10) * 0.04f) / 0.35f) : 1;
     }
 
-    private void avatar(GuiGraphics g, UUID id, String name, float x, float y, float a) {
+    private void avatar(GuiGraphics g, UUID id, String name, float x, float y, int size, float a) {
         PlayerInfo info = minecraft.getConnection() == null ? null : minecraft.getConnection().getPlayerInfo(id);
         if (info != null) {
-            PlayerFaceRenderer.draw(g, info.getSkin(), (int) x, (int) y, 16);
+            PlayerFaceRenderer.draw(g, info.getSkin(), (int) x, (int) y, size);
         } else {
-            Draw.rrect(g, x, y, 16, 16, 5, Draw.withAlpha(Draw.lerpColor(Theme.accent(), Theme.TILE, 0.45f), a));
+            Draw.rrect(g, x, y, size, size, 2, Draw.withAlpha(Draw.lerpColor(Theme.accent(), Theme.TILE, 0.45f), a));
             var skin = Friends.skin(id, name);
-            if (skin != null) PlayerFaceRenderer.draw(g, skin, (int) x, (int) y, 16);
-            else Draw.centered(g, name.substring(0, 1).toUpperCase(Locale.ROOT), x + 8, y + 4, 0.95f, Draw.withAlpha(Theme.TEXT, a));
+            if (skin != null) PlayerFaceRenderer.draw(g, skin, (int) x, (int) y, size);
+            else Draw.centered(g, name.substring(0, 1).toUpperCase(Locale.ROOT), x + size / 2f, y + size / 2f - 4, 0.95f, Draw.withAlpha(Theme.TEXT, a));
         }
     }
 
@@ -250,106 +297,147 @@ public class FriendsScreen extends SubScreen {
 
     private float friendList(GuiGraphics g, List<Friends.Friend> list, int mx, int my, float a) {
         if (list.isEmpty()) {
-            Draw.icon(g, Icons.FRIENDS, lx + lw / 2, ly + lh / 2 - 16, 20, Draw.withAlpha(Theme.TEXT_MUTED, a));
-            Draw.centered(g, "No friends yet", lx + lw / 2, ly + lh / 2 + 2, 0.85f, Draw.withAlpha(Theme.TEXT_DIM, a));
-            Draw.centered(g, "Add a player who has the mod", lx + lw / 2, ly + lh / 2 + 13, 0.75f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            Draw.icon(g, Icons.FRIENDS, lx + lw / 2, ly + 40, 18, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            Draw.centered(g, "No friends yet", lx + lw / 2, ly + 56, 0.85f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            Draw.centered(g, "Add a player who has the mod", lx + lw / 2, ly + 67, 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, a));
             return 0;
         }
+        // conversations récentes d'abord, puis en ligne, puis par nom
         List<Friends.Friend> sorted = new ArrayList<>(list);
-        sorted.sort((p, q) -> p.online() != q.online() ? (p.online() ? -1 : 1) : p.name().compareToIgnoreCase(q.name()));
-        float rowH = 28, gap = 2;
+        sorted.sort((p, q) -> {
+            long tp = lastAt(p.id()), tq = lastAt(q.id());
+            if (tp != tq) return Long.compare(tq, tp);
+            if (p.online() != q.online()) return p.online() ? -1 : 1;
+            return p.name().compareToIgnoreCase(q.name());
+        });
+        float rowH = 30;
         for (int i = 0; i < sorted.size(); i++) {
             Friends.Friend f = sorted.get(i);
-            float y = ly + i * (rowH + gap) - scroll.value;
+            float y = ly + i * rowH - scroll.value;
             if (y + rowH < ly || y > ly + lh) continue;
-            float e = rowAnim(i), ra = a * e, x = lx + (1 - e) * 12, w = lw;
+            float e = rowAnim(i), ra = a * e, x = lx, w = lw;
             boolean hv = inside(mx, my, x, y, w, rowH) && my >= ly && my < ly + lh;
             pointer |= hv;
             boolean isSel = f.id().equals(selected);
             Spring hs = rowHover.computeIfAbsent(f.id(), k -> Motion.hover(0));
             hs.update(dt, hv ? 1 : 0);
-            // sélection = bloc gris plein ; survol = voile léger
-            int fill = isSel ? Theme.ROW_HOVER : Draw.lerpColor(Theme.PANEL, Theme.ROW, hs.value);
-            if (isSel || hs.value > 0.01f) Draw.rrect(g, x, y, w, rowH, 8, Draw.withAlpha(fill, ra));
-            avatar(g, f.id(), f.name(), x + 6, y + 6, ra);
+            int fill = isSel ? Theme.ROW_HOVER : Draw.lerpColor(Theme.TILE, Theme.ROW, hs.value);
+            if (isSel || hs.value > 0.01f) Draw.rect(g, x, y, w, rowH, Draw.withAlpha(fill, ra));
+            float hx = x + 6 + (1 - e) * 8;
+            avatar(g, f.id(), f.name(), hx, y + 6, 18, ra);
             if (f.online()) {
-                Draw.rrect(g, x + 17, y + 17, 7, 7, 3.5f, Draw.withAlpha(isSel || hs.value > 0.01f ? fill : Theme.PANEL, ra));
-                Draw.rrect(g, x + 18, y + 18, 5, 5, 2.5f, Draw.withAlpha(0x5EE6A8, ra));
+                Draw.rrect(g, hx + 13, y + 19, 7, 7, 3.5f, Draw.withAlpha(isSel || hs.value > 0.01f ? fill : Theme.TILE, ra));
+                Draw.rrect(g, hx + 14, y + 20, 5, 5, 2.5f, Draw.withAlpha(0x5EE6A8, ra));
             }
-            Draw.text(g, styledName(f.id(), f.name()), x + 29, y + 5.3f, 0.92f, Draw.withAlpha(Theme.TEXT, ra));
-            String ls = Friends.lastSeen(f);
+            // à droite : heure du dernier message, pastille de non-lus dessous
+            Friends.Message last = lastMessage(f.id());
+            float right = x + w - 6;
+            String when = last != null ? when(last.created()) : "";
+            if (!when.isEmpty()) {
+                Draw.text(g, when, right - Draw.width(when, 0.72f), y + 7, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, ra));
+            }
             int unread = Friends.unread(f.id());
-            float maxLs = w - 36 - (unread > 0 ? 18 : 0);
-            while (ls.length() > 4 && Draw.width(ls, 0.72f) > maxLs) ls = ls.substring(0, ls.length() - 2);
-            Draw.text(g, ls, x + 29, y + 16, 0.72f, Draw.withAlpha(f.online() ? 0x5EE6A8 : Theme.TEXT_MUTED, ra));
+            float badge = 0;
             if (unread > 0) {
                 String u = unread > 9 ? "9+" : String.valueOf(unread);
-                float uw = Math.max(12, Draw.width(u, 0.68f) + 7);
-                Draw.rrect(g, x + w - 8 - uw, y + rowH / 2 - 5, uw, 10, 5, Draw.withAlpha(Theme.accent(), ra));
-                Draw.centered(g, u, x + w - 8 - uw / 2, y + rowH / 2 - 3.2f, 0.68f, Draw.withAlpha(0xFFFFFF, ra));
+                badge = Math.max(11, Draw.width(u, 0.72f) + 5);
+                Draw.rrect(g, right - badge, y + 16, badge, 10, 2, Draw.withAlpha(0xE5484D, ra));
+                Draw.centered(g, u, right - badge / 2, y + 18.2f, 0.72f, Draw.withAlpha(0xFFFFFF, ra));
             }
+            float tx = hx + 24, nameMax = right - (when.isEmpty() ? 0 : Draw.width(when, 0.72f) + 6) - tx;
+            Draw.text(g, styledName(f.id(), Draw.fit(f.name(), 0.88f, nameMax)), tx, y + 6.5f, 0.88f, Draw.withAlpha(Theme.TEXT, ra));
+            // dessous : dernier message, sinon l'état
+            String sub;
+            int subCol;
+            if (last != null) {
+                String body = gg.aurora.Media.imageId(last.text()) != null ? "Picture" : last.text();
+                sub = (last.mine() ? "You: " : "") + body;
+                subCol = unread > 0 ? Theme.TEXT : Theme.TEXT_MUTED;
+            } else {
+                sub = Friends.lastSeen(f);
+                subCol = f.online() ? 0x5EE6A8 : Theme.TEXT_MUTED;
+            }
+            Draw.text(g, Draw.fit(sub, 0.72f, right - (badge > 0 ? badge + 5 : 0) - tx), tx, y + 17.5f, 0.72f, Draw.withAlpha(subCol, ra));
             UUID id = f.id();
             hit(x, y, w, rowH, () -> {
                 if (my >= ly && my < ly + lh) select(id);
             });
         }
-        return sorted.size() * (rowH + gap);
+        return sorted.size() * rowH;
     }
 
-    /** Bouton rond d'une demande : blanc (accepter) ou gris, rouge au survol (refuser / annuler). */
+    private static Friends.Message lastMessage(UUID id) {
+        List<Friends.Message> c = Friends.chat(id);
+        return c.isEmpty() ? null : c.get(c.size() - 1);
+    }
+
+    private static long lastAt(UUID id) {
+        Friends.Message m = lastMessage(id);
+        return m == null ? 0 : m.created();
+    }
+
+    /** Heure si aujourd'hui, « Yesterday », sinon la date courte. */
+    private static String when(long ms) {
+        java.time.LocalDate d = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+        java.time.LocalDate today = java.time.LocalDate.now();
+        if (d.equals(today)) return Friends.time(ms);
+        if (d.equals(today.minusDays(1))) return "Yesterday";
+        return d.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH));
+    }
+
+    /** Bouton carré d'une demande : blanc (accepter) ou gris, rouge au survol (refuser / annuler). */
     private void roundButton(GuiGraphics g, float x, float y, boolean accept, int mx, int my, float a, Runnable run) {
         boolean h = inside(mx, my, x, y, 16, 16);
         pointer |= h;
         int fill = accept ? (h ? 0xDADADA : 0xFFFFFF) : h ? 0xE5484D : Theme.ROW_HOVER;
-        Draw.rrect(g, x, y, 16, 16, 8, Draw.withAlpha(fill, a));
+        Draw.rrect(g, x, y, 16, 16, 3, Draw.withAlpha(fill, a));
         if (accept) Draw.icon(g, Icons.CHECK, x + 8, y + 8, 8, Draw.withAlpha(0x000000, a));
         else Draw.centered(g, "×", x + 8, y + 3.6f, 1f, Draw.withAlpha(h ? 0xFFFFFF : Theme.TEXT_DIM, a));
         hit(x, y, 16, 16, run);
     }
 
     private float requestList(GuiGraphics g, List<Friends.Request> in, List<Friends.Request> out, int mx, int my, float a) {
-        float y = ly - scroll.value, rowH = 28;
+        float y = ly - scroll.value, rowH = 30;
         int i = 0;
-        Draw.text(g, "Received", lx + 6, y + 3, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        y += 14;
+        Draw.text(g, "Received", lx + 7, y + 4, 0.78f, Draw.withAlpha(Theme.TEXT_DIM, a));
+        y += 13;
         if (in.isEmpty()) {
-            Draw.text(g, "No requests received", lx + 6, y + 2, 0.75f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            Draw.text(g, "No requests received", lx + 7, y + 2, 0.75f, Draw.withAlpha(Theme.TEXT_DIM, a));
             y += 16;
         }
         for (Friends.Request r : in) {
-            float e = rowAnim(i++), ra = a * e, x = lx + (1 - e) * 12, w = lw;
-            Draw.rrect(g, x, y, w, rowH, 8, Draw.withAlpha(Theme.ROW, ra));
-            avatar(g, r.id(), r.name(), x + 6, y + 6, ra);
-            Draw.text(g, styledName(r.id(), r.name()), x + 29, y + 5.3f, 0.92f, Draw.withAlpha(Theme.TEXT, ra));
-            Draw.text(g, "Wants to be your friend", x + 29, y + 16, 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, ra));
-            roundButton(g, x + w - 44, y + 6, true, mx, my, ra, () -> Friends.respond(r.id(), true, err -> {
+            float e = rowAnim(i++), ra = a * e, x = lx + (1 - e) * 8, w = lw;
+            avatar(g, r.id(), r.name(), x + 6, y + 6, 18, ra);
+            Draw.text(g, styledName(r.id(), r.name()), x + 30, y + 6.5f, 0.88f, Draw.withAlpha(Theme.TEXT, ra));
+            Draw.text(g, "Wants to be your friend", x + 30, y + 17.5f, 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, ra));
+            roundButton(g, x + w - 42, y + 7, true, mx, my, ra, () -> Friends.respond(r.id(), true, err -> {
                 flash(err == null ? r.name() + " is now your friend" : err, err != null);
                 click(err == null ? 1.3f : 0.7f);
             }));
-            roundButton(g, x + w - 24, y + 6, false, mx, my, ra, () -> Friends.respond(r.id(), false, err -> {
+            roundButton(g, x + w - 22, y + 7, false, mx, my, ra, () -> Friends.respond(r.id(), false, err -> {
                 flash(err == null ? "Request from " + r.name() + " ignored" : err, err != null);
                 click(0.85f);
             }));
-            y += rowH + 2;
+            y += rowH;
         }
         y += 8;
-        Draw.text(g, "Sent", lx + 6, y + 3, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        y += 14;
+        Draw.text(g, "Sent", lx + 7, y + 4, 0.78f, Draw.withAlpha(Theme.TEXT_DIM, a));
+        y += 13;
         if (out.isEmpty()) {
-            Draw.text(g, "No pending requests", lx + 6, y + 2, 0.75f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            Draw.text(g, "No pending requests", lx + 7, y + 2, 0.75f, Draw.withAlpha(Theme.TEXT_DIM, a));
             y += 16;
         }
         for (Friends.Request r : out) {
-            float e = rowAnim(i++), ra = a * e, x = lx + (1 - e) * 12, w = lw;
-            avatar(g, r.id(), r.name(), x + 6, y + 6, ra);
-            Draw.text(g, r.name(), x + 29, y + 5.3f, 0.92f, Draw.withAlpha(Theme.TEXT, ra));
-            Draw.text(g, "Pending", x + 29, y + 16, 0.72f, Draw.withAlpha(0xF5B54A, ra));
-            roundButton(g, x + w - 24, y + 6, false, mx, my, ra, () -> {
+            float e = rowAnim(i++), ra = a * e, x = lx + (1 - e) * 8, w = lw;
+            avatar(g, r.id(), r.name(), x + 6, y + 6, 18, ra);
+            Draw.text(g, r.name(), x + 30, y + 6.5f, 0.88f, Draw.withAlpha(Theme.TEXT, ra));
+            Draw.text(g, "Pending", x + 30, y + 17.5f, 0.72f, Draw.withAlpha(0xF5B54A, ra));
+            roundButton(g, x + w - 22, y + 7, false, mx, my, ra, () -> {
                 Friends.remove(r.id());
                 flash("Request to " + r.name() + " cancelled", false);
                 click(0.85f);
             });
-            y += rowH + 2;
+            y += rowH;
         }
         return y + scroll.value - ly;
     }
@@ -359,39 +447,25 @@ public class FriendsScreen extends SubScreen {
         Friends.viewingAt = System.currentTimeMillis();
         Friends.markRead(f.id());
         Friends.loadHistory(f.id());
-        // en-tête : avatar, nom, état ; actions à droite (une seule pilule blanche : l'action principale)
-        float hx = rx + 10, hy = ry + 8;
-        avatar(g, f.id(), f.name(), hx, hy + 1, a);
-        Draw.text(g, styledName(f.id(), f.name()), hx + 22, hy, 1f, Draw.withAlpha(Theme.TEXT, a));
+        float top = ry, bottom = ry + rh;
+        // en-tête compact : tête + nom + état ; à droite l'action principale et le menu
+        Draw.rrect(g, rx, top, rw, BAR, 4, Draw.withAlpha(Theme.ROW, a));
+        avatar(g, f.id(), f.name(), rx + 6, top + 4, 14, a);
+        Draw.text(g, styledName(f.id(), f.name()), rx + 25, top + BAR / 2 - 4, 0.95f, Draw.withAlpha(Theme.TEXT, a));
+        float nx = rx + 25 + Draw.width(f.name(), 0.95f) + 8;
         String seen = Friends.lastSeen(f) + (f.discord() == null || f.discord().isEmpty() ? "" : "  ·  Discord " + f.discord());
-        Draw.text(g, seen, hx + 22, hy + 11, 0.72f, Draw.withAlpha(f.online() ? 0x5EE6A8 : Theme.TEXT_MUTED, a));
-        float bh = 16, by = hy + 1, bx = rx + rw - 10;
-        boolean confirm = System.currentTimeMillis() < confirmRemoveUntil;
-        String rl = confirm ? "Confirm?" : "Remove";
-        float rwid = Draw.width(rl, 0.82f) + 18;
-        bx -= rwid;
-        pill(g, rl, bx, by, rwid, bh, DANGER, mx, my, a, () -> {
-            if (System.currentTimeMillis() < confirmRemoveUntil) {
-                Friends.remove(f.id());
-                flash(f.name() + " removed from your friends", false);
-                selected = null;
-                click(0.7f);
-            } else {
-                confirmRemoveUntil = System.currentTimeMillis() + 3000;
-                click(0.9f);
-            }
+        float bx = rx + rw - 3 - 16;
+        iconButton(g, Icons.LIST, bx, top + 3, menuOpen, mx, my, a, () -> {
+            click(1f);
+            menuOpen = !menuWasOpen;
         });
-        float pw = Draw.width("Profile", 0.82f) + 18;
-        bx -= pw + 4;
-        pill(g, "Profile", bx, by, pw, bh, SECONDARY, mx, my, a, () -> minecraft.setScreen(ProfileScreen.open(host(), f.id())));
-        // action principale : rejoindre (invité ou serveur) sinon inviter dans mon monde
         String main = null;
         Runnable mainRun = null;
         if (gg.aurora.Host.invitedBy(f.id())) {
             main = "Join world";
             mainRun = () -> gg.aurora.Host.join(f.id());
         } else if (f.server() != null) {
-            main = "Join";
+            main = "Join game";
             mainRun = () -> Friends.join(f);
         } else if (gg.aurora.Host.canHost() && f.online()) {
             boolean done = gg.aurora.Host.invited(f.id());
@@ -399,32 +473,38 @@ public class FriendsScreen extends SubScreen {
             mainRun = done ? null : () -> gg.aurora.Host.invite(f, err ->
                     flash(err == null ? f.name() + " invited to your world" : err, err != null));
         }
+        float actionsX = bx;
         if (main != null) {
-            float mw = Draw.width(main, 0.82f) + 18;
-            bx -= mw + 4;
-            pill(g, main, bx, by, mw, bh, PRIMARY, mx, my, a, mainRun);
+            float mw = Draw.width(main, 0.8f) + 18;
+            actionsX = bx - 4 - mw;
+            pill(g, main, actionsX, top + 3, mw, 16, PRIMARY, mx, my, a, mainRun);
         }
-        Draw.rrect(g, rx + 10, ry + 32, rw - 20, 0.8f, 0.4f, Draw.withAlpha(0xFFFFFF, 0.07f * a));
+        Draw.text(g, Draw.fit(seen, 0.72f, actionsX - 8 - nx), nx, top + BAR / 2 - 2.6f, 0.72f, Draw.withAlpha(f.online() ? 0x5EE6A8 : Theme.TEXT_MUTED, a));
 
-        // messages : les miens en violet plein à droite, les siens en gris à gauche ; resserrés par auteur
-        float iy = ry + rh - 26, cy = ry + 36, ch = iy - 4 - cy;
+        // corps
+        float body = top + BAR + 2;
+        Draw.rrect(g, rx, body, rw, bottom - body, 4, Draw.withAlpha(Theme.TILE, a));
+        float barH = 22, iy = bottom - 5 - barH, cy = body + 2, ch = iy - 4 - cy;
         List<Friends.Message> msgs = Friends.chat(f.id());
-        float maxW = rw * 0.7f;
+        float maxW = Math.min(rw * 0.62f, 260);
+        // mise en page : séparateur de date au changement de jour, heure au-dessus d'un groupe (auteur ou pause > 5 min)
         List<Laid> laid = new ArrayList<>();
         float total = 0;
         for (int k = 0; k < msgs.size(); k++) {
-            Friends.Message m = msgs.get(k);
-            float gapAfter = k + 1 < msgs.size() && msgs.get(k + 1).mine() == m.mine() ? 2 : 7;
+            Friends.Message m = msgs.get(k), prev = k > 0 ? msgs.get(k - 1) : null;
+            String day = prev == null || !sameDay(prev.created(), m.created()) ? dayLabel(m.created()) : null;
+            boolean head = day != null || prev.mine() != m.mine() || m.created() - prev.created() > 5 * 60_000;
+            float extra = (day != null ? 20 : 0) + (head ? 10 : 0);
             String img = gg.aurora.Media.imageId(m.text());
             if (img != null) {
-                float[] sz = imageSize(gg.aurora.Media.image(img), maxW - 8);
-                laid.add(new Laid(m, null, img, sz, gapAfter));
-                total += sz[1] + 14 + gapAfter;
+                float[] sz = imageSize(gg.aurora.Media.image(img), maxW);
+                laid.add(new Laid(m, null, img, sz, day, head));
+                total += extra + sz[1] + 3;
                 continue;
             }
-            List<String> lines = wrap(m.text(), maxW - 16, 0.85f);
-            laid.add(new Laid(m, lines, null, null, gapAfter));
-            total += lines.size() * 9 + 14 + gapAfter;
+            List<String> lines = wrap(m.text(), maxW - 14, 0.85f);
+            laid.add(new Laid(m, lines, null, null, day, head));
+            total += extra + lines.size() * 9 + 9 + 3;
         }
         float maxScroll = Math.max(0, total - ch + 4);
         chatScrollTarget = Math.max(0, Math.min(maxScroll, chatScrollTarget));
@@ -434,89 +514,139 @@ public class FriendsScreen extends SubScreen {
             Draw.centered(g, "No messages with " + f.name() + " yet", rx + rw / 2, cy + ch / 2 - 4, 0.85f, Draw.withAlpha(Theme.TEXT_MUTED, a));
         }
         float y = cy + 2 + Math.max(0, ch - total - 4) - (maxScroll - chatScroll.value);
-        int mineBg = Theme.accent(), theirBg = Theme.ROW_HOVER;
+        float left = rx + 8, right = rx + rw - 8;
         for (Laid o : laid) {
             Friends.Message m = o.m();
-            String tm = Friends.time(m.created());
+            if (o.day() != null) {
+                float dw = Draw.width(o.day(), 0.75f), mid = rx + rw / 2, ly2 = y + 9;
+                Draw.rect(g, left, ly2, mid - dw / 2 - 6 - left, 0.8f, Draw.withAlpha(0xFFFFFF, 0.08f * a));
+                Draw.rect(g, mid + dw / 2 + 6, ly2, right - (mid + dw / 2 + 6), 0.8f, Draw.withAlpha(0xFFFFFF, 0.08f * a));
+                Draw.centered(g, o.day(), mid, ly2 - 3.1f, 0.75f, Draw.withAlpha(Theme.TEXT_DIM, a));
+                y += 20;
+            }
+            if (o.head()) {
+                String tm = Friends.time(m.created());
+                float tw = Draw.width(tm, 0.7f);
+                Draw.text(g, tm, m.mine() ? right - tw : left, y + 1.5f, 0.7f, Draw.withAlpha(Theme.TEXT_DIM, a));
+                y += 10;
+            }
+            int bg = m.mine() ? Theme.accent() : Theme.ROW_HOVER;
             if (o.lines() == null) {
-                // image : vignette dans une bulle, heure dessous
                 float[] sz = o.size();
                 gg.aurora.Media.Image im = gg.aurora.Media.image(o.img());
-                float bw = sz[0] + 8, bhh = sz[1] + 14;
-                float ibx = m.mine() ? rx + rw - 10 - bw : rx + 10;
-                Draw.rrect(g, ibx, y, bw, bhh, 9, Draw.withAlpha(m.mine() ? mineBg : theirBg, a));
+                float ix = m.mine() ? right - sz[0] : left;
                 if (im.texture() != null) {
-                    Draw.image(g, im.at(System.currentTimeMillis()), ibx + 4, y + 4, sz[0], sz[1], im.w(), im.h(), 0, 0, im.w(), im.h(), Draw.withAlpha(0xFFFFFF, a));
+                    Draw.image(g, im.at(System.currentTimeMillis()), ix, y, sz[0], sz[1], im.w(), im.h(), 0, 0, im.w(), im.h(), Draw.withAlpha(0xFFFFFF, a));
                 } else {
-                    Draw.centered(g, im.failed() ? "Picture expired" : "Loading…", ibx + bw / 2, y + 4 + sz[1] / 2 - 3, 0.75f,
+                    Draw.rrect(g, ix, y, sz[0], sz[1], 3, Draw.withAlpha(bg, a));
+                    Draw.centered(g, im.failed() ? "Picture expired" : "Loading…", ix + sz[0] / 2, y + sz[1] / 2 - 3, 0.75f,
                             Draw.withAlpha(0xFFFFFF, 0.7f * a));
                 }
-                Draw.text(g, tm, ibx + bw - 6 - Draw.width(tm, 0.6f), y + bhh - 7, 0.6f, Draw.withAlpha(0xFFFFFF, 0.6f * a));
-                y += bhh + o.gap();
+                y += sz[1] + 3;
                 continue;
             }
             List<String> lines = o.lines();
             float w = 0;
             for (String l : lines) w = Math.max(w, Draw.width(l, 0.85f));
-            w = Math.max(w + 16, Draw.width(tm, 0.6f) + 16);
-            float h = lines.size() * 9 + 14;
-            float x = m.mine() ? rx + rw - 10 - w : rx + 10;
-            Draw.rrect(g, x, y, w, h, 9, Draw.withAlpha(m.mine() ? mineBg : theirBg, a));
+            w += 14;
+            float h = lines.size() * 9 + 9;
+            float x = m.mine() ? right - w : left;
+            Draw.rrect(g, x, y, w, h, 3, Draw.withAlpha(bg, a));
             float ly2 = y + 4.5f;
             for (String l : lines) {
-                Draw.text(g, l, x + 8, ly2, 0.85f, Draw.withAlpha(0xFFFFFF, a));
+                Draw.text(g, l, x + 7, ly2, 0.85f, Draw.withAlpha(0xFFFFFF, a));
                 ly2 += 9;
             }
-            Draw.text(g, tm, x + w - 7 - Draw.width(tm, 0.6f), y + h - 7.5f, 0.6f, Draw.withAlpha(0xFFFFFF, 0.6f * a));
-            y += h + o.gap();
+            y += h + 3;
         }
         g.disableScissor();
 
-        // saisie : une seule barre (texte, GIF, image) + bouton d'envoi rond blanc
-        float barH = 20, sendW = 20, bxx = rx + 10, bw = rw - 20 - sendW - 4;
+        // saisie pleine largeur : image à gauche, GIF à droite, Entrée envoie
+        float bxx = rx + 5, bw = rw - 10;
         boolean fc = focus == Field.CHAT;
-        Draw.rrect(g, bxx, iy, bw, barH, barH / 2, Draw.withAlpha(Theme.ROW, a));
-        if (fc) Draw.ring(g, bxx, iy, bw, barH, barH / 2, Draw.withAlpha(0xFFFFFF, 0.4f * a));
-        // boutons intégrés à droite de la barre
-        float px = bxx + bw - 4 - 16;
-        boolean ph = inside(mx, my, px, iy + 2, 16, barH - 4);
+        Draw.rrect(g, bxx, iy, bw, barH, 3, Draw.withAlpha(Theme.ROW, a));
+        if (fc) Draw.ring(g, bxx, iy, bw, barH, 3, Draw.withAlpha(0xFFFFFF, 0.3f * a));
+        float px = bxx + 3;
+        boolean ph = inside(mx, my, px, iy + 3, 16, 16);
         pointer |= ph;
-        if (ph) Draw.rrect(g, px, iy + 2, 16, barH - 4, (barH - 4) / 2, Draw.withAlpha(Theme.ROW_HOVER, a));
-        Draw.centered(g, sendingImage ? "…" : "+", px + 8, iy + barH / 2 - 4.5f, 1f, Draw.withAlpha(ph ? Theme.TEXT : Theme.TEXT_DIM, a));
-        hit(px, iy + 2, 16, barH - 4, this::pickImage);
-        float gw = Draw.width("GIF", 0.72f) + 10, gbx = px - 2 - gw;
-        boolean gh = inside(mx, my, gbx, iy + 2, gw, barH - 4);
+        Draw.rrect(g, px, iy + 3, 16, 16, 3, Draw.withAlpha(ph ? 0x3A3A3A : Theme.ROW_HOVER, a));
+        if (sendingImage) Draw.centered(g, "…", px + 8, iy + 7, 0.8f, Draw.withAlpha(Theme.TEXT, a));
+        else Draw.icon(g, Icons.IMAGE, px + 8, iy + 11, 8, Draw.withAlpha(ph ? Theme.TEXT : Theme.TEXT_DIM, a));
+        hit(px, iy + 3, 16, 16, this::pickImage);
+        float gw = Draw.width("GIF", 0.72f) + 10, gbx = bxx + bw - 3 - gw;
+        boolean gh = inside(mx, my, gbx, iy + 3, gw, 16);
         pointer |= gh;
-        if (gifOpen || gh) Draw.rrect(g, gbx, iy + 2, gw, barH - 4, (barH - 4) / 2, Draw.withAlpha(gifOpen ? 0xFFFFFF : Theme.ROW_HOVER, a));
+        if (gifOpen || gh) Draw.rrect(g, gbx, iy + 3, gw, 16, 3, Draw.withAlpha(gifOpen ? 0xFFFFFF : Theme.ROW_HOVER, a));
         Draw.centered(g, "GIF", gbx + gw / 2, iy + barH / 2 - 3, 0.72f, Draw.withAlpha(gifOpen ? 0x000000 : gh ? Theme.TEXT : Theme.TEXT_DIM, a));
-        hit(gbx, iy + 2, gw, barH - 4, this::toggleGifs);
-        float textW = gbx - 4 - (bxx + 10);
+        hit(gbx, iy + 3, gw, 16, this::toggleGifs);
+        float tx = px + 16 + 8, textW = gbx - 6 - tx;
         String shown = chatInput;
         while (!shown.isEmpty() && Draw.width(shown, 0.82f) > textW) shown = shown.substring(1);
         float tyy = iy + barH / 2 - 3.5f;
-        if (chatInput.isEmpty()) Draw.text(g, Draw.fit("Message " + f.name(), 0.82f, textW), bxx + 10, tyy, 0.82f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        else Draw.text(g, shown, bxx + 10, tyy, 0.82f, Draw.withAlpha(Theme.TEXT, a));
-        if (fc && caret()) Draw.rrect(g, bxx + 10.5f + Draw.width(shown, 0.82f), tyy - 0.5f, 0.8f, 8, 0.4f, Draw.withAlpha(0xFFFFFF, a));
-        pointer |= inside(mx, my, bxx, iy, gbx - bxx, barH);
-        hit(bxx, iy, gbx - bxx, barH, () -> focus = Field.CHAT);
+        if (chatInput.isEmpty()) Draw.text(g, Draw.fit("Message " + f.name(), 0.82f, textW), tx, tyy, 0.82f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        else Draw.text(g, shown, tx, tyy, 0.82f, Draw.withAlpha(Theme.TEXT, a));
+        if (fc && caret()) Draw.rrect(g, tx + 0.5f + Draw.width(shown, 0.82f), tyy - 0.5f, 0.8f, 8, 0.4f, Draw.withAlpha(0xFFFFFF, a));
+        pointer |= inside(mx, my, tx - 4, iy, gbx - tx, barH);
+        hit(tx - 4, iy, gbx - tx, barH, () -> focus = Field.CHAT);
         if (ph) {
             String tip = "Send a picture  ·  Ctrl+V pastes a copied picture or link";
             float tw = Draw.width(tip, 0.72f) + 10;
-            Draw.rrect(g, px + 16 - tw, iy - 15, tw, 12, 4, Draw.withAlpha(0x0A0A0A, 0.96f * a));
-            Draw.text(g, tip, px + 21 - tw, iy - 12, 0.72f, Draw.withAlpha(Theme.TEXT, a));
+            Draw.rrect(g, px, iy - 15, tw, 12, 3, Draw.withAlpha(0x0A0A0A, 0.96f * a));
+            Draw.text(g, tip, px + 5, iy - 12, 0.72f, Draw.withAlpha(Theme.TEXT, a));
         }
         if (gifOpen) gifPanel(g, mx, my, a, iy);
-        float sx = bxx + bw + 4;
-        boolean can = !chatInput.isBlank();
-        boolean sh = can && inside(mx, my, sx, iy, sendW, barH);
-        pointer |= sh;
-        Draw.rrect(g, sx, iy, sendW, barH, barH / 2, Draw.withAlpha(can ? (sh ? 0xDADADA : 0xFFFFFF) : Theme.ROW, a));
-        Draw.icon(g, Icons.CHEVRONS, sx + sendW / 2, iy + barH / 2, 8, Draw.withAlpha(can ? 0x000000 : Theme.TEXT_MUTED, a));
-        hit(sx, iy, sendW, barH, this::sendChat);
+
+        // menu de l'en-tête (au-dessus de tout le reste, donc dessiné en dernier)
+        if (menuOpen) {
+            float mw = 90, mh = 2 * 16 + 4, mxx = rx + rw - 3 - mw, myy = top + BAR + 2;
+            hit(mxx, myy, mw, mh, () -> {});
+            Draw.rrect(g, mxx, myy, mw, mh, 4, Draw.withAlpha(Theme.ROW, a));
+            Draw.ring(g, mxx, myy, mw, mh, 4, Draw.withAlpha(0xFFFFFF, 0.08f * a));
+            boolean confirm = System.currentTimeMillis() < confirmRemoveUntil;
+            String[] items = {"Profile", confirm ? "Confirm remove?" : "Remove friend"};
+            for (int k = 0; k < 2; k++) {
+                float iy2 = myy + 2 + k * 16;
+                boolean h = inside(mx, my, mxx + 2, iy2, mw - 4, 16);
+                pointer |= h;
+                if (h) Draw.rrect(g, mxx + 2, iy2, mw - 4, 16, 3, Draw.withAlpha(k == 1 ? 0xE5484D : Theme.ROW_HOVER, a));
+                int col = k == 1 ? (h ? 0xFFFFFF : 0xF2545B) : Theme.TEXT;
+                Draw.text(g, items[k], mxx + 8, iy2 + 4.5f, 0.8f, Draw.withAlpha(col, a));
+                if (k == 0) hit(mxx + 2, iy2, mw - 4, 16, () -> {
+                    menuOpen = false;
+                    minecraft.setScreen(ProfileScreen.open(host(), f.id()));
+                });
+                else hit(mxx + 2, iy2, mw - 4, 16, () -> {
+                    if (System.currentTimeMillis() < confirmRemoveUntil) {
+                        Friends.remove(f.id());
+                        flash(f.name() + " removed from your friends", false);
+                        selected = null;
+                        menuOpen = false;
+                        click(0.7f);
+                    } else {
+                        confirmRemoveUntil = System.currentTimeMillis() + 3000;
+                        menuOpen = true;
+                        click(0.9f);
+                    }
+                });
+            }
+        }
     }
 
-    /** A chat message laid out for this frame: wrapped text lines, or an image id with its display size; gap below it. */
-    private record Laid(Friends.Message m, List<String> lines, String img, float[] size, float gap) {}
+    private static boolean sameDay(long a, long b) {
+        java.time.ZoneId z = java.time.ZoneId.systemDefault();
+        return java.time.Instant.ofEpochMilli(a).atZone(z).toLocalDate().equals(java.time.Instant.ofEpochMilli(b).atZone(z).toLocalDate());
+    }
+
+    private static String dayLabel(long ms) {
+        java.time.LocalDate d = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+        java.time.LocalDate today = java.time.LocalDate.now();
+        if (d.equals(today)) return "Today";
+        if (d.equals(today.minusDays(1))) return "Yesterday";
+        return d.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH));
+    }
+
+    /** A chat message laid out for this frame: wrapped text lines or an image; day separator and time header above it. */
+    private record Laid(Friends.Message m, List<String> lines, String img, float[] size, String day, boolean head) {}
 
     private boolean sendingImage;
 
@@ -551,7 +681,7 @@ public class FriendsScreen extends SubScreen {
     private void gifPanel(GuiGraphics g, int mx, int my, float a, float iy) {
         // relance la recherche 400 ms après la dernière frappe
         if (!gifQuery.equals(gifShownQuery) && System.currentTimeMillis() - gifTypedAt > 400) runGifSearch();
-        float pw = rw - 20, ph = Math.min(150, rh - 60), px = rx + 10, py = iy - 4 - ph;
+        float pw = rw - 10, ph = Math.min(150, rh - 60), px = rx + 5, py = iy - 4 - ph;
         hit(px, py, pw, ph, () -> {});
         Draw.glow(g, px, py + 3, pw, ph, 10, Draw.withAlpha(0x000000, 0.45f * a));
         Draw.rrect(g, px, py, pw, ph, 8, Draw.withAlpha(Theme.PANEL, 0.98f * a));
@@ -729,6 +859,9 @@ public class FriendsScreen extends SubScreen {
     protected boolean clickPage(double mx, double my) {
         Field before = focus;
         focus = Field.NONE;
+        // un clic referme le menu de l'en-tête ; son bouton et « Remove » le rouvrent
+        menuWasOpen = menuOpen;
+        menuOpen = false;
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (inside(mx, my, h.x(), h.y(), h.w(), h.h())) {
@@ -815,6 +948,10 @@ public class FriendsScreen extends SubScreen {
                 if (focus == Field.CHAT && clip != null) chatInput = (chatInput + clip.replace('\n', ' ')).substring(0, Math.min(256, chatInput.length() + clip.length()));
                 return true;
             }
+        }
+        if (key == GLFW.GLFW_KEY_ESCAPE && menuOpen) {
+            menuOpen = false;
+            return true;
         }
         if (key == GLFW.GLFW_KEY_ESCAPE && selected != null) {
             selected = null;
