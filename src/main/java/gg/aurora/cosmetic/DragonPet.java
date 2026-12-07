@@ -36,13 +36,13 @@ final class DragonPet {
         STATE.remove(id);
     }
 
-    static void render(PoseStack pose, MultiBufferSource consumers, RenderType solidT, RenderType glowT, Player p, Vec3 cam,
+    static void render(PoseStack pose, MultiBufferSource consumers, RenderType solidT, RenderType glowT, int pid, Vec3 cam,
                        double px, double py, double pz, float dt, float time, int light) {
-        float seed = p.getId() * 0.71f;
+        float seed = pid * 0.71f;
         float ang = time * 0.45f + seed;
         float tx = (float) px + Mesh.cos(ang) * 1.7f, tz = (float) pz + Mesh.sin(ang) * 1.7f;
         float ty = (float) py + 2.3f + 0.45f * Mesh.sin(time * 0.9f + seed) + 0.25f * Mesh.sin(time * 0.37f);
-        float[] s = STATE.computeIfAbsent(p.getId(), k -> init(tx, ty, tz));
+        float[] s = STATE.computeIfAbsent(pid, k -> init(tx, ty, tz));
         if (Math.abs(s[0] - tx) > 12 || Math.abs(s[1] - ty) > 12 || Math.abs(s[2] - tz) > 12) {
             float[] fresh = init(tx, ty, tz);
             System.arraycopy(fresh, 0, s, 0, s.length);

@@ -25,7 +25,13 @@ public class ItemInHandLayerMixin {
         ShieldModules.renderTint = -1;
         ShieldModules.renderDesign = null;
         var level = Minecraft.getInstance().level;
-        if (state instanceof AvatarRenderState av && level != null && level.getEntity(av.id) instanceof LivingEntity le) {
+        if (state instanceof AvatarRenderState av && av.id == gg.aurora.cosmetic.CosmeticsLayer.WARDROBE_ID) {
+            // wardrobe preview: the shield design picked there
+            var sel = gg.aurora.cosmetic.Cosmetics.Type.SHIELD;
+            var it = gg.aurora.cosmetic.Cosmetics.shown(sel) ? gg.aurora.cosmetic.Cosmetics.find(sel, gg.aurora.cosmetic.Cosmetics.selected(sel)) : null;
+            if (it != null && stack != null && stack.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS))
+                ShieldModules.renderDesign = net.minecraft.resources.Identifier.fromNamespaceAndPath("aurora", "textures/cosmetic/shield_model_" + it.id() + ".png");
+        } else if (state instanceof AvatarRenderState av && level != null && level.getEntity(av.id) instanceof LivingEntity le) {
             ShieldModules.renderTint = ShieldModules.tintFor(le, stack);
             ShieldModules.renderDesign = ShieldModules.designFor(le, stack);
         }

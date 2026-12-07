@@ -37,8 +37,6 @@ public class WardrobeScreen extends SubScreen {
     private static final String[][] CATEGORIES = {
             {"Capes", Icons.CAPE}, {"Nametag", Icons.SPARKLES}, {"Wings", Icons.WAND},
             {"Auras", Icons.GEM}, {"Head", Icons.SUN}, {"Back", Icons.SWORD}, {"Pets", Icons.HEART}, {"Shields", Icons.SHIELD}};
-    /** Colour of each category entry, taken from the accent and rarity palette. */
-    private static final int[] CAT_COLORS = {0x5FA8F3, 0x5FD3F3, 0xF27BD1, 0xB07CFF, 0xF5B54A, 0xF2545B, 0x5EE6A8, 0xE8E6F2};
     /** Cosmetic type per category (null = capes / nametag) and its singular label. */
     private static final Cosmetics.Type[] TYPES = {null, null, Cosmetics.Type.WINGS, Cosmetics.Type.AURA, Cosmetics.Type.HALO,
             Cosmetics.Type.BACK, Cosmetics.Type.PET, Cosmetics.Type.SHIELD};
@@ -66,8 +64,11 @@ public class WardrobeScreen extends SubScreen {
     private int tab;
     private long tabShownAt = System.nanoTime();
 
-    private final Spring yaw = new Spring(200, 90, 0.9f);
+    private final Spring yaw = new Spring(152, 90, 0.9f);
     private final Spring zoom = new Spring(1, 160, 0.9f);
+    /** Framing: height looked at (blocks), where it sits in the panel (0..1, -1 = feet on the floor line), camera pitch, side shift. */
+    private final Spring focusH = new Spring(0, 120, 1f), focusF = new Spring(-1, 120, 1f), pitch = new Spring(8, 120, 1f),
+            shift = new Spring(0, 120, 1f);
     private boolean draggingPreview;
     private final Spring scroll = new Spring(0, 260, 1f);
     private float scrollTarget;
@@ -200,6 +201,8 @@ public class WardrobeScreen extends SubScreen {
         category = c;
         catShownAt = System.nanoTime();
         scrollTarget = 0;
+        yaw.target = restYaw();
+        zoom.target = framing()[1];
         if (tab != 0) {
             tab = 0;
             tabShownAt = System.nanoTime();
@@ -232,13 +235,12 @@ public class WardrobeScreen extends SubScreen {
     @Override
     protected void renderPage(GuiGraphics g, int mx, int my, float a) {
         float top = wy + PAD, bottom = wy + wh - PAD;
-        float lw = Math.max(92, Math.min(118, ww * 0.2f));
-        float rw = Math.max(124, Math.min(184, ww * 0.31f));
-        float lx = wx + PAD, cx0 = lx + lw + GAP, rx = wx + ww - PAD - rw, cw = rx - GAP - cx0;
-
-        sidebar(g, lx, top, lw, bottom - top, mx, my, a);
-        // flat columns split by hairlines, like the settings lists
-        Draw.rect(g, cx0 - GAP / 2f, top, 0.8f, bottom - top, Draw.withAlpha(0xFFFFFF, 0.08f * a));
+        float lx = wx + PAD, cx0 = lx + RAIL + GAP;
+        float rw = Math.max(136, Math.min(200, ww * 0.34f));
+        float rx = wx + ww - PAD - rw, cw = rx - GAP - cx0;
+        // the open sidebar covers the grid: nothing under it reacts to the mouse
+        boolean overSide = inside(mx, my, lx - PAD, top - PAD, railW() + PAD, bottom - top + 2 * PAD);
+        int cmx = overSide ? -10000 : mx, cmy = overSide ? -10000 : my;
         if (tab == 0) Draw.rect(g, rx - GAP / 2f, top, 0.8f, bottom - top, Draw.withAlpha(0xFFFFFF, 0.08f * a));
 
         float t = (System.nanoTime() - tabShownAt) / 1e9f;
@@ -252,16 +254,18 @@ public class WardrobeScreen extends SubScreen {
                 py = top + slide + HH + 4;
                 pw = rw - 12;
                 ph = bottom - py - 4;
-                nametag(g, mx, my, ca, t, top + slide + HH + 4, bottom, cx0, cw);
+                nametag(g, cmx, cmy, ca, t, top + slide + HH + 4, bottom, cx0, cw);
             } else {
-                grid(g, cx0, top + slide, cw, bottom - top, mx, my, ca, t);
-                preview(g, rx, top + slide, rw, bottom - top, mx, my, ca);
+                grid(g, cx0, top + slide, cw, bottom - top, cmx, cmy, ca, t);
+                preview(g, rx, top + slide, rw, bottom - top, cmx, cmy, ca);
             }
         } else {
             float x = cx0, w = wx + ww - PAD - cx0;
-            placeholder(g, x, top + slide, w, bottom - top, EXTRA[tab - 1][1], EXTRA[tab - 1][0],
+            placeholder(g, x, top + slide, w, bottom - top, EXTRA[tab - 1][0],
                     tab == 1 ? "Shop capes are coming soon." : "Daily streaks and goals coming soon.", ca);
         }
+
+        sidebar(g, lx, top, bottom - top, mx, my, a);
 
         if (toast != null && time() - toastAt < 1.8f) {
             float e = Draw.clamp01(Math.min((time() - toastAt) * 6, (1.8f - (time() - toastAt)) * 4));
@@ -290,102 +294,147 @@ public class WardrobeScreen extends SubScreen {
 
     // ===================================================================== colonne gauche
 
-    private void sidebar(GuiGraphics g, float x, float y, float w, float h, int mx, int my, float a) {
-        float tx = x + 8;
+    /** Sidebar: an icon rail that slides open on hover, over the grid, to show the names. */
+    private static final float RAIL = 26, RAIL_OPEN = 122;
+    /** Row height and step of the sidebar, shrunk on short windows so everything fits. */
+    private float rowH = 18, rowStep = 20;
+    private final Spring railOpen = Motion.slide(0);
+    private boolean debugRail;
+
+    /** Captures: keeps the sidebar open without a mouse over it. */
+    public void debugRail(boolean open) {
+        debugRail = open;
+    }
+
+    /** Current width of the sidebar (rail, or open). */
+    private float railW() {
+        return RAIL + (RAIL_OPEN - RAIL) * Draw.clamp01(railOpen.value);
+    }
+
+    private void sidebar(GuiGraphics g, float x, float y, float h, int mx, int my, float a) {
+        float w0 = railW();
+        boolean over = inside(mx, my, x - PAD, y - PAD, w0 + PAD, h + 2 * PAD);
+        railOpen.update(dt, debugRail || over && !draggingPreview ? 1 : 0);
+        float open = Draw.clamp01(railOpen.value), w = railW();
+        int rows = CATEGORIES.length + EXTRA.length + (embedded ? 0 : 1);
+        rowStep = Math.max(13, Math.min(20, (h - 22 - 24) / rows));
+        rowH = rowStep - 2;
+        catX = x;
+        catW = w;
+        // open: the panel lies over the grid (raised: solid, hairline edge and a short shadow)
+        if (open > 0.01f) {
+            Draw.glow(g, x + w - 2, y, 8, h, 8, Draw.withAlpha(0x000000, 0.5f * open * a));
+            Draw.rect(g, x - 2, y, w + 2, h, Draw.withAlpha(Theme.PANEL, a));
+        }
+        Draw.rect(g, x + w + GAP / 2f - 0.8f, y, 0.8f, h, Draw.withAlpha(0xFFFFFF, 0.08f * a));
+        g.enableScissor((int) x - 2, (int) y, (int) Math.ceil(x + w), (int) (y + h));
+        float labelA = Draw.clamp01((open - 0.35f) / 0.65f) * a, ic = x + RAIL / 2;
+
+        // back (when opened on its own) and title
         backRect[2] = 0;
+        float listTop = y + 4;
         if (!embedded) {
-            float bs = 14, bx = x + 5, by = y + 4;
-            boolean hv = inside(mx, my, bx, by, bs, bs);
+            boolean hv = inside(mx, my, x, y + 2, w, rowH);
             float e = rowHv("back", hv);
             pointer |= hv;
-            Draw.rect(g, bx, by, bs, bs, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, e), 0.95f * a));
-            Draw.icon(g, Icons.ARROW_LEFT, bx + bs / 2 - e, by + bs / 2, 8, Draw.withAlpha(Theme.TEXT, a));
-            backRect[0] = bx;
-            backRect[1] = by;
-            backRect[2] = bs;
-            backRect[3] = bs;
-            tx = bx + bs + 6;
+            if (e > 0.01f) Draw.rrect(g, x + 2, y + 2, w - 4, rowH, 4, Draw.withAlpha(Theme.ROW, e * a));
+            Draw.icon(g, Icons.ARROW_LEFT, ic - e, y + 2 + rowH / 2, 8, Draw.withAlpha(hv ? Theme.TEXT : Theme.TEXT_DIM, a));
+            if (labelA > 0.01f) Draw.text(g, "Wardrobe", x + RAIL + 2, y + 2 + rowH / 2 - 4, 1f, Draw.withAlpha(Theme.TEXT, labelA));
+            backRect[0] = x;
+            backRect[1] = y + 2;
+            backRect[2] = w;
+            backRect[3] = rowH;
+            listTop = y + 2 + rowH + 8;
+            Draw.rect(g, x + 4, listTop - 5, w - 8, 0.8f, Draw.withAlpha(0xFFFFFF, 0.08f * a));
         }
-        Draw.text(g, "Wardrobe", tx, y + 7.5f, 1f, Draw.withAlpha(Theme.TEXT, a));
-        Draw.rect(g, x, y + HH, w, 0.8f, Draw.withAlpha(0xFFFFFF, 0.08f * a));
-
-        // profile at the bottom, Store / Rewards above it, categories from the top
-        float profH = 22, profY = y + h - 4 - profH;
-        int rowsN = CATEGORIES.length + EXTRA.length;
-        float listTop = y + HH + 4, listBottom = profY - 8;
-        float rh = Math.max(12, Math.min(18, (listBottom - listTop - 6) / rowsN - 2));
-        catRow = rh + 2;
+        catRow = rowStep;
         catTop = listTop;
-        catX = x + 3;
-        catW = w - 6;
-
-        // active row: a highlight that slides between categories
+        int accent = Theme.accent();
         if (tab == 0) {
+            // active row: accent tint sliding between rows, the only accent of the sidebar
             catSlide.update(dt, category);
-            float sy = listTop + catSlide.value * catRow;
-            Draw.rect(g, catX, sy, catW, rh, Draw.withAlpha(Theme.ROW_HOVER, 0.95f * a));
-            Draw.rect(g, catX, sy, 1.5f, rh, Draw.withAlpha(CAT_COLORS[category], a));
+            Draw.rrect(g, x + 2, listTop + catSlide.value * catRow, w - 4, rowH, 4, Draw.withAlpha(accent, 0.22f * a));
         }
         for (int i = 0; i < CATEGORIES.length; i++) {
             float ry = listTop + i * catRow;
             boolean active = tab == 0 && i == category;
-            boolean hv = inside(mx, my, catX, ry, catW, rh);
+            boolean hv = inside(mx, my, x, ry, w, rowH);
             float e = rowHv("cat" + i, hv && !active);
-            if (e > 0.01f) Draw.rect(g, catX, ry, catW, rh, Draw.withAlpha(Theme.ROW, 0.9f * e * a));
             pointer |= hv && !active;
-            sideRow(g, CATEGORIES[i][0], CATEGORIES[i][1], CAT_COLORS[i], active, e, ry, rh, a);
+            sideRow(g, CATEGORIES[i][0], CATEGORIES[i][1], worn(i), active, e, ry, labelA, a);
         }
         float ey = listTop + CATEGORIES.length * catRow + 6;
-        Draw.rect(g, x, ey - 4, w, 0.8f, Draw.withAlpha(0xFFFFFF, 0.08f * a));
+        Draw.rect(g, x + 4, ey - 3.5f, w - 8, 0.8f, Draw.withAlpha(0xFFFFFF, 0.08f * a));
         for (int i = 0; i < EXTRA.length; i++) {
-            float ry = ey + i * catRow;
+            float ry = ey + 2 + i * catRow;
             boolean active = tab == i + 1;
-            boolean hv = inside(mx, my, catX, ry, catW, rh);
+            boolean hv = inside(mx, my, x, ry, w, rowH);
             float e = rowHv("extra" + i, hv && !active);
-            if (active) Draw.rect(g, catX, ry, catW, rh, Draw.withAlpha(Theme.ROW_HOVER, 0.95f * a));
-            else if (e > 0.01f) Draw.rect(g, catX, ry, catW, rh, Draw.withAlpha(Theme.ROW, 0.9f * e * a));
+            if (active) Draw.rrect(g, x + 2, ry, w - 4, rowH, 4, Draw.withAlpha(accent, 0.22f * a));
             pointer |= hv && !active;
-            sideRow(g, EXTRA[i][0], EXTRA[i][1], 0xD7DCE5, active, e, ry, rh, a);
-            extraRects[i][0] = catX;
+            sideRow(g, EXTRA[i][0], EXTRA[i][1], null, active, e, ry, labelA, a);
+            extraRects[i][0] = x;
             extraRects[i][1] = ry;
-            extraRects[i][2] = catW;
-            extraRects[i][3] = rh;
+            extraRects[i][2] = w;
+            extraRects[i][3] = rowH;
         }
 
-        // profil
-        boolean ph = inside(mx, my, x + 3, profY, w - 6, profH);
+        // profile, at the bottom: face in the rail, name once open
+        float profH = 20, profY = y + h - profH - 2;
+        boolean ph = inside(mx, my, x, profY, w, profH);
         float pe = rowHv("profile", ph);
         pointer |= ph;
-        Draw.rect(g, x, profY - 4, w, 0.8f, Draw.withAlpha(0xFFFFFF, 0.08f * a));
-        if (pe > 0.01f) Draw.rect(g, x + 3, profY, w - 6, profH, Draw.withAlpha(Theme.ROW, 0.9f * pe * a));
-        if (minecraft.player != null) PlayerFaceRenderer.draw(g, minecraft.player.getSkin(), (int) (x + 8), (int) (profY + 5), 12);
-        else Draw.icon(g, Icons.PERSON, x + 14, profY + profH / 2, 10, Draw.withAlpha(Theme.accent(), a));
-        String name = minecraft.getUser().getName();
-        float nmax = w - 6 - 27 - 4;
-        float ns = Math.min(0.85f, nmax / Math.max(1, Draw.width(name, 1f)));
-        Draw.text(g, name, x + 25, profY + 4, ns, Draw.withAlpha(Theme.TEXT, a));
-        Draw.text(g, "Profile", x + 25, profY + 13, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        profileCard[0] = x + 3;
+        if (pe > 0.01f) Draw.rrect(g, x + 2, profY, w - 4, profH, 4, Draw.withAlpha(Theme.ROW, pe * a));
+        if (minecraft.player != null) PlayerFaceRenderer.draw(g, minecraft.player.getSkin(), (int) (ic - 5), (int) (profY + 5), 10);
+        else Draw.icon(g, Icons.PERSON, ic, profY + profH / 2, 9, Draw.withAlpha(Theme.TEXT_DIM, a));
+        if (labelA > 0.01f) {
+            String name = minecraft.getUser().getName();
+            float ns = Math.min(0.85f, (RAIL_OPEN - RAIL - 8) / Math.max(1, Draw.width(name, 1f)));
+            Draw.text(g, name, x + RAIL + 2, profY + 6.5f, ns, Draw.withAlpha(ph ? Theme.TEXT : Theme.TEXT_DIM, labelA));
+        }
+        profileCard[0] = x;
         profileCard[1] = profY;
-        profileCard[2] = w - 6;
+        profileCard[2] = w;
         profileCard[3] = profH;
+        g.disableScissor();
     }
 
-    /** Sidebar entry: label in its colour, icon right after it (like the reference), nudged right on hover. */
-    private void sideRow(GuiGraphics g, String label, String icon, int color, boolean active, float hover, float y, float h, float a) {
-        float s = h >= 15 ? 0.9f : 0.8f;
-        float tx = catX + 8 + 1.5f * hover;
-        int c = active ? color : Draw.lerpColor(Draw.lerpColor(color, Theme.TEXT_DIM, 0.35f), color, hover);
-        Draw.text(g, label, tx, y + h / 2 - 4 * s, s, Draw.withAlpha(c, a));
-        Draw.icon(g, icon, tx + Draw.width(label, s) + 7, y + h / 2, 7, Draw.withAlpha(c, a));
+    /** Name of the item worn in category i (null = nothing or not a cosmetic slot). */
+    private String worn(int i) {
+        if (i == 1) return Settings.nametagEnabled ? "On" : null;
+        Cosmetics.Type t = TYPES[i];
+        if (t == null) {
+            Capes.Cape c = Capes.selected();
+            return c == null ? null : c.name();
+        }
+        Cosmetics.Item it = Cosmetics.find(t, Cosmetics.selected(t));
+        return it == null ? null : it.name();
     }
 
-    private void placeholder(GuiGraphics g, float x, float y, float w, float h, String icon, String title, String text, float a) {
-        float cxm = x + w / 2, cym = y + h / 2 + 8;
-        Draw.rect(g, cxm - 22, cym - 46, 44, 44, Draw.withAlpha(Theme.ROW, 0.95f * a));
-        Draw.icon(g, icon, cxm, cym - 24, 20, Draw.withAlpha(0xFFFFFF, a));
-        Draw.centered(g, title, cxm, cym + 6, 1.2f, Draw.withAlpha(Theme.TEXT, a));
-        Draw.centered(g, text, cxm, cym + 22, 0.9f, Draw.withAlpha(Theme.TEXT_DIM, a));
+    /** Sidebar entry: icon in the rail; once open, the label and, muted on the right, what is worn there. */
+    private void sideRow(GuiGraphics g, String label, String icon, String value, boolean active, float hover, float y, float la, float a) {
+        float x = catX, cy = y + rowH / 2;
+        if (hover > 0.01f) Draw.rrect(g, x + 2, y, catW - 4, rowH, 4, Draw.withAlpha(Theme.ROW, hover * a));
+        int col = active ? Theme.aurora() : Draw.lerpColor(Theme.TEXT_DIM, Theme.TEXT, hover);
+        Draw.icon(g, icon, x + RAIL / 2, cy, 9, Draw.withAlpha(col, a));
+        if (la <= 0.01f) return;
+        float s = 0.88f, lx = x + RAIL + 2;
+        Draw.text(g, label, lx, cy - 4 * s + 0.5f, s, Draw.withAlpha(active ? Theme.TEXT : Draw.lerpColor(Theme.TEXT_DIM, Theme.TEXT, hover), la));
+        if (value != null) {
+            float vs = 0.72f, room = RAIL_OPEN - RAIL - 10 - Draw.width(label, s) - 8;
+            String v = value;
+            if (Draw.width(v, vs) > room) {
+                while (v.length() > 1 && Draw.width(v + "…", vs) > room) v = v.substring(0, v.length() - 1);
+                v += "…";
+            }
+            if (room > 12) Draw.text(g, v, x + RAIL_OPEN - 8 - Draw.width(v, vs), cy - 4 * vs + 0.5f, vs, Draw.withAlpha(Theme.TEXT_MUTED, la));
+        }
+    }
+
+    private void placeholder(GuiGraphics g, float x, float y, float w, float h, String title, String text, float a) {
+        Draw.text(g, title, x + 8, y + 7.5f, 1f, Draw.withAlpha(Theme.TEXT, a));
+        Draw.rect(g, x, y + HH, w, 0.8f, Draw.withAlpha(0xFFFFFF, 0.08f * a));
+        Draw.text(g, text, x + 8, y + HH + 10, 0.9f, Draw.withAlpha(Theme.TEXT_DIM, a));
     }
 
     // ===================================================================== grille
@@ -394,11 +443,11 @@ public class WardrobeScreen extends SubScreen {
         boolean capes = cosType() == null;
         List<String> ids = visibleIds();
         int shown = ids.size() - (ids.contains("") ? 1 : 0);
-        String title = CATEGORIES[category][0], count = "[" + shown + "/" + totalCount() + "]";
+        String title = CATEGORIES[category][0], count = shown + " / " + totalCount();
         Draw.rect(g, x, y + HH, w, 0.8f, Draw.withAlpha(0xFFFFFF, 0.08f * a));
 
         // header, from the right: Import (capes), search; title and count take what is left
-        float right = x + w - 5, hy = y + 4, bh = 14;
+        float right = x + w - 4, hy = y + 4, bh = 14;
         importRect[2] = 0;
         if (capes) {
             float iw = Draw.width("Import", 0.8f) + 22;
@@ -416,7 +465,7 @@ public class WardrobeScreen extends SubScreen {
             importRect[3] = bh;
             right = ix - 4;
         }
-        float titleW = Draw.width(title, 1f) + 4 + Draw.width(count, 0.9f);
+        float titleW = Draw.width(title, 1f) + 6 + Draw.width(count, 0.8f);
         float open = searchOpen.update(dt, searchFocused || !query.isEmpty() ? 1 : 0);
         float maxSearch = Math.max(50, Math.min(96, right - (x + 8 + titleW + 8)));
         sbw = bh + (maxSearch - bh) * Draw.clamp01(open);
@@ -425,61 +474,61 @@ public class WardrobeScreen extends SubScreen {
         boolean sh = inside(mx, my, sbx, sby, sbw, bh);
         float se = rowHv("search", sh);
         pointer |= sh;
-        Draw.rect(g, sbx, sby, sbw, bh, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, se), 0.95f * a));
-        if (searchFocused) Draw.rect(g, sbx, sby + bh - 0.8f, sbw, 0.8f, Draw.withAlpha(Theme.aurora(), a));
-        Draw.icon(g, Icons.SEARCH, sbx + bh / 2, sby + bh / 2, 7, Draw.withAlpha(searchFocused ? Theme.TEXT : Theme.TEXT_DIM, a));
+        if (open > 0.01f || se > 0.01f)
+            Draw.rect(g, sbx, sby, sbw, bh, Draw.withAlpha(Theme.ROW, Math.max(open, se) * a));
+        if (searchFocused) Draw.rect(g, sbx, sby + bh - 0.8f, sbw, 0.8f, Draw.withAlpha(Theme.TEXT, a));
+        Draw.icon(g, Icons.SEARCH, sbx + bh / 2, sby + bh / 2, 7, Draw.withAlpha(searchFocused || sh ? Theme.TEXT : Theme.TEXT_DIM, a));
         if (sbw > bh + 12) {
             g.enableScissor((int) sbx, (int) sby, (int) (sbx + sbw - 3), (int) (sby + bh));
             boolean caret = searchFocused && (System.currentTimeMillis() / 530) % 2 == 0;
             float qa = Draw.clamp01((sbw - bh - 12) / 20f) * a;
             if (query.isEmpty()) Draw.text(g, "Search", sbx + bh + 1, sby + 3.8f, 0.8f, Draw.withAlpha(Theme.TEXT_MUTED, qa));
             else Draw.text(g, query, sbx + bh + 1, sby + 3.8f, 0.8f, Draw.withAlpha(Theme.TEXT, qa));
-            if (caret) Draw.rrect(g, sbx + bh + 1.5f + (query.isEmpty() ? 0 : Draw.width(query, 0.8f)), sby + 3, 0.8f, 8, 0.4f, Draw.withAlpha(0xFFFFFF, a));
+            if (caret) Draw.rect(g, sbx + bh + 1.5f + (query.isEmpty() ? 0 : Draw.width(query, 0.8f)), sby + 3, 0.8f, 8, Draw.withAlpha(0xFFFFFF, a));
             g.disableScissor();
         }
         Draw.text(g, title, x + 8, y + 7.5f, 1f, Draw.withAlpha(Theme.TEXT, a));
         if (x + 8 + titleW < sbx - 4)
-            Draw.text(g, count, x + 8 + Draw.width(title, 1f) + 4, y + 8, 0.9f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        if (capes && importRect[2] > 0 && inside(mx, my, importRect[0], importRect[1], importRect[2], importRect[3])) {
+            Draw.text(g, count, x + 8 + Draw.width(title, 1f) + 6, y + 8.8f, 0.8f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        if (importRect[2] > 0 && inside(mx, my, importRect[0], importRect[1], importRect[2], importRect[3])) {
             String tip = "Click: file  ·  Ctrl+V: copied link (Tenor, Klipy, .gif, .png, .jpg)";
             float tw = Draw.width(tip, 0.72f) + 10, tx = Math.min(importRect[0] + importRect[2] - tw, wx + ww - tw - 6);
             Draw.rect(g, tx, importRect[1] + bh + 3, tw, 12, Draw.withAlpha(0x0A0A0A, 0.96f * a));
             Draw.text(g, tip, tx + 5, importRect[1] + bh + 6, 0.72f, Draw.withAlpha(Theme.TEXT, a));
         }
 
-        // section rule: « Library », or the cape filters sitting on the rule
-        float sy = y + HH + 5, ry = sy + 7;
+        // capes: source filters as text tabs under the header
         filterRects.clear();
+        float gridTop = y + HH + 6;
         if (capes) {
-            float fw = 0;
-            for (String f : FILTERS) fw = Math.max(fw, Draw.width(f, 0.72f) + 10);
-            fw = Math.min(fw, (w - 16) / FILTERS.length);
-            float total = fw * FILTERS.length, fx = x + (w - total) / 2;
-            rule(g, x + 8, fx - 5, ry, a);
-            rule(g, fx + total + 5, x + w - 8, ry, a);
-            filterSlide.update(dt, filter);
-            Draw.rect(g, fx + filterSlide.value * fw + 4, sy + 13, fw - 8, 1, Draw.withAlpha(Theme.TEXT, a));
+            float fy = y + HH + 4, fx = x + 8;
+            float[] xs = new float[FILTERS.length], ws = new float[FILTERS.length];
             for (int i = 0; i < FILTERS.length; i++) {
-                float bx = fx + i * fw;
-                boolean hv = inside(mx, my, bx, sy, fw, 14);
-                if (hv && i != filter) pointer = true;
-                Draw.centered(g, FILTERS[i], bx + fw / 2, sy + 3.9f, 0.72f,
-                        Draw.withAlpha(i == filter ? Theme.TEXT : hv ? Theme.TEXT : Theme.TEXT_MUTED, a));
-                filterRects.add(new float[]{bx, sy, fw, 14});
+                ws[i] = Draw.width(FILTERS[i], 0.8f);
+                xs[i] = fx;
+                fx += ws[i] + 12;
             }
-        } else {
-            String lib = "Library";
-            float lw = Draw.width(lib, 0.8f);
-            rule(g, x + 8, x + w / 2 - lw / 2 - 6, ry, a);
-            rule(g, x + w / 2 + lw / 2 + 6, x + w - 8, ry, a);
-            Draw.centered(g, lib, x + w / 2, ry - 3.5f, 0.8f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            filterSlide.update(dt, filter);
+            int f0 = Math.max(0, Math.min(FILTERS.length - 1, (int) Math.floor(filterSlide.value)));
+            int f1 = Math.min(FILTERS.length - 1, f0 + 1);
+            float k = filterSlide.value - f0;
+            float ux = xs[f0] + (xs[f1] - xs[f0]) * k, uw = ws[f0] + (ws[f1] - ws[f0]) * k;
+            Draw.rect(g, ux, fy + 13, uw, 1, Draw.withAlpha(Theme.TEXT, a));
+            for (int i = 0; i < FILTERS.length; i++) {
+                boolean hv = inside(mx, my, xs[i] - 4, fy, ws[i] + 8, 15);
+                if (hv && i != filter) pointer = true;
+                Draw.text(g, FILTERS[i], xs[i], fy + 3.5f, 0.8f,
+                        Draw.withAlpha(i == filter || hv ? Theme.TEXT : Theme.TEXT_MUTED, a));
+                filterRects.add(new float[]{xs[i] - 4, fy, ws[i] + 8, 15});
+            }
+            gridTop = fy + 20;
         }
 
         // cards: 4 per row, square art, name under the card
-        gx = x + 7;
-        gy = sy + 20;
-        gw = w - 14;
-        gh = y + h - 5 - gy;
+        gx = x + 8;
+        gy = gridTop;
+        gw = w - 16;
+        gh = y + h - gy;
         int cols = 4;
         float cg = 5, cw = (gw - (cols - 1) * cg) / cols, art = cw, step = art + 15;
         int rows = (ids.size() + cols - 1) / cols;
@@ -490,7 +539,7 @@ public class WardrobeScreen extends SubScreen {
 
         cardRects.clear();
         cardIds.clear();
-        g.enableScissor((int) gx - 3, (int) gy - 2, (int) Math.ceil(gx + gw + 3), (int) Math.ceil(gy + gh + 2));
+        g.enableScissor((int) gx - 3, (int) gy - 2, (int) Math.ceil(gx + gw + 3), (int) Math.ceil(gy + gh));
         for (int i = 0; i < ids.size(); i++) {
             String id = ids.get(i);
             float cx = gx + (i % cols) * (cw + cg), cyy = gy + (i / cols) * step - scroll.value;
@@ -503,7 +552,7 @@ public class WardrobeScreen extends SubScreen {
         }
         g.disableScissor();
         if (maxScroll > 0) {
-            float tx = x + w - 4;
+            float tx = x + w - 3;
             float barH = Math.max(14, gh * gh / content);
             Draw.rect(g, tx, gy + (gh - barH) * (scroll.value / maxScroll), 1.5f, barH, Draw.withAlpha(0xFFFFFF, 0.3f * a));
         }
@@ -517,11 +566,6 @@ public class WardrobeScreen extends SubScreen {
         Draw.rect(g, x + w - 1, y + 1, 1, h - 2, argb);
     }
 
-    /** Thin horizontal rule from x0 to x1. */
-    private static void rule(GuiGraphics g, float x0, float x1, float y, float a) {
-        if (x1 - x0 > 4) Draw.rect(g, x0, y, x1 - x0, 0.8f, Draw.withAlpha(0xFFFFFF, 0.1f * a));
-    }
-
     private void card(GuiGraphics g, String id, float x, float y, float w, float h, int mx, int my, float a) {
         Cosmetics.Type type = cosType();
         if (type != null) {
@@ -530,13 +574,12 @@ public class WardrobeScreen extends SubScreen {
         }
         Capes.Cape cape = Capes.byId(id);
         boolean selected = id.equals(Settings.cape);
-        float hvv = cardStart(g, id, selected, cape == null ? null : cape.rarity(), x, y, w, h, mx, my, a);
+        float hvv = cardStart(g, id, selected, cape == null, x, y, w, h, mx, my, a);
         if (cape != null) {
             float ah = h * 0.66f, aw = ah * 10 / 16;
-            float cy = y + h / 2 - 1 - 1.5f * hvv;
+            float cy = y + h / 2 - hvv;
             if (cape.ready()) {
                 int k = cape.texW() / 64;
-                Draw.glow(g, x + w / 2 - aw / 2, cy - ah / 2, aw, ah, 8, Draw.withAlpha(cape.rarity().color, (0.12f + 0.2f * hvv) * a));
                 Draw.image(g, cape.texture(), x + w / 2 - aw / 2, cy - ah / 2, aw, ah, cape.texW(), cape.texH(),
                         k, k, 10 * k, 16 * k, Draw.withAlpha(0xFFFFFF, a));
             } else {
@@ -544,7 +587,7 @@ public class WardrobeScreen extends SubScreen {
                 float ang = (System.currentTimeMillis() % 1000) / 1000f * 6.283f;
                 for (int d = 0; d < 8; d++) {
                     float aa = ang + d * 0.785f;
-                    Draw.rrect(g, x + w / 2 + (float) Math.cos(aa) * 7 - 1.2f, cy + (float) Math.sin(aa) * 7 - 1.2f, 2.4f, 2.4f, 1.2f,
+                    Draw.rect(g, x + w / 2 + (float) Math.cos(aa) * 7 - 1, cy + (float) Math.sin(aa) * 7 - 1, 2, 2,
                             Draw.withAlpha(0xFFFFFF, a * (0.15f + 0.85f * d / 8f)));
                 }
             }
@@ -553,28 +596,25 @@ public class WardrobeScreen extends SubScreen {
     }
 
     /**
-     * Card frame shared by capes and cosmetics: hover lift, pick pop, tile lit on hover, rarity bar along the
-     * bottom, « None » mark when empty. Pushes a pose that {@link #cardEnd} pops. Returns the hover amount (0..1).
+     * Card frame shared by capes and cosmetics: flat tile that lightens on hover, pick pop, « None » mark when
+     * empty. Pushes a pose that {@link #cardEnd} pops. Returns the hover amount (0..1).
      */
-    private float cardStart(GuiGraphics g, String key, boolean selected, Capes.Rarity rarity, float x, float y, float w, float h, int mx, int my, float a) {
+    private float cardStart(GuiGraphics g, String key, boolean selected, boolean none, float x, float y, float w, float h, int mx, int my, float a) {
         boolean hv = inside(mx, my, x, y, w, h + 12) && my >= gy && my < gy + gh;
         pointer |= hv && !selected;
-        Spring hs = cardHover.computeIfAbsent(key, k -> Motion.lift(0));
+        Spring hs = cardHover.computeIfAbsent(key, k -> Motion.hover(0));
         hs.update(dt, hv ? 1 : 0);
         Spring pick = cardPick.computeIfAbsent(key, k -> Motion.pop(0));
         pick.update(dt, 0);
         float hvv = Draw.clamp01(hs.value);
-        int rc = rarity == null ? 0xFFFFFF : rarity.color;
-        float s = 1 + 0.03f * hs.value + 0.06f * pick.value;
+        float s = 1 + 0.05f * pick.value;
         g.pose().pushMatrix();
-        g.pose().translate(x + w / 2, y + h / 2 - 1.5f * hvv);
+        g.pose().translate(x + w / 2, y + h / 2);
         g.pose().scale(s, s);
         g.pose().translate(-(x + w / 2), -(y + h / 2));
-        Draw.rect(g, x, y, w, h, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, Math.max(hvv, selected ? 1 : 0)), 0.95f * a));
-        // rarity bar along the bottom edge
-        Draw.rect(g, x, y + h - 1.5f, w, 1.5f, Draw.withAlpha(rc, (rarity == null ? 0.15f : 0.55f + 0.45f * hvv) * a));
-        if (rarity == null) {
-            float r = Math.min(w, h) * 0.18f, ccx = x + w / 2, ccy = y + h / 2 - 1;
+        Draw.rect(g, x, y, w, h, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, Math.max(hvv, selected ? 1 : 0)), a));
+        if (none) {
+            float r = Math.min(w, h) * 0.16f, ccx = x + w / 2, ccy = y + h / 2;
             Draw.ring(g, ccx - r, ccy - r, 2 * r, 2 * r, r, Draw.withAlpha(Theme.TEXT_MUTED, a));
             g.pose().pushMatrix();
             g.pose().translate(ccx, ccy);
@@ -587,7 +627,7 @@ public class WardrobeScreen extends SubScreen {
 
     /** Frame when worn, name under the card, then pops the pose of {@link #cardStart}. */
     private void cardEnd(GuiGraphics g, String name, boolean selected, float x, float y, float w, float h, float a) {
-        if (selected) frame(g, x - 1.5f, y - 1.5f, w + 3, h + 3, Draw.withAlpha(0xFFFFFF, 0.85f * a));
+        if (selected) frame(g, x, y, w, h, Draw.withAlpha(0xFFFFFF, 0.9f * a));
         if (name != null) {
             float ns = 0.78f;
             String n = name;
@@ -600,41 +640,35 @@ public class WardrobeScreen extends SubScreen {
         g.pose().popMatrix();
     }
 
-    /** Carte d'un cosmétique (ailes, aura, halo...) : aperçu de sa texture, rareté, nom. */
+    /** Carte d'un cosmétique (ailes, aura, halo...) : aperçu de sa texture et nom. */
     private void cosmeticCard(GuiGraphics g, Cosmetics.Type type, String id, float x, float y, float w, float h, int mx, int my, float a) {
         Cosmetics.Item item = Cosmetics.find(type, id);
         boolean selected = id.equals(Cosmetics.selected(type));
-        float hvv = cardStart(g, type + ":" + id, selected, item == null ? null : item.rarity(), x, y, w, h, mx, my, a);
+        float hvv = cardStart(g, type + ":" + id, selected, item == null, x, y, w, h, mx, my, a);
         if (item != null) {
-            float art = w * 0.62f, cx = x + w / 2, cy = y + h / 2 - 1 - 1.5f * hvv;
+            float art = w * 0.62f, cx = x + w / 2, cy = y + h / 2 - hvv;
             if (type == Cosmetics.Type.WINGS) {
                 // les deux ailes, la gauche en miroir
                 Draw.image(g, item.texture(), cx, cy - art / 2, art * 0.8f, art, 256, 256, 0, 0, 256, 256, Draw.withAlpha(0xFFFFFF, a));
                 Draw.image(g, item.texture(), cx - art * 0.8f, cy - art / 2, art * 0.8f, art, 256, 256, 256, 0, -256, 256, Draw.withAlpha(0xFFFFFF, a));
             } else {
-                Draw.glow(g, cx - art / 3, cy - art / 3, art / 1.5f, art / 1.5f, 8, Draw.withAlpha(item.color(), 0.25f * a));
-                g.pose().pushMatrix();
-                g.pose().translate(cx, cy);
-                if (type != Cosmetics.Type.PET && type != Cosmetics.Type.SHIELD && type != Cosmetics.Type.BACK
-                        && !Cosmetics.isHat(id)) g.pose().rotate((float) (time() * 0.8));
-                Draw.image(g, item.texture(), -art / 2, -art / 2, art, art, 256, 256, 0, 0, 256, 256, Draw.withAlpha(0xFFFFFF, a));
-                g.pose().popMatrix();
+                Draw.image(g, item.texture(), cx - art / 2, cy - art / 2, art, art, 256, 256, 0, 0, 256, 256, Draw.withAlpha(0xFFFFFF, a));
             }
             if (type == Cosmetics.Type.PET && Cosmetics.family(id).size() > 1) {
-                // variants: arrows on the card edges, one dot per variant
+                // variants: arrows on the card edges, one mark per variant
                 var fam = Cosmetics.family(id);
                 float ay = y + h / 2 - 6;
                 for (int sd = 0; sd < 2; sd++) {
-                    float ax = sd == 0 ? x + 1.5f : x + w - 10.5f;
+                    float ax = sd == 0 ? x : x + w - 9;
                     boolean hv = inside(mx, my, ax, ay, 9, 12) && my >= gy && my < gy + gh;
                     pointer |= hv;
-                    Draw.rect(g, ax, ay, 9, 12, Draw.withAlpha(hv ? Theme.ROW_HOVER : 0x000000, (hv ? 0.95f : 0.4f) * a));
-                    Draw.centered(g, sd == 0 ? "‹" : "›", ax + 4.5f, ay + 2.5f, 0.9f, Draw.withAlpha(Theme.TEXT, a));
+                    if (hv) Draw.rect(g, ax, ay, 9, 12, Draw.withAlpha(Theme.ROW_HOVER, a));
+                    Draw.centered(g, sd == 0 ? "‹" : "›", ax + 4.5f, ay + 2.5f, 0.9f, Draw.withAlpha(hv ? Theme.TEXT : Theme.TEXT_DIM, a));
                 }
                 float dw = fam.size() * 5 - 2, dx = x + w / 2 - dw / 2;
                 for (int i = 0; i < fam.size(); i++) {
                     boolean cur = fam.get(i).equals(id);
-                    Draw.rect(g, dx + i * 5, y + h - 6, 3, 1.5f, Draw.withAlpha(cur ? Theme.accent() : 0xFFFFFF, (cur ? 1f : 0.3f) * a));
+                    Draw.rect(g, dx + i * 5, y + h - 5, 3, 1, Draw.withAlpha(0xFFFFFF, (cur ? 0.9f : 0.25f) * a));
                 }
             }
         }
@@ -643,39 +677,70 @@ public class WardrobeScreen extends SubScreen {
 
     // ===================================================================== aperçu
 
+    /**
+     * Camera per category: yaw, zoom, height looked at (blocks), its place in the panel (-1 = feet on the floor
+     * line), pitch, side shift (blocks). Back items from behind, head close up, aura from above, the pet beside,
+     * the shield held up in profile.
+     */
+    private float[] framing() {
+        return switch (category) {
+            case 0 -> new float[]{160, 1.55f, 1.05f, 0.5f, 6, 0};
+            case 2 -> new float[]{150, 0.86f, 0, -1, 8, 0};
+            case 3 -> new float[]{28, 0.8f, 0, 0.84f, 26, 0};
+            case 4 -> new float[]{28, 2.1f, 1.62f, 0.5f, 4, 0};
+            case 5 -> new float[]{205, 1, 0, -1, 8, 0};
+            case 6 -> new float[]{28, 0.8f, 0, -1, 10, -0.42f};
+            case 7 -> new float[]{14, 1.3f, 1.05f, 0.52f, 6, 0};
+            default -> new float[]{28, 1, 0, -1, 8, 0};
+        };
+    }
+
+    private float restYaw() {
+        return framing()[0];
+    }
+
+    private boolean viewMoved() {
+        return Math.abs(yaw.target - restYaw()) > 1 || Math.abs(zoom.target - framing()[1]) > 0.01f;
+    }
+
     private void preview(GuiGraphics g, float x, float y, float w, float h, int mx, int my, float a) {
         Draw.rect(g, x, y + HH, w, 0.8f, Draw.withAlpha(0xFFFFFF, 0.08f * a));
-        float bs = 14, hy = y + 4;
+        float hy = y + 4, bh = 14;
 
-        // view buttons: Cape / Elytra on the capes page, otherwise a single « reset view »
+        // left of the header: Cape / Elytra tabs on the capes page, otherwise « Reset » once the view was moved
         boolean capes = category == 0;
-        int views = capes ? 2 : 1;
         for (int i = 0; i < 2; i++) viewRects[i][2] = 0;
-        for (int i = 0; i < views; i++) {
-            float bx = x + 5 + i * (bs + 3);
-            boolean on = capes && (i == 1) == Settings.elytraCape;
-            boolean hv = inside(mx, my, bx, hy, bs, bs);
-            float e = rowHv("view" + i, hv && !on);
-            pointer |= hv && !on;
-            int fill = on ? Theme.accent() : Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, e);
-            Draw.rect(g, bx, hy, bs, bs, Draw.withAlpha(fill, 0.95f * a));
-            String icon = capes ? (i == 0 ? Icons.CAPE : Icons.WAND) : Icons.UNDO;
-            Draw.icon(g, icon, bx + bs / 2, hy + bs / 2, 8, Draw.withAlpha(on ? Theme.onAccent() : hv ? Theme.TEXT : Theme.TEXT_DIM, a));
-            viewRects[i][0] = bx;
-            viewRects[i][1] = hy;
-            viewRects[i][2] = bs;
-            viewRects[i][3] = bs;
-            if (hv) {
-                String tip = capes ? WEAR[i] : "Reset view";
-                float tw = Draw.width(tip, 0.72f) + 10;
-                Draw.rect(g, bx, hy + bs + 3, tw, 12, Draw.withAlpha(0x0A0A0A, 0.96f * a));
-                Draw.text(g, tip, bx + 5, hy + bs + 6, 0.72f, Draw.withAlpha(Theme.TEXT, a));
+        float left = x + 8;
+        if (capes) {
+            float tx = x + 8;
+            for (int i = 0; i < 2; i++) {
+                float tw = Draw.width(WEAR[i], 0.8f);
+                boolean on = (i == 1) == Settings.elytraCape;
+                boolean hv = inside(mx, my, tx - 3, hy, tw + 6, bh);
+                pointer |= hv && !on;
+                Draw.text(g, WEAR[i], tx, hy + 3.8f, 0.8f, Draw.withAlpha(on || hv ? Theme.TEXT : Theme.TEXT_MUTED, a));
+                if (on) Draw.rect(g, tx, hy + bh - 1, tw, 1, Draw.withAlpha(Theme.TEXT, a));
+                viewRects[i][0] = tx - 3;
+                viewRects[i][1] = hy;
+                viewRects[i][2] = tw + 6;
+                viewRects[i][3] = bh;
+                tx += tw + 10;
             }
+            left = tx;
+        } else if (viewMoved()) {
+            float tw = Draw.width("Reset", 0.8f);
+            boolean hv = inside(mx, my, x + 5, hy, tw + 6, bh);
+            pointer |= hv;
+            Draw.text(g, "Reset", x + 8, hy + 3.8f, 0.8f, Draw.withAlpha(hv ? Theme.TEXT : Theme.TEXT_MUTED, a));
+            viewRects[0][0] = x + 5;
+            viewRects[0][1] = hy;
+            viewRects[0][2] = tw + 6;
+            viewRects[0][3] = bh;
+            left = x + 8 + tw + 6;
         }
 
-        // ‹ name › : previous / next item of the grid, centred in what is left of the header
-        float left = x + 5 + views * (bs + 3) + 2, right = x + w - 5;
-        float aw = 14, cxm = (left + right) / 2;
+        // ‹ name › : previous / next item of the grid, on the right of the header
+        float aw = 14, right = x + w - 4;
         String selName = itemName(selectedId());
         String shown = selName == null ? "None" : selName;
         if ("mini_skin".equals(selectedId()) && cosType() == Cosmetics.Type.PET) {
@@ -686,59 +751,74 @@ public class WardrobeScreen extends SubScreen {
             while (shown.length() > 1 && Draw.width(shown + "…", 0.9f) > nameMax) shown = shown.substring(0, shown.length() - 1);
             shown += "…";
         }
-        float nwid = Math.max(Draw.width(shown, 0.9f), Math.min(nameMax, 40));
-        float ax0 = cxm - nwid / 2 - 6 - aw, ax1 = cxm + nwid / 2 + 6;
-        arrow(g, prevRect, ax0, hy, aw, true, mx, my, a);
-        arrow(g, nextRect, ax1, hy, aw, false, mx, my, a);
+        float nwid = Draw.width(shown, 0.9f);
+        float cxm = Math.max(left + aw + 6 + nwid / 2, (x + right) / 2 + (left - x) / 4);
+        arrow(g, prevRect, cxm - nwid / 2 - 6 - aw, hy, aw, true, mx, my, a);
+        arrow(g, nextRect, cxm + nwid / 2 + 6, hy, aw, false, mx, my, a);
         Draw.centered(g, shown, cxm, hy + 3.5f, 0.9f, Draw.withAlpha(Theme.TEXT, a));
 
-        // player
+        // player on a floor line, framed for the category (drag to turn it, scroll to zoom)
         px = x;
-        py = y + HH + 2;
+        py = y + HH + 1;
         pw = w;
-        ph = y + h - 18 - py;
-        if (!draggingPreview && animated()) yaw.target += dt * 12; // rotation lente au repos
+        ph = y + h - 16 - py;
+        float[] f = framing();
         yaw.update(dt);
         zoom.update(dt);
-        boolean overPreview = inside(mx, my, px, py, pw, ph);
-        pointer |= overPreview;
-        float baseY = py + ph - 10;
-        Draw.glow(g, px + pw * 0.15f, py + ph * 0.35f, pw * 0.7f, ph * 0.5f, 24, Draw.withAlpha(Theme.accent(), 0.08f * a));
-        Draw.rect(g, px + 10, baseY + 1, pw - 20, 0.8f, Draw.withAlpha(0xFFFFFF, 0.10f * a));
-        float scale = Math.min(pw * 0.48f, (baseY - py - 30) / 2.25f) * zoom.value;
-        // the model is drawn centred in its box: centre the box at mid-height so the feet stand on the base
-        float mid = baseY - 0.9f * scale, halfH = mid - py;
+        float baseY = py + ph - Math.max(14, ph * 0.08f);
+        focusH.update(dt, f[2]);
+        focusF.update(dt, f[3] < 0 ? (baseY - py) / ph : f[3]);
+        pitch.update(dt, f[4]);
+        shift.update(dt, f[5]);
+        pointer |= inside(mx, my, px, py, pw, ph);
+        float base = Math.min(pw * 0.40f, (baseY - py - 30) / 2.05f), scale = base * zoom.value;
+        // the model is drawn centred in its box: 0.966 px per block and per unit of scale on screen
+        float feetY = py + focusF.value * ph + focusH.value * 0.966f * scale;
+        float cx = px + pw / 2 + shift.value * 0.966f * scale;
+        if (feetY < py + ph) Draw.rect(g, px + 12, feetY, pw - 24, 0.8f, Draw.withAlpha(0xFFFFFF, 0.10f * a));
         g.enableScissor((int) px, (int) py, (int) (px + pw), (int) (py + ph));
+        float mid = feetY - 0.93f * scale, halfH = Math.max(mid - py, py + ph - mid) + 4, halfW = Math.max(cx - px, px + pw - cx) + 4;
+        int bx0 = (int) (cx - halfW), by0 = (int) (mid - halfH), bx1 = (int) (cx + halfW), by1 = (int) (mid + halfH);
+        // close-ups (cape, head, shield): no aura, pet or wings in the way
+        gg.aurora.cosmetic.CosmeticsLayer.wardrobeExtras = category != 0 && category != 4 && category != 7;
+        gg.aurora.cosmetic.CosmeticsLayer.wardrobeWings = category != 0;
         LocalPlayer player = minecraft.player;
-        if (player != null) {
-            renderPlayer(g, player, (int) px, (int) py, (int) (px + pw), (int) (mid + halfH), scale, yaw.value);
-        } else {
-            // hors partie : le personnage du compte avec la cape et les cosmétiques choisis
-            renderAvatar(g, (int) px, (int) py, (int) (px + pw), (int) (mid + halfH), scale, yaw.value);
+        if (player != null) renderPlayer(g, player, bx0, by0, bx1, by1, scale, yaw.value, pitch.value);
+        else renderAvatar(g, bx0, by0, bx1, by1, scale, yaw.value, pitch.value);
+        // mini skin pet: a small player standing beside, turning with you
+        Cosmetics.Item pet = shownItem(Cosmetics.Type.PET);
+        if (pet != null && pet.id().equals("mini_skin") && minecraft.level != null) {
+            gg.aurora.cosmetic.MiniSkinPet.Mini mini = gg.aurora.cosmetic.MiniSkinPet.preview();
+            if (mini != null) renderMini(g, mini, cx + 1.0f * scale, feetY, scale);
         }
         g.disableScissor();
 
         // footer: rarity and kind, rotate hint
-        float fy = y + h - 13;
+        float fy = y + h - 10;
         Capes.Rarity r = itemRarity(selectedId());
         float fx = x + 8;
         if (r != null) {
-            Draw.text(g, r.label, fx, fy + 0.8f, 0.72f, Draw.withAlpha(r.color, a));
-            fx += Draw.width(r.label, 0.72f) + 6;
+            Draw.text(g, r.label, fx, fy, 0.72f, Draw.withAlpha(r.color, a));
+            fx += Draw.width(r.label, 0.72f) + 5;
         }
-        Draw.text(g, categoryLabel(), fx, fy + 0.8f, 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        String hint = "Drag to rotate";
+        Draw.text(g, categoryLabel(), fx, fy, 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        String hint = "Drag to turn";
         float hw = Draw.width(hint, 0.72f);
         if (fx + Draw.width(categoryLabel(), 0.72f) + 8 < x + w - 8 - hw)
-            Draw.text(g, hint, x + w - 8 - hw, fy + 0.8f, 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, 0.8f * a));
+            Draw.text(g, hint, x + w - 8 - hw, fy, 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+    }
+
+    /** Item worn in a slot that the game draws in the world, shown here as a flat image, or null. */
+    private static Cosmetics.Item shownItem(Cosmetics.Type t) {
+        return Cosmetics.shown(t) ? Cosmetics.find(t, Cosmetics.selected(t)) : null;
     }
 
     private void arrow(GuiGraphics g, float[] rect, float x, float y, float s, boolean left, int mx, int my, float a) {
         boolean hv = inside(mx, my, x, y, s, s);
         float e = rowHv(left ? "prev" : "next", hv);
         pointer |= hv;
-        Draw.rect(g, x, y, s, s, Draw.withAlpha(Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, e), 0.95f * a));
-        Draw.centered(g, left ? "‹" : "›", x + s / 2 + (left ? -e : e), y + 3, 1f, Draw.withAlpha(hv ? Theme.TEXT : Theme.TEXT_DIM, a));
+        if (e > 0.01f) Draw.rect(g, x, y, s, s, Draw.withAlpha(Theme.ROW_HOVER, e * a));
+        Draw.centered(g, left ? "‹" : "›", x + s / 2, y + 3, 1f, Draw.withAlpha(hv ? Theme.TEXT : Theme.TEXT_DIM, a));
         rect[0] = x;
         rect[1] = y;
         rect[2] = s;
@@ -888,8 +968,15 @@ public class WardrobeScreen extends SubScreen {
         return capeSkin;
     }
 
+    /** Elytra folded on the back, as when standing (the render state leaves them at 0: spread flat). */
+    private static void foldElytra(net.minecraft.client.renderer.entity.state.HumanoidRenderState s) {
+        s.elytraRotX = 0.2617994f;
+        s.elytraRotY = 0;
+        s.elytraRotZ = -0.2617994f;
+    }
+
     /** Hors partie : le personnage du compte (skin du profil), même cadrage que le joueur en jeu. */
-    private void renderAvatar(GuiGraphics g, int x0, int y0, int x1, int y1, float scale, float yawDeg) {
+    private void renderAvatar(GuiGraphics g, int x0, int y0, int x1, int y1, float scale, float yawDeg, float pitchDeg) {
         var gp = minecraft.getGameProfile();
         if (skin == null) skin = minecraft.getSkinManager().createLookup(gp, false);
         AvatarRenderState s = avatar;
@@ -897,8 +984,10 @@ public class WardrobeScreen extends SubScreen {
         // Cape / Elytra toggle, as on the in-game player
         s.chestEquipment = category == 0 && Settings.elytraCape
                 ? new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ELYTRA) : net.minecraft.world.item.ItemStack.EMPTY;
+        foldElytra(s);
         s.entityType = EntityType.PLAYER;
-        s.id = gg.aurora.cosmetic.CosmeticsLayer.PREVIEW_ID;
+        s.id = gg.aurora.cosmetic.CosmeticsLayer.WARDROBE_ID;
+        holdShield(s, true);
         s.showHat = s.showJacket = s.showLeftPants = s.showRightPants = s.showLeftSleeve = s.showRightSleeve = true;
         s.showCape = true;
         s.capeFlap = 0.15f;
@@ -916,14 +1005,62 @@ public class WardrobeScreen extends SubScreen {
         s.yRot = 0;
         s.xRot = 0;
         Quaternionf rot = new Quaternionf().rotateZ((float) Math.PI);
-        Quaternionf cam = new Quaternionf().rotateX((float) Math.toRadians(8));
+        Quaternionf cam = new Quaternionf().rotateX((float) Math.toRadians(pitchDeg));
         rot.mul(cam);
         Draw.entity3d(g, s, scale, new Vector3f(0, 0.9f + 0.0625f, 0), rot, cam, x0, y0, x1, y1);
     }
 
+    /** Shields page: a shield in the off hand, raised to block. Elsewhere the hands stay as they are. */
+    private void holdShield(net.minecraft.client.renderer.entity.state.HumanoidRenderState s, boolean clear) {
+        boolean on = category == 7 && tab == 0 && shownItem(Cosmetics.Type.SHIELD) != null;
+        if (!on && !clear) return;
+        var stack = on ? new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHIELD) : net.minecraft.world.item.ItemStack.EMPTY;
+        s.mainArm = net.minecraft.world.entity.HumanoidArm.RIGHT;
+        s.leftHandItemStack = stack;
+        // raised as when right-clicking: the item model takes its blocking variant
+        gg.aurora.module.ShieldModules.previewBlocking = on;
+        try {
+            minecraft.getItemModelResolver().updateForTopItem(s.leftHandItemState, stack,
+                    net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_LEFT_HAND, minecraft.level, null, 0);
+        } finally {
+            gg.aurora.module.ShieldModules.previewBlocking = false;
+        }
+        s.ticksUsingItem = on ? 20 : 0;
+        s.leftArmPose = on ? net.minecraft.client.model.HumanoidModel.ArmPose.BLOCK : net.minecraft.client.model.HumanoidModel.ArmPose.EMPTY;
+        s.isUsingItem = on;
+        s.useItemHand = net.minecraft.world.InteractionHand.OFF_HAND;
+    }
+
+    /** Mini skin pet beside the player, feet on the same floor line. */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private void renderMini(GuiGraphics g, gg.aurora.cosmetic.MiniSkinPet.Mini mini, float cx, float feetY, float scale) {
+        EntityRenderer renderer = minecraft.getEntityRenderDispatcher().getRenderer(mini.entity());
+        EntityRenderState state = renderer.createRenderState(mini.entity(), 1f);
+        state.lightCoords = 15728880;
+        state.shadowPieces.clear();
+        state.outlineColor = 0;
+        state.nameTag = null;
+        state.distanceToCameraSq = 0;
+        float tall = 1.8f;
+        if (state instanceof AvatarRenderState as) {
+            as.bodyRot = 180f + yaw.value;
+            as.yRot = 0;
+            as.xRot = 0;
+            as.scoreText = null;
+            as.ageInTicks = time() * 20;
+            as.walkAnimationSpeed = 0;
+            tall = (1.8f + 0.5f * ((float) Settings.miniHead - 1)) * as.scale;
+        }
+        Quaternionf rot = new Quaternionf().rotateZ((float) Math.PI);
+        Quaternionf cam = new Quaternionf().rotateX((float) Math.toRadians(pitch.value));
+        rot.mul(cam);
+        float t = tall / 2f + 0.0625f, mid = feetY - t * 0.966f * scale, hh = (t + 0.6f) * scale, hw = 0.7f * scale;
+        Draw.entity3d(g, state, scale, new Vector3f(0, t, 0), rot, cam, cx - hw, mid - hh, cx + hw, mid + hh);
+    }
+
     /** Joueur en 3D avec rotation libre (même principe que l'inventaire, sans suivre la souris). */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private void renderPlayer(GuiGraphics g, LocalPlayer player, int x0, int y0, int x1, int y1, float scale, float yawDeg) {
+    private void renderPlayer(GuiGraphics g, LocalPlayer player, int x0, int y0, int x1, int y1, float scale, float yawDeg, float pitchDeg) {
         EntityRenderer renderer = minecraft.getEntityRenderDispatcher().getRenderer(player);
         EntityRenderState state = renderer.createRenderState(player, 1f);
         state.lightCoords = 15728880;
@@ -931,6 +1068,13 @@ public class WardrobeScreen extends SubScreen {
         state.outlineColor = 0;
         if (category == 0 && Settings.elytraCape && state instanceof net.minecraft.client.renderer.entity.state.HumanoidRenderState hs) {
             hs.chestEquipment = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ELYTRA);
+            foldElytra(hs);
+        }
+        if (state instanceof AvatarRenderState as) {
+            // cosmetics drawn from the wardrobe's picks, aura and pet included
+            as.id = gg.aurora.cosmetic.CosmeticsLayer.WARDROBE_ID;
+            as.nameTag = null;
+            holdShield(as, false);
         }
         if (state instanceof LivingEntityRenderState ls) {
             ls.bodyRot = 180f + yawDeg;
@@ -941,7 +1085,7 @@ public class WardrobeScreen extends SubScreen {
             ls.scale = 1f;
         }
         Quaternionf rot = new Quaternionf().rotateZ((float) Math.PI);
-        Quaternionf cam = new Quaternionf().rotateX((float) Math.toRadians(8));
+        Quaternionf cam = new Quaternionf().rotateX((float) Math.toRadians(pitchDeg));
         rot.mul(cam);
         Vector3f translation = new Vector3f(0, state.boundingBoxHeight / 2f + 0.0625f, 0);
         Draw.entity3d(g, state, scale, translation, rot, cam, x0, y0, x1, y1);
@@ -979,6 +1123,8 @@ public class WardrobeScreen extends SubScreen {
                 return true;
             }
         }
+        // the open sidebar lies over the grid: a click there stays in the sidebar
+        if (inside(mx, my, catX - PAD, wy, catW + PAD, wh)) return true;
         if (tab != 0) return false;
         if (category == 1) return clickNametag(mx, my);
         for (int i = 0; i < 2; i++) {
@@ -993,8 +1139,8 @@ public class WardrobeScreen extends SubScreen {
                     }
                 } else {
                     click(1.05f);
-                    yaw.target = 200;
-                    zoom.target = 1;
+                    yaw.target = restYaw();
+                    zoom.target = framing()[1];
                 }
                 return true;
             }
@@ -1141,7 +1287,7 @@ public class WardrobeScreen extends SubScreen {
     protected boolean onScrolled(double mx, double my, double sx, double sy) {
         if (category == 1) return nameRows.scroll(mx, my, sy);
         if (tab == 0 && inside(mx, my, px, py, pw, ph)) {
-            zoom.target = Math.max(0.6f, Math.min(1.8f, zoom.target + (float) sy * 0.12f));
+            zoom.target = Math.max(0.5f, Math.min(3.5f, zoom.target + (float) sy * 0.12f));
             return true;
         }
         scrollTarget -= (float) sy * 30;

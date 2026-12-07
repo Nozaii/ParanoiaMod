@@ -81,7 +81,7 @@ public final class PetFx {
             if (pet.id().equals("mini_skin")) continue; // dessiné par le jeu comme un joueur (voir MiniSkinPet.extract)
             if (pet.id().equals("dragon")) { // dragon serpent en orbite autour du joueur
                 int dl = gg.aurora.Compat.light(mc.level, net.minecraft.core.BlockPos.containing(px, py + 2.3, pz));
-                DragonPet.render(pose, consumers, RenderTypes.entityCutoutNoCull(WHITE), glow, p, cam, px, py, pz, dt, time, dl);
+                DragonPet.render(pose, consumers, RenderTypes.entityCutoutNoCull(WHITE), glow, p.getId(), cam, px, py, pz, dt, time, dl);
                 continue;
             }
             if (Cosmetics.isVerity(pet.id())) { // rolls on the ground next to the player
@@ -134,6 +134,45 @@ public final class PetFx {
             bs.endBatch(glow);
             gg.aurora.Prof.stop(gg.aurora.Prof.PET_FLUSH, flushTimer);
         }
+    }
+
+    private static long previewLast = System.nanoTime();
+    private static final int PREVIEW_PID = Integer.MIN_VALUE + 7;
+
+    /**
+     * Pet beside a menu avatar (wardrobe preview), in the player's frame: Y up, feet at 0.
+     * The mini skin is a whole player and is drawn by the screen itself.
+     */
+    static void preview(PoseStack pose, MultiBufferSource consumers, Cosmetics.Item pet, float time) {
+        long now = System.nanoTime();
+        float dt = Math.min(0.1f, (now - previewLast) / 1e9f);
+        previewLast = now;
+        petLight = FULL;
+        RenderType body = RenderTypes.entityTranslucent(WHITE), glow = FxRender.additive(GLOW);
+        String id = pet.id();
+        if (id.equals("dragon")) {
+            // smaller orbit so it stays in the frame
+            pose.pushPose();
+            pose.scale(0.42f, 0.42f, 0.42f);
+            DragonPet.render(pose, consumers, RenderTypes.entityCutoutNoCull(WHITE), glow, PREVIEW_PID, Vec3.ZERO, 0, 1.2, 0, dt, time, FULL);
+            pose.popPose();
+            return;
+        }
+        if (Cosmetics.isVerity(id)) { // on the floor, beside the feet
+            pose.pushPose();
+            pose.translate(-0.8f, PetModels.BALL, 0.25f);
+            pose.mulPose(com.mojang.math.Axis.YP.rotation(time * 0.6f));
+            PetModels.sphere(pose.last(), consumers, FULL, Identifier.fromNamespaceAndPath("aurora", "textures/cosmetic/verity_" + id + ".png"));
+            pose.popPose();
+            return;
+        }
+        // behind the right shoulder, a little above the head, drifting slowly
+        float x = -0.78f + Mesh.sin(time * 0.37f) * 0.06f, y = 1.95f + 0.09f * Mesh.sin(time * 1.1f), z = -0.3f;
+        if (Cosmetics.isUfo(id)) {
+            PetModels.ufo(pose, consumers, RenderTypes.entityCutoutNoCull(WHITE), body, glow, x, y + 0.15f, z, 0, 0, time, pet.color());
+            return;
+        }
+        draw(pose, consumers, body, glow, glow, x, y, z, 0, 0, 0, time, pet.color());
     }
 
     private static void draw(PoseStack pose, MultiBufferSource consumers, RenderType bodyT, RenderType glowT, RenderType bloomT,

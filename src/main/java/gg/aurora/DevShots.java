@@ -41,19 +41,34 @@ final class DevShots {
             case 172 -> title.debugClickPlayer();
             case 175 -> shot(mc, "t_player_hop");
             // Wardrobe (opened by the click) at GUI scale 2, then 4
-            case 200 -> wardrobe(mc, 0, 2);
-            case 225 -> shot(mc, "w_s2_capes");
-            case 227 -> wardrobe(mc, 6, 2);
-            case 245 -> shot(mc, "w_s2_pets");
-            case 247 -> wardrobe(mc, 1, 2);
-            case 265 -> shot(mc, "w_s2_nametag");
-            case 267 -> wardrobe(mc, 0, 4);
-            case 290 -> shot(mc, "w_s4_capes");
-            case 292 -> wardrobe(mc, 2, 4);
-            case 310 -> shot(mc, "w_s4_wings");
-            case 312 -> wardrobe(mc, 1, 4);
-            case 330 -> shot(mc, "w_s4_nametag");
-            case 332 -> mc.stop();
+            case 199 -> { // every slot worn, so the preview shows them all
+                Settings.aura = gg.aurora.cosmetic.Cosmetics.of(gg.aurora.cosmetic.Cosmetics.Type.AURA).get(0).id();
+                Settings.pet = "ovni";
+                Settings.shieldDesign = "paranoia";
+            }
+            case 200 -> { if (mc.screen instanceof gg.aurora.ui.WardrobeScreen w) w.debugRail(false); wardrobe(mc, 0, 2); }
+            case 222 -> shot(mc, "w_s2_capes");
+            case 224 -> { if (mc.screen instanceof gg.aurora.ui.WardrobeScreen w) w.debugRail(false); wardrobe(mc, 3, 2); }
+            case 246 -> shot(mc, "w_s2_auras");
+            case 248 -> { if (mc.screen instanceof gg.aurora.ui.WardrobeScreen w) w.debugRail(false); wardrobe(mc, 4, 2); }
+            case 270 -> shot(mc, "w_s2_head");
+            case 272 -> { if (mc.screen instanceof gg.aurora.ui.WardrobeScreen w) w.debugRail(false); wardrobe(mc, 5, 2); }
+            case 294 -> shot(mc, "w_s2_back");
+            case 296 -> { if (mc.screen instanceof gg.aurora.ui.WardrobeScreen w) w.debugRail(false); wardrobe(mc, 6, 2); }
+            case 318 -> shot(mc, "w_s2_pets");
+            case 320 -> { Settings.pet = "meduse"; wardrobe(mc, 6, 2); }
+            case 342 -> shot(mc, "w_s2_pets_jelly");
+            case 344 -> { Settings.pet = "dragon"; wardrobe(mc, 6, 2); }
+            case 366 -> shot(mc, "w_s2_pets_dragon");
+            case 368 -> { if (mc.screen instanceof gg.aurora.ui.WardrobeScreen w) w.debugRail(false); wardrobe(mc, 7, 2); }
+            case 390 -> shot(mc, "w_s2_shields");
+            case 392 -> { if (mc.screen instanceof gg.aurora.ui.WardrobeScreen w) w.debugRail(true); }
+            case 414 -> shot(mc, "w_s2_rail");
+            case 416 -> { if (mc.screen instanceof gg.aurora.ui.WardrobeScreen w) w.debugRail(false); wardrobe(mc, 7, 4); }
+            case 438 -> shot(mc, "w_s4_shields");
+            case 440 -> { if (mc.screen instanceof gg.aurora.ui.WardrobeScreen w) w.debugRail(false); wardrobe(mc, 4, 4); }
+            case 462 -> shot(mc, "w_s4_head");
+            case 464 -> mc.stop();
             default -> {}
         }
     }

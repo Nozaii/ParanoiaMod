@@ -33,6 +33,7 @@
     "MinecraftScreenMixin",
     "UpscalerMixin",
     "ShieldFixMixins",
+    "PreviewBlockingMixin",
     "ShieldPoseMixin",
     "ItemCooldownsMixin",
     "ShulkerTooltipMixins$Image",

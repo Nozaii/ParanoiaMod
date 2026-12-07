@@ -30,6 +30,12 @@ import static gg.aurora.cosmetic.Mesh.v;
 public class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
     /** Identifiant du joueur affiché dans le menu principal : rendu sans cosmétiques. */
     public static final int PREVIEW_ID = -1729;
+    /** Wardrobe preview: like PREVIEW_ID, plus the aura and the pet the game draws in the world. */
+    public static final int WARDROBE_ID = -1730;
+    /** Wardrobe preview draws the aura and the pet (off for close-ups). */
+    public static boolean wardrobeExtras = true;
+    /** Wardrobe preview draws the wings (off on the capes page, they hide the cape). */
+    public static boolean wardrobeWings = true;
     private static final int FULL_BRIGHT = 0xF000F0;
     private static final Identifier WHITE = Identifier.fromNamespaceAndPath("aurora", "textures/cosmetic/white.png");
     private static final Identifier GLOW_TEX = Identifier.fromNamespaceAndPath("aurora", "textures/ui/glow.png");
@@ -146,11 +152,26 @@ public class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerModel> 
         if (state.isInvisible || gg.aurora.render.FriendGlow.active) return;
         Cosmetics.Item wings, aura, halo;
         Minecraft mc = Minecraft.getInstance();
-        if (state.id == PREVIEW_ID) {
-            // avatar des menus (titre, garde-robe) : ta sélection locale, sans les effets liés au monde
+        if (state.id == PREVIEW_ID || state.id == WARDROBE_ID) {
+            // avatar des menus (titre, garde-robe) : ta sélection locale
             float t = state.ageInTicks;
             float[] anim = anim(PREVIEW_ID, false, t);
-            gear(pose, collector, light, sel(Cosmetics.Type.WINGS), sel(Cosmetics.Type.BACK), sel(Cosmetics.Type.HALO), 0, anim[1], 0, t);
+            Cosmetics.Item wingsSel = state.id == WARDROBE_ID && !wardrobeWings ? null : sel(Cosmetics.Type.WINGS);
+            gear(pose, collector, light, wingsSel, sel(Cosmetics.Type.BACK), sel(Cosmetics.Type.HALO), 0, anim[1], 0, t);
+            if (state.id == WARDROBE_ID && wardrobeExtras) {
+                Cosmetics.Item au = sel(Cosmetics.Type.AURA), pet = sel(Cosmetics.Type.PET);
+                if (au != null) aura(pose, collector, au, t, 0);
+                if (pet != null && !pet.id().equals("mini_skin")) {
+                    // back from the model frame (Y down, feet at 1.501) to the player's frame
+                    pose.pushPose();
+                    pose.translate(0, 1.501f, 0);
+                    pose.scale(-1, -1, 1);
+                    PreviewBuffers buf = new PreviewBuffers(collector);
+                    PetFx.preview(pose, buf, pet, t / 20f);
+                    buf.flush();
+                    pose.popPose();
+                }
+            }
             return;
         }
         if (mc.level == null) return;
