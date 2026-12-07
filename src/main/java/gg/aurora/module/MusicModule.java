@@ -52,11 +52,11 @@ public final class MusicModule {
 
     public static void init(KeyMapping.Category category) {
         toggleKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
-                new KeyMapping("key.aurora.music_toggle", com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM, -1, category));
+                new KeyMapping("key.aurora.music_toggle", com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM, com.mojang.blaze3d.platform.InputConstants.UNKNOWN.getValue(), category));
         nextKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
-                new KeyMapping("key.aurora.music_next", com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM, -1, category));
+                new KeyMapping("key.aurora.music_next", com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM, com.mojang.blaze3d.platform.InputConstants.UNKNOWN.getValue(), category));
         prevKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
-                new KeyMapping("key.aurora.music_prev", com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM, -1, category));
+                new KeyMapping("key.aurora.music_prev", com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM, com.mojang.blaze3d.platform.InputConstants.UNKNOWN.getValue(), category));
     }
 
     public static void tick(Minecraft mc) {

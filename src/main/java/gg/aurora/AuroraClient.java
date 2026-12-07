@@ -131,6 +131,7 @@ public class AuroraClient implements ClientModInitializer {
             Modules.tick(mc);
             gg.aurora.nametag.NametagSync.tick(mc);
             Friends.tick(mc);
+            if (!keysChecked) fixUnboundKeys(mc);
             gg.aurora.cosmetic.Cosmetics.tick(mc);
             gg.aurora.cosmetic.HitSlashes.tick(mc);
             gg.aurora.waypoint.Waypoints.tick(mc);
@@ -243,5 +244,34 @@ public class AuroraClient implements ClientModInitializer {
             deferredDelta = d;
             if (!cached && !Modules.HIDE_BOSSBAR.enabled) old.render(g, d);
         });
+    }
+
+    private static boolean keysChecked;
+
+    /**
+     * 26.3 : « pas de touche » vaut 0 (scancode SDL), plus -1. Une touche clavier à -1 (sauvée par une version
+     * précédente) n'est plus vue comme libre et fait planter le jeu à l'entrée d'un monde (isKeyDown(-1)).
+     * Une seule fois au démarrage : on la remet à « aucune ». Sans effet là où -1 est déjà « aucune ».
+     */
+    private static void fixUnboundKeys(Minecraft mc) {
+        keysChecked = true;
+        boolean fixed = false;
+        for (KeyMapping k : mc.options.keyMappings) {
+            if (k.isUnbound()) continue;
+            InputConstants.Key key;
+            try {
+                key = InputConstants.getKey(k.saveString());
+            } catch (Exception e) {
+                continue;
+            }
+            if (key.getType() == InputConstants.Type.KEYSYM && key.getValue() < 0) {
+                k.setKey(InputConstants.UNKNOWN);
+                fixed = true;
+            }
+        }
+        if (fixed) {
+            KeyMapping.resetMapping();
+            mc.options.save();
+        }
     }
 }
