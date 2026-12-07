@@ -55,6 +55,13 @@ public class FriendsScreen extends SubScreen {
 
     private float fx, fy, fw, lx, ly, lw, lh, rx, ry, rw, rh;
 
+    /** Ouvre directement la conversation avec cet ami. */
+    public FriendsScreen(net.minecraft.client.gui.screens.Screen parent, UUID chatWith) {
+        this(parent);
+        selected = chatWith;
+        focus = Field.CHAT;
+    }
+
     public FriendsScreen(net.minecraft.client.gui.screens.Screen parent) {
         super(parent, "Friends");
         options = new RowPanel(() -> dt, new RowPanel.Callbacks() {
@@ -483,8 +490,9 @@ public class FriendsScreen extends SubScreen {
         return animated() ? Draw.easeOutCubic((t - Math.min(i, 10) * 0.04f) / 0.35f) : 1;
     }
 
-    private void avatar(GuiGraphics g, UUID id, String name, float x, float y, int size, float a) {
-        PlayerInfo info = minecraft.getConnection() == null ? null : minecraft.getConnection().getPlayerInfo(id);
+    static void avatar(GuiGraphics g, UUID id, String name, float x, float y, int size, float a) {
+        var connection = net.minecraft.client.Minecraft.getInstance().getConnection();
+        PlayerInfo info = connection == null ? null : connection.getPlayerInfo(id);
         if (info != null) {
             PlayerFaceRenderer.draw(g, info.getSkin(), (int) x, (int) y, size);
         } else {
@@ -495,7 +503,7 @@ public class FriendsScreen extends SubScreen {
         }
     }
 
-    private Component styledName(UUID id, String name) {
+    static Component styledName(UUID id, String name) {
         NametagStyle st = NametagSync.get(id);
         return st != null ? NameStyler.gradient(name, st, Style.EMPTY.withFont(Draw.UI_FONT), NameStyler.time()) : Draw.ui(name);
     }

@@ -36,6 +36,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
@@ -720,35 +721,71 @@ public class ParanoiaTitleScreen extends Screen {
     /** Amis Paranoia en ligne (service Paranoia) ; un clic ouvre la page Amis. */
     private void drawFriends(GuiGraphics g, float x, float y, float w, float h, int mx, int my, float a) {
         boolean on = entered && enterT >= 1 && mx >= x && mx <= x + w && my >= y && my <= y + h;
-        float e = hv("friends", on);
-        Draw.rrect(g, x, y, w, h, 14, Draw.withAlpha(Draw.lerpColor(Theme.TILE, Theme.ROW, e), a));
-        Draw.ring(g, x, y, w, h, 14, Draw.withAlpha(0xFFFFFF, 0.3f * e * a));
+        Draw.rrect(g, x, y, w, h, 14, Draw.withAlpha(Theme.TILE, a));
         float px = x + 14, py = y + 12;
         title(g, "Friends", px, py, 0.36f, Draw.withAlpha(Theme.TEXT, a));
         List<Friends.Friend> all = Friends.all(), online = new ArrayList<>();
         for (Friends.Friend f : all) if (f.online()) online.add(f);
+        // messages non lus d'abord, puis par nom
+        online.sort(Comparator.<Friends.Friend>comparingInt(f -> -Friends.unread(f.id())).thenComparing(f -> f.name().toLowerCase(java.util.Locale.ROOT)));
         int requests = Friends.incoming().size();
-        String state = !Friends.connected ? Friends.status
-                : online.size() + " online  ·  " + all.size() + (all.size() == 1 ? " friend" : " friends")
-                + (requests > 0 ? "  ·  " + requests + (requests == 1 ? " request" : " requests") : "");
-        Draw.text(g, fit(state, 0.95f, w - 28), px, py + 14, 0.95f, Draw.withAlpha(Theme.TEXT_DIM, a));
-        float ly = py + 30;
-        for (int i = 0; i < online.size() && ly + 10 <= y + h - 30; i++, ly += 12) {
-            Friends.Friend f = online.get(i);
-            Draw.rrect(g, px, ly + 2.5f, 5, 5, 2.5f, Draw.withAlpha(0x5EE6A8, a)); // en ligne
-            String line = f.name() + (f.server() != null && !f.server().isEmpty() ? "  ·  " + f.server() : "");
-            Draw.text(g, fit(line, 0.95f, w - 36), px + 10, ly, 0.95f, Draw.withAlpha(Theme.TEXT, a));
+        // compteur à droite du titre, sur la ligne des capitales
+        String state = !Friends.connected ? Friends.status : online.size() + " / " + all.size() + " online";
+        float tw0 = Draw.width(Draw.title("Friends"), 0.36f);
+        state = fit(state, 0.9f, w - 28 - tw0 - 10);
+        Draw.text(g, state, x + w - 14 - Draw.width(state, 0.9f), py + 1.8f, 0.9f, Draw.withAlpha(Theme.TEXT_DIM, a));
+
+        // une ligne pleine par ami en ligne, comme les récents : tête + présence, pseudo, serveur ; clic = conversation
+        float ly = y + 32, inner = w - 20, bottom = y + h - 36, rowH = 30;
+        boolean overRow = false;
+        int shown = 0;
+        for (; shown < online.size() && ly + rowH <= bottom; shown++, ly += rowH + 4) {
+            overRow |= friendRow(g, online.get(shown), x + 10, ly, inner, rowH, mx, my, a);
         }
-        if (Friends.connected && online.isEmpty() && ly + 10 <= y + h - 30) {
-            Draw.text(g, "Nobody online right now", px, ly, 0.95f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        if (online.isEmpty() && ly + 18 <= bottom) {
+            String msg = !Friends.connected ? "Friends are offline" : all.isEmpty() ? "No friends yet" : "Nobody online right now";
+            Draw.text(g, fit(msg, 0.95f, inner), px, ly + 4, 0.95f, Draw.withAlpha(Theme.TEXT_MUTED, a));
         }
+        float e = hv("friends", on && !overRow);
+        Draw.ring(g, x, y, w, h, 14, Draw.withAlpha(0xFFFFFF, 0.3f * e * a));
         // action explicite en bas de la carte (la carte entière reste cliquable)
         String cta = requests > 0 ? "See requests" : all.isEmpty() ? "Add friends" : "Open friends";
+        if (requests == 0 && shown < online.size()) cta += "  +" + (online.size() - shown); // amis en ligne qui ne rentrent pas
         float cw = Draw.width(cta, 0.95f) + 22;
         Draw.rrect(g, px, y + h - 30, cw, 18, 9, Draw.withAlpha(Draw.lerpColor(Theme.ROW_HOVER, 0x333333, e), a));
         Draw.centered(g, cta, px + cw / 2, y + h - 30 + 5, 0.95f, Draw.withAlpha(Theme.TEXT, a));
         focusRing(g, "friends", x, y, w, h, 14, a);
         addHit("friends", x, y, w, h, () -> minecraft.setScreen(new FriendsScreen(this)));
+    }
+
+    /** Ligne d'un ami en ligne (style des MP) : panneau plein, tête 20 px avec pastille verte, pseudo et serveur. Vrai au survol. */
+    private boolean friendRow(GuiGraphics g, Friends.Friend f, float x, float y, float w, float h, int mx, int my, float a) {
+        String key = "friend_" + f.id();
+        boolean on = entered && enterT >= 1 && mx >= x && mx <= x + w && my >= y && my <= y + h;
+        float e = hv(key, on);
+        int fill = Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, e);
+        Draw.rrect(g, x, y, w, h, 10, Draw.withAlpha(fill, a));
+        Draw.ring(g, x, y, w, h, 10, Draw.withAlpha(0xFFFFFF, 0.45f * e * a));
+        float s = 20, hx = x + 6, hy = y + (h - s) / 2;
+        FriendsScreen.avatar(g, f.id(), f.name(), hx, hy, (int) s, a);
+        Draw.rrect(g, hx + s - 6, hy + s - 6, 9, 9, 4.5f, Draw.withAlpha(fill, a));
+        Draw.rrect(g, hx + s - 5, hy + s - 5, 7, 7, 3.5f, Draw.withAlpha(0x5EE6A8, a));
+        int unread = Friends.unread(f.id());
+        String u = unread > 9 ? "9+" : String.valueOf(unread);
+        float uw = unread > 0 ? Math.max(12, Draw.width(u, 0.72f) + 7) : 0;
+        float tx = hx + s + 9, tw = x + w - tx - 8 - (unread > 0 ? uw + 6 : 0);
+        Component name = FriendsScreen.styledName(f.id(), f.name());
+        Draw.text(g, Draw.width(name, 1f) <= tw ? name : Draw.ui(fit(f.name(), 1f, tw)), tx, y + h / 2 - 9.5f, 1f, Draw.withAlpha(Theme.TEXT, a));
+        String server = f.server() != null && !f.server().isEmpty() ? f.server() : "Online";
+        Draw.text(g, fit(server, 0.9f, tw), tx, y + h / 2 + 1.5f, 0.9f, Draw.withAlpha(Theme.TEXT_DIM, a));
+        if (unread > 0) {
+            Draw.rrect(g, x + w - 8 - uw, y + h / 2 - 5.5f, uw, 11, 5.5f, Draw.withAlpha(Theme.accent(), a));
+            Draw.centered(g, u, x + w - 8 - uw / 2, y + h / 2 - 3.3f, 0.72f, Draw.withAlpha(0xFFFFFF, a));
+        }
+        focusRing(g, key, x, y, w, h, 10, a);
+        UUID id = f.id();
+        addHit(key, x, y, w, h, () -> minecraft.setScreen(new FriendsScreen(this, id)));
+        return on;
     }
 
     /** Bloc violet plein (l'accent de la DA) : ouvre le menu du client. Le fantôme déborde, coupé par la carte. */
