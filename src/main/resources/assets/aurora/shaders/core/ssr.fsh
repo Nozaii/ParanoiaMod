@@ -5,6 +5,11 @@
 #else
 #define LOC(n)
 #endif
+#ifdef RENDERPEARL_DEPTH_IS_ZERO_TO_ONE // 26.3 OpenGL: glClipControl, depth already 0..1
+#define NDC_Z(d) (d)
+#else
+#define NDC_Z(d) ((d) * 2.0 - 1.0)
+#endif
 
 // Sol miroir : reflets dans l ecran (screen-space reflections) sur les surfaces horizontales,
 // comme un carrelage mouille. Lit la couleur et la profondeur du monde (avant la main).
@@ -33,7 +38,7 @@ vec2 flipY(vec2 uv) {
 
 vec3 viewPos(vec2 uv, float d) {
     // VulkanMod garde la projection OpenGL : la profondeur stockee est directement z (et non (z + 1) / 2)
-    vec4 v = InvProj * vec4(flipY(uv) * 2.0 - 1.0, Puddle.w > 0.5 ? d : d * 2.0 - 1.0, 1.0);
+    vec4 v = InvProj * vec4(flipY(uv) * 2.0 - 1.0, Puddle.w > 0.5 ? d : NDC_Z(d), 1.0);
     return v.xyz / v.w;
 }
 

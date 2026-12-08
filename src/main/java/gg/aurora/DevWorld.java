@@ -860,6 +860,8 @@ public final class DevWorld {
         if (Boolean.getBoolean("aurora.devvkfx")) { // effets d'écran un par un (capture externe, voir tools/vk_capture.ps1)
             final int P = 140;
             if (tick == 20) { scene(mc, false); animals(mc); cmd(mc, "weather rain"); }
+            if (tick == 30) mc.pauseGame(false); // pause menu must open (it crashed on 26.2+)
+            if (tick == 34) { shot(mc, "fx_pause"); mc.setScreen(null); }
             int stage = tick < 40 ? -1 : (tick - 40) / P, at = (tick - 40) % P;
             String[] names = {"fx_mirror", "fx_blur", "fx_shock", "fx_filters", "fx_fsr", "fx_menu3d", "fx_after"};
             if (stage >= names.length) { if (at == 0) mc.stop(); return; }
@@ -884,6 +886,7 @@ public final class DevWorld {
             int shootAt = stage == 5 ? 3 : 50;
             if (stage >= 0 && at == shootAt) {
                 try { java.nio.file.Files.writeString(mc.gameDirectory.toPath().resolve("vk-stage.txt"), names[stage]); } catch (Exception ignored) {}
+                shot(mc, names[stage]);
             }
             return;
         }

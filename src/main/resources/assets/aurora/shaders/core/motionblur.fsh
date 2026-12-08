@@ -5,6 +5,11 @@
 #else
 #define LOC(n)
 #endif
+#ifdef RENDERPEARL_DEPTH_IS_ZERO_TO_ONE // 26.3 OpenGL: glClipControl, depth already 0..1
+#define NDC_Z(d) (d)
+#else
+#define NDC_Z(d) ((d) * 2.0 - 1.0)
+#endif
 
 // Motion blur de camera : chaque pixel est reprojete dans l image precedente grace a la profondeur,
 // puis floute le long de son deplacement a l ecran. Rendu avant la main (elle reste nette).
@@ -26,7 +31,7 @@ void main() {
     float d = texture(DepthSampler, uv).r;
     // Params.w = 1 sous VulkanMod : textures rangees de haut en bas
     vec2 nuv = Params.w > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv;
-    vec4 prev = Reproj * vec4(nuv * 2.0 - 1.0, Params.w > 0.5 ? d : d * 2.0 - 1.0, 1.0);
+    vec4 prev = Reproj * vec4(nuv * 2.0 - 1.0, Params.w > 0.5 ? d : NDC_Z(d), 1.0);
     vec3 base = texture(InSampler, uv).rgb;
     if (prev.w <= 0.0) {
         fragColor = vec4(base, 1.0);

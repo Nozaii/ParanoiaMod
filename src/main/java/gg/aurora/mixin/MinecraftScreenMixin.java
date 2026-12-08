@@ -41,6 +41,7 @@ public class MinecraftScreenMixin {
     /** Échap pendant une sélection de zone : annule la zone au lieu d'ouvrir le menu pause. */
     @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
     private void aurora$zoneEscape(Screen screen, CallbackInfo ci) {
-        if (screen instanceof PauseScreen && gg.aurora.waypoint.Waypoints.escapeCancelsZone((Minecraft) (Object) this)) ci.cancel();
+        // Minecraft.getInstance(): on 26.2+ this mixin targets Gui, so this is not Minecraft
+        if (screen instanceof PauseScreen && gg.aurora.waypoint.Waypoints.escapeCancelsZone(Minecraft.getInstance())) ci.cancel();
     }
 }
