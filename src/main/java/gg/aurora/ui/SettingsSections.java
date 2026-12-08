@@ -240,7 +240,8 @@ public final class SettingsSections {
                 {"Zoom", gg.aurora.AuroraClient.zoomKey},
                 {"Waypoints menu", gg.aurora.waypoint.Waypoints.openKey},
                 {"New waypoint", gg.aurora.waypoint.Waypoints.addKey},
-                {"Zone waypoint", gg.aurora.waypoint.Waypoints.zoneKey},
+                {"Zone waypoint (2 corners)", gg.aurora.waypoint.Waypoints.zoneKey},
+                {"Zone waypoint (block by block)", gg.aurora.waypoint.Waypoints.blockKey},
                 {"Show / hide waypoints", gg.aurora.waypoint.Waypoints.toggleKey},
                 {"Ping", gg.aurora.waypoint.Pings.key},
         };

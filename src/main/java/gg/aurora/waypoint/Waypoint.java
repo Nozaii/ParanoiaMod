@@ -27,6 +27,11 @@ public class Waypoint {
     /** Waypoint de zone : boîte de (x, y, z) à (x2, y2, z2) inclus. */
     public boolean area;
     public int x2, y2, z2;
+    /** Zone bloc par bloc : liste des blocs {x, y, z}, tous reliés par une face (null = boîte entre les 2 coins). */
+    public java.util.List<int[]> blocks;
+    /** Géométrie de rendu calculée depuis blocks (non sauvegardée). */
+    transient Object mesh;
+    transient int meshSize = -1;
 
     public int minX() { return Math.min(x, area ? x2 : x); }
     public int minY() { return Math.min(y, area ? y2 : y); }
@@ -37,6 +42,7 @@ public class Waypoint {
 
     /** Taille de la zone en blocs, ex. « 12 × 4 × 9 ». */
     public String sizeText() {
+        if (blocks != null) return blocks.size() + (blocks.size() == 1 ? " block" : " blocks");
         return (maxX() - minX() + 1) + " × " + (maxY() - minY() + 1) + " × " + (maxZ() - minZ() + 1);
     }
 
@@ -61,6 +67,10 @@ public class Waypoint {
         w.x2 = x2;
         w.y2 = y2;
         w.z2 = z2;
+        if (blocks != null) {
+            w.blocks = new java.util.ArrayList<>();
+            for (int[] b : blocks) w.blocks.add(b.clone());
+        }
         return w;
     }
 

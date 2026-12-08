@@ -115,7 +115,14 @@ public final class WaypointShare {
         Minecraft mc = Minecraft.getInstance();
         if (mc.getConnection() == null) return;
         String here = mc.level == null ? "" : mc.level.dimension().identifier().toString();
-        if (here.equals(w.dim)) mc.getConnection().sendCommand("tp @s " + w.x + " " + w.y + " " + w.z);
-        else mc.getConnection().sendCommand("execute in " + w.dim + " run tp @s " + w.x + " " + w.y + " " + w.z);
+        // pile au-dessus : centre du bloc, ou du haut de la zone
+        double[] t = Waypoints.topOf(w);
+        String pos = fmt(t[0]) + " " + fmt(t[1]) + " " + fmt(t[2]);
+        if (here.equals(w.dim)) mc.getConnection().sendCommand("tp @s " + pos);
+        else mc.getConnection().sendCommand("execute in " + w.dim + " run tp @s " + pos);
+    }
+
+    private static String fmt(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
     }
 }

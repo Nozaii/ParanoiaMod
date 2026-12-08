@@ -87,7 +87,11 @@ public final class DevWorld {
             if (tick == 108) ((gg.aurora.waypoint.WaypointsScreen) mc.screen).debugMulti(gg.aurora.waypoint.Waypoints.LIST.stream()
                     .filter(w -> w.name.equals("Dev Home") || w.name.equals("Dev Diamonds") || w.name.equals("Dev Portal")).toList());
             if (tick == 122) shot(mc, "wpui_multi");
-            if (tick == 126) { mc.setScreen(null); gg.aurora.waypoint.Waypoints.LIST.removeIf(w -> w.name.startsWith("Dev "));
+            if (tick == 124) mc.setScreen(new gg.aurora.waypoint.WaypointsScreen(null, gg.aurora.waypoint.Waypoints.create(mc)));
+            if (tick == 138) shot(mc, "wpui_new");
+            if (tick == 140) ((gg.aurora.waypoint.WaypointsScreen) mc.screen).debugStyleMenu();
+            if (tick == 150) shot(mc, "wpui_style");
+            if (tick == 154) { mc.setScreen(null); gg.aurora.waypoint.Waypoints.LIST.removeIf(w -> w.name.startsWith("Dev "));
                 gg.aurora.waypoint.Waypoints.FOLDERS.removeIf(f -> f.name.startsWith("Dev ")); gg.aurora.waypoint.Waypoints.save(); mc.stop(); }
             return;
         }
