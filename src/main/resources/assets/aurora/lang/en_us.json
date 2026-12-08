@@ -6,6 +6,7 @@
   "key.aurora.waypoint_add": "New waypoint",
   "key.aurora.waypoint_toggle": "Show / hide waypoints",
   "key.aurora.waypoint_zone": "Zone waypoint (aim at 2 corners)",
+  "key.aurora.waypoint_zone_blocks": "Zone waypoint (block by block)",
   "key.aurora.music_toggle": "Music: play / pause",
   "key.aurora.music_next": "Music: next track",
   "key.aurora.music_prev": "Music: previous track",

@@ -169,6 +169,7 @@ public class AuroraClient implements ClientModInitializer {
             Config.save();
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
+            gg.aurora.waypoint.Waypoints.flush();
             Modules.restoreGamma();
             gg.aurora.media.MediaBridge.stop();
             Config.save();
