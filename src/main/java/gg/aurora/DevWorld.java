@@ -91,7 +91,31 @@ public final class DevWorld {
             if (tick == 138) shot(mc, "wpui_new");
             if (tick == 140) ((gg.aurora.waypoint.WaypointsScreen) mc.screen).debugStyleMenu();
             if (tick == 150) shot(mc, "wpui_style");
-            if (tick == 154) { mc.setScreen(null); gg.aurora.waypoint.Waypoints.LIST.removeIf(w -> w.name.startsWith("Dev "));
+            if (tick == 152) { var sc = new gg.aurora.waypoint.WaypointsScreen(null, null); mc.setScreen(sc);
+                sc.debugSelect(gg.aurora.waypoint.Waypoints.LIST.stream().filter(w -> w.name.equals("Dev Home")).findFirst().orElse(null)); sc.debugShare(); }
+            if (tick == 166) shot(mc, "wpui_share");
+            if (tick == 168) { // zone bloc par bloc en L : copier le code puis l'importer, le relire doit redonner les mêmes blocs
+                var z = new gg.aurora.waypoint.Waypoint(); z.name = "Dev Shape"; z.dim = mc.level.dimension().identifier().toString(); z.preset = 3; z.icon = "minecraft:emerald_block";
+                java.util.List<Long> cells = new java.util.ArrayList<>(); int bx = (int) p.getX() + 4, by = (int) p.getY() - 1, bz = (int) p.getZ() + 6;
+                for (int i = 0; i < 9; i++) cells.add(net.minecraft.core.BlockPos.asLong(bx + i, by, bz));
+                for (int i = 1; i < 6; i++) cells.add(net.minecraft.core.BlockPos.asLong(bx, by, bz + i));
+                for (int i = 1; i < 3; i++) cells.add(net.minecraft.core.BlockPos.asLong(bx + 8, by + i, bz));
+                gg.aurora.waypoint.Waypoints.setBlocks(z, cells);
+                String code = gg.aurora.waypoint.WaypointShare.encode(z, true);
+                var back = gg.aurora.waypoint.WaypointShare.decode(code);
+                AuroraClient.LOGGER.info("[devwpui] code {} chars, blocks {} -> {}, preset {} icon {}", code.length(), z.blocks.size(),
+                        back == null ? -1 : back.blocks.size(), back == null ? -1 : back.preset, back == null ? "?" : back.icon);
+                gg.aurora.waypoint.WaypointShare.copy(z);
+                gg.aurora.waypoint.WaypointShare.importClipboard(null); }
+            if (tick == 182) shot(mc, "wpui_import");
+            if (tick == 184) { mc.setScreen(null);
+                var w = gg.aurora.waypoint.Waypoints.LIST.stream().filter(q -> q.name.equals("Dev Farm")).findFirst().orElse(null);
+                var c = w.copy(); c.name = "Dev Cave"; c.x += 40;
+                gg.aurora.waypoint.WaypointShare.onMessage(net.minecraft.network.chat.Component.literal("<Steve> Dev Cave " + c.x + " " + c.y + " " + c.z + " " + gg.aurora.waypoint.WaypointShare.encode(c, true)));
+                gg.aurora.waypoint.WaypointShare.onMessage(net.minecraft.network.chat.Component.literal("<Alex> Dev Farm " + w.x + " " + w.y + " " + w.z + " " + gg.aurora.waypoint.WaypointShare.encode(w, true)));
+                mc.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false)); }
+            if (tick == 194) shot(mc, "wpui_chat");
+            if (tick == 198) { mc.setScreen(null); gg.aurora.waypoint.Waypoints.LIST.removeIf(w -> w.name.startsWith("Dev "));
                 gg.aurora.waypoint.Waypoints.FOLDERS.removeIf(f -> f.name.startsWith("Dev ")); gg.aurora.waypoint.Waypoints.save(); mc.stop(); }
             return;
         }

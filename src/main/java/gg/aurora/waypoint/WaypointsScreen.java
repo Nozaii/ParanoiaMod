@@ -326,6 +326,8 @@ public class WaypointsScreen extends Screen {
         String sub = Waypoints.LIST.size() + " here  ·  " + key(Waypoints.openKey) + ": open  ·  " + key(Waypoints.addKey) + ": add at the aimed block";
         Draw.text(g, sub, wx + 20 + Draw.width(Draw.title("Waypoints"), 0.42f), wy + 11, 0.75f, Draw.withAlpha(Theme.TEXT_MUTED, a));
         float cx = wx + ww - 22, cy = wy + 6;
+        float iw = Draw.width("Import code", 0.65f);
+        link(g, "Import code", cx - 12 - iw, cy + 5, mx, my, a, () -> WaypointShare.importClipboard(parent));
         boolean chv = inside(mx, my, cx, cy, 16, 16);
         pointer |= chv;
         Draw.rrect(g, cx, cy, 16, 16, 8, Draw.withAlpha(chv ? 0xFFFFFF : 0x272727, a));
@@ -682,13 +684,7 @@ public class WaypointsScreen extends Screen {
         // ---- actions
         Draw.rect(g, x0, by - 5, W, 1, Draw.withAlpha(0xFFFFFF, 0.06f * a));
         if (sharing) {
-            float bg = L(4, 8), bw = L(52, 62), fw = W - 3 * bw - 3 * bg;
-            smallField(g, new Field("share", () -> shareTo, v -> shareTo = v, 16, false), x0, by, fw, bh, "Player name", null, mx, my, a);
-            action(g, "Send", x0 + fw + bg, by, bw, bh, true, false, mx, my, a, () -> {
-                if (!shareTo.isBlank()) WaypointShare.confirm(this, w, shareTo.trim());
-            });
-            action(g, "In chat", x0 + fw + 2 * bg + bw, by, bw, bh, false, false, mx, my, a, () -> WaypointShare.confirm(this, w, null));
-            action(g, "Close", x0 + fw + 3 * bg + 2 * bw, by, bw, bh, false, false, mx, my, a, () -> sharing = false);
+            shareBar(g, w, x0, by, W, bh, mx, my, a);
         } else if (isNew) {
             float bg = L(4, 8), cw = Math.round(W * 0.28f);
             action(g, "Cancel", x0 + W - cw, by, cw, bh, false, false, mx, my, a, () -> {
@@ -724,6 +720,75 @@ public class WaypointsScreen extends Screen {
                 Waypoints.save();
                 select(null);
             });
+        }
+    }
+
+    private Field shareField() {
+        return new Field("share", () -> shareTo, v -> shareTo = v, 16, false);
+    }
+
+    /** First online player that completes what is typed (Tab / Enter takes it), or null. */
+    private String shareGuess() {
+        if (shareTo.isEmpty()) return null;
+        for (String n : WaypointShare.players(shareTo)) if (n.length() > shareTo.length()) return n;
+        return null;
+    }
+
+    private void sendTo(Waypoint w) {
+        String g = shareGuess();
+        if (g != null && WaypointShare.players(shareTo).stream().noneMatch(n -> n.equalsIgnoreCase(shareTo))) shareTo = g;
+        if (!shareTo.isBlank()) WaypointShare.confirm(this, w, shareTo.trim());
+    }
+
+    /** Share bar: player (with online suggestions) · Send · In chat · Copy code · close. */
+    private void shareBar(GuiGraphics g, Waypoint w, float x0, float by, float W, float bh, int mx, int my, float a) {
+        float bg = L(4, 8), bw = L(46, 56), fw = W - 3 * bw - bh - 4 * bg;
+        Field f = shareField();
+        smallField(g, f, x0, by, fw, bh, "Player name", null, mx, my, a);
+        String guess = shareGuess();
+        if (guess != null && focused(f)) { // complétion en gris après le texte tapé
+            float tx = x0 + 5 + Draw.width(buf, 0.82f);
+            if (tx + Draw.width(guess.substring(buf.length()), 0.82f) < x0 + fw - 4 && guess.toLowerCase(Locale.ROOT).startsWith(buf.toLowerCase(Locale.ROOT)))
+                Draw.text(g, guess.substring(buf.length()), tx, by + bh / 2 - 3.2f, 0.82f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        }
+        float bx = x0 + fw + bg;
+        action(g, "Send", bx, by, bw, bh, true, false, mx, my, a, () -> sendTo(w));
+        action(g, "In chat", bx + bw + bg, by, bw, bh, false, false, mx, my, a, () -> WaypointShare.confirm(this, w, null));
+        action(g, "Copy code", bx + 2 * (bw + bg), by, bw, bh, false, false, mx, my, a, () -> WaypointShare.copy(w));
+        float cx = x0 + W - bh;
+        boolean hv = inside(mx, my, cx, by, bh, bh);
+        pointer |= hv;
+        Draw.rrect(g, cx, by, bh, bh, bh / 2, Draw.withAlpha(hv ? 0x333333 : 0x272727, a));
+        Draw.centered(g, "×", cx + bh / 2, by + bh / 2 - 3.5f, 1f, Draw.withAlpha(Theme.TEXT, a));
+        hit(cx, by, bh, bh, () -> sharing = false);
+        // joueurs en ligne : petites puces au-dessus de la barre, un clic remplit le champ
+        List<String> online = WaypointShare.players(shareTo);
+        online.removeIf(n -> n.equalsIgnoreCase(shareTo));
+        if (online.isEmpty()) return;
+        float ch = 14, cy = by - ch - 6, px = x0;
+        float stripW = 0;
+        int shown = 0;
+        for (String n : online) {
+            float cw = Draw.width(n, 0.75f) + 12;
+            if (stripW + cw > fw + 3 * bw) break;
+            stripW += cw + 3;
+            shown++;
+        }
+        if (shown == 0) return;
+        Draw.rrect(g, px - 3, cy - 3, stripW + 3, ch + 6, 9, Draw.withAlpha(0x1A1A1A, 0.97f * a));
+        Draw.ring(g, px - 3, cy - 3, stripW + 3, ch + 6, 9, Draw.withAlpha(0xFFFFFF, 0.1f * a));
+        for (int i = 0; i < shown; i++) {
+            String n = online.get(i);
+            float cw = Draw.width(n, 0.75f) + 12;
+            boolean h2 = inside(mx, my, px, cy, cw, ch);
+            pointer |= h2;
+            Draw.rrect(g, px, cy, cw, ch, ch / 2, Draw.withAlpha(h2 ? Theme.ROW_HOVER : Theme.ROW, a));
+            Draw.text(g, n, px + 6, cy + ch / 2 - 3.2f, 0.75f, Draw.withAlpha(Theme.TEXT, a));
+            hit(px, cy, cw, ch, () -> {
+                shareTo = n;
+                focusField(shareField());
+            });
+            px += cw + 3;
         }
     }
 
@@ -1408,6 +1473,11 @@ public class WaypointsScreen extends Screen {
         multi.addAll(ws);
     }
 
+    /** Dev: opens the share bar of the selected waypoint. */
+    public void debugShare() {
+        sharing = true;
+    }
+
     /** Dev: opens the style menu of the selected waypoint. */
     public void debugStyleMenu() {
         styleOpen = true;
@@ -1652,6 +1722,16 @@ public class WaypointsScreen extends Screen {
                 } else if (!buf.isEmpty()) buf = buf.substring(0, buf.length() - 1);
                 focus.set().accept(buf);
                 changed();
+            } else if (focus.key().equals("share") && (k == GLFW.GLFW_KEY_TAB || k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)
+                    && (k == GLFW.GLFW_KEY_TAB ? shareGuess() != null : !buf.isBlank()) && selected instanceof Waypoint sw) {
+                String guess = shareGuess();
+                if (k == GLFW.GLFW_KEY_TAB) {
+                    buf = guess;
+                    shareTo = guess;
+                } else {
+                    focus = null;
+                    sendTo(sw);
+                }
             } else if (k == GLFW.GLFW_KEY_TAB) {
                 // next field (Shift: previous), as in a form
                 int i = 0;
@@ -1694,6 +1774,11 @@ public class WaypointsScreen extends Screen {
             minecraft.setScreen(null);
             return true;
         }
+        // Ctrl+V: import a waypoint code from the clipboard
+        if (k == GLFW.GLFW_KEY_V && (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) {
+            WaypointShare.importClipboard(parent);
+            return true;
+        }
         // Ctrl+F: search
         if (k == GLFW.GLFW_KEY_F && (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) {
             searchFocus = true;
@@ -1705,6 +1790,7 @@ public class WaypointsScreen extends Screen {
     @Override
     public void onClose() {
         Waypoints.save();
+        Waypoints.flush();
         minecraft.setScreen(parent);
     }
 }
