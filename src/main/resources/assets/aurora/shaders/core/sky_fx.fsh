@@ -1,15 +1,21 @@
 #version 330
+#ifdef VULKAN // 26.3+ compiles to SPIR-V, which needs explicit locations (matching vanilla's)
+#extension GL_ARB_separate_shader_objects : require
+#define LOC(n) layout(location = n)
+#else
+#define LOC(n)
+#endif
 
 #moj_import <minecraft:dynamictransforms.glsl>
 
 // Ambiances de ciel procedurales (bruit 3D dans la direction de vue : pas de pole, pas de pixels).
 // 1 tempete violette, 2 enfer, 3 aurore cosmique, 4 eclairs, 5 nebuleuse, 6 orage.
 
-in vec3 skyDir;
-in vec2 params;
-in vec4 tint;
+LOC(0) in vec3 skyDir;
+LOC(1) in vec2 params;
+LOC(2) in vec4 tint;
 
-out vec4 fragColor;
+LOC(0) out vec4 fragColor;
 
 float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);

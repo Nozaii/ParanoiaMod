@@ -1,4 +1,10 @@
 #version 330
+#ifdef VULKAN // 26.3+ compiles to SPIR-V, which needs explicit locations (matching vanilla's)
+#extension GL_ARB_separate_shader_objects : require
+#define LOC(n) layout(location = n)
+#else
+#define LOC(n)
+#endif
 
 // Motion blur de camera : chaque pixel est reprojete dans l image precedente grace a la profondeur,
 // puis floute le long de son deplacement a l ecran. Rendu avant la main (elle reste nette).
@@ -11,8 +17,8 @@ layout(std140) uniform BlurInfo {
     vec4 Params;
 };
 
-in vec2 texCoord;
-out vec4 fragColor;
+LOC(0) in vec2 texCoord;
+LOC(0) out vec4 fragColor;
 
 void main() {
     vec2 size = vec2(textureSize(InSampler, 0));

@@ -1,4 +1,10 @@
 #version 330
+#ifdef VULKAN // 26.3+ compiles to SPIR-V, which needs explicit locations (matching vanilla's)
+#extension GL_ARB_separate_shader_objects : require
+#define LOC(n) layout(location = n)
+#else
+#define LOC(n)
+#endif
 
 // Sol miroir : reflets dans l ecran (screen-space reflections) sur les surfaces horizontales,
 // comme un carrelage mouille. Lit la couleur et la profondeur du monde (avant la main).
@@ -17,8 +23,8 @@ layout(std140) uniform SsrInfo {
     vec4 Puddle;
 };
 
-in vec2 texCoord;
-out vec4 fragColor;
+LOC(0) in vec2 texCoord;
+LOC(0) out vec4 fragColor;
 
 // Puddle.w = 1 sous VulkanMod : les textures y sont rangees de haut en bas (OpenGL : de bas en haut)
 vec2 flipY(vec2 uv) {

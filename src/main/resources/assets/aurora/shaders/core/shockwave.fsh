@@ -1,4 +1,10 @@
 #version 330
+#ifdef VULKAN // 26.3+ compiles to SPIR-V, which needs explicit locations (matching vanilla's)
+#extension GL_ARB_separate_shader_objects : require
+#define LOC(n) layout(location = n)
+#else
+#define LOC(n)
+#endif
 
 // Shockwaves: rings that sweep across the terrain. The depth buffer gives each pixel its world position,
 // so the wave follows blocks exactly. Waves: xyz = origin relative to the camera, w = radius.
@@ -17,8 +23,8 @@ layout(std140) uniform ShockInfo {
     vec4 Strength;
 };
 
-in vec2 texCoord;
-out vec4 fragColor;
+LOC(0) in vec2 texCoord;
+LOC(0) out vec4 fragColor;
 
 float band(vec3 w, vec4 wave, float s) {
     if (s <= 0.0) return 0.0;
