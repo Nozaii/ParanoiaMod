@@ -767,7 +767,7 @@ public class ParanoiaTitleScreen extends Screen {
         Draw.rrect(g, x, y, w, h, 10, Draw.withAlpha(fill, a));
         Draw.ring(g, x, y, w, h, 10, Draw.withAlpha(0xFFFFFF, 0.45f * e * a));
         float s = 20, hx = x + 6, hy = y + (h - s) / 2;
-        FriendsScreen.avatar(g, f.id(), f.name(), hx, hy, (int) s, a);
+        FriendsScreen.face(g, f.id(), f.name(), hx, hy, (int) s, a);
         Draw.rrect(g, hx + s - 6, hy + s - 6, 9, 9, 4.5f, Draw.withAlpha(fill, a));
         Draw.rrect(g, hx + s - 5, hy + s - 5, 7, 7, 3.5f, Draw.withAlpha(0x5EE6A8, a));
         int unread = Friends.unread(f.id());
@@ -1017,5 +1017,21 @@ public class ParanoiaTitleScreen extends Screen {
     public void debugMouse(float x, float y) {
         debugMx = x;
         debugMy = y;
+    }
+    /** Dev : survole la première cible dont la clé commence par ce préfixe (vrai si trouvée). */
+    public boolean debugHoverHit(String prefix) {
+        for (Hit hit : hits) if (hit.key().startsWith(prefix)) {
+            debugMouse((hit.x() + hit.w() / 2) / width, (hit.y() + hit.h() / 2) / height);
+            return true;
+        }
+        return false;
+    }
+
+    /** Dev : clique la première cible dont la clé commence par ce préfixe. */
+    public void debugClickHit(String prefix) {
+        for (Hit hit : hits) if (hit.key().startsWith(prefix)) {
+            activate(hit);
+            return;
+        }
     }
 }
