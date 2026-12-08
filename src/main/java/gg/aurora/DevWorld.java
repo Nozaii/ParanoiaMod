@@ -105,10 +105,19 @@ public final class DevWorld {
                 var back = gg.aurora.waypoint.WaypointShare.decode(code);
                 AuroraClient.LOGGER.info("[devwpui] code {} chars, blocks {} -> {}, preset {} icon {}", code.length(), z.blocks.size(),
                         back == null ? -1 : back.blocks.size(), back == null ? -1 : back.preset, back == null ? "?" : back.icon);
+                try { // code annonçant une zone 1024³ sans les octets : doit être refusé sans allouer
+                    var raw = new java.io.ByteArrayOutputStream(); var o = new java.io.DataOutputStream(raw);
+                    o.writeByte(2); o.writeUTF("x"); o.writeUTF("o"); o.write(new byte[3]); o.writeByte(0); o.writeByte(1); o.writeUTF("stone");
+                    o.writeByte(2); o.writeInt(0); o.writeInt(0); o.writeInt(0); o.writeShort(1023); o.writeShort(1023); o.writeShort(1023);
+                    var d = new java.util.zip.Deflater(9, true); d.setInput(raw.toByteArray()); d.finish(); byte[] buf = new byte[256]; int n = d.deflate(buf); d.end();
+                    var bomb = gg.aurora.waypoint.WaypointShare.decode("pwp2:" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(java.util.Arrays.copyOf(buf, n)));
+                    AuroraClient.LOGGER.info("[devwpui] oversized code rejected: {}", bomb == null);
+                } catch (java.io.IOException e) { throw new RuntimeException(e); }
                 gg.aurora.waypoint.WaypointShare.copy(z);
                 gg.aurora.waypoint.WaypointShare.importClipboard(null); }
             if (tick == 182) shot(mc, "wpui_import");
             if (tick == 184) { mc.setScreen(null);
+                var shape = gg.aurora.waypoint.WaypointShare.decode(mc.keyboardHandler.getClipboard()); shape.block = true; gg.aurora.waypoint.Waypoints.LIST.add(shape);
                 var w = gg.aurora.waypoint.Waypoints.LIST.stream().filter(q -> q.name.equals("Dev Farm")).findFirst().orElse(null);
                 var c = w.copy(); c.name = "Dev Cave"; c.x += 40;
                 gg.aurora.waypoint.WaypointShare.onMessage(net.minecraft.network.chat.Component.literal("<Steve> Dev Cave " + c.x + " " + c.y + " " + c.z + " " + gg.aurora.waypoint.WaypointShare.encode(c, true)));

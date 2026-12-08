@@ -119,16 +119,19 @@ public final class WaypointShare {
     private static Waypoint decodeV2(String body) {
         try {
             Inflater inf = new Inflater(true);
-            inf.setInput(Base64.getUrlDecoder().decode(body));
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[1024];
-            while (!inf.finished()) {
-                int n = inf.inflate(buf);
-                if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break;
-                out.write(buf, 0, n);
-                if (out.size() > (1 << 20)) return null; // never a real waypoint
+            try {
+                inf.setInput(Base64.getUrlDecoder().decode(body));
+                byte[] buf = new byte[1024];
+                while (!inf.finished()) {
+                    int n = inf.inflate(buf);
+                    if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break;
+                    out.write(buf, 0, n);
+                    if (out.size() > (1 << 20)) return null; // never a real waypoint
+                }
+            } finally {
+                inf.end();
             }
-            inf.end();
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(out.toByteArray()));
             if (in.readByte() != 2) return null;
             Waypoint w = blank();
@@ -156,6 +159,8 @@ public final class WaypointShare {
             if (kind != 2) return w;
             int sx = dx + 1, sy = dy + 1, sz = dz + 1;
             long volume = (long) sx * sy * sz;
+            // decoded for every chat message: the size comes from the code, so check it against the bytes really there
+            if ((volume + 7) / 8 > in.available()) return null;
             byte[] bits = new byte[(int) ((volume + 7) / 8)];
             in.readFully(bits);
             List<Long> cells = new ArrayList<>();

@@ -545,12 +545,12 @@ public class WaypointsScreen extends Screen {
         g.disableScissor();
     }
 
-    private static final float PAD = 10, GAP = 14;
+    private static final float PAD = 10;
 
     private void waypointCard(GuiGraphics g, Waypoint w, int mx, int my, float a) {
         boolean isNew = w == creating;
         float x0 = ex + PAD, top = ey + PAD - cardScroll, W = ew - 2 * PAD;
-        float bh = L(17, 21), by = ey + eh - bh - L(7, 10), sg = L(6, 16), cg = L(9, 12);
+        float bh = L(17, 21), by = ey + eh - bh - L(7, 10), sg = L(6, 16);
         g.enableScissor((int) ex, (int) ey, (int) (ex + ew), (int) (by - 6));
         clipTop = ey;
         clipBottom = by - 6;
@@ -644,13 +644,12 @@ public class WaypointsScreen extends Screen {
         // Label
         float ix = lx0 + p, iw = lw0 - 2 * p, iy = y + p;
         sectionHead(g, "Label", false, ix, iy, iw, mx, my, a, null);
-        float la = a;
         iy += hh + rg;
-        styleDropdown(g, w, ix, iy, iw, ddH, mx, my, la);
+        styleDropdown(g, w, ix, iy, iw, ddH, mx, my, a);
         iy += ddH + rg;
-        colorRow(g, w, ix, iy, iw, mx, my, la);
+        colorRow(g, w, ix, iy, iw, mx, my, a);
         iy += L(10, 13) + rg;
-        icon(g, w, ix, iy, iw, mx, my, la);
+        icon(g, w, ix, iy, iw, mx, my, a);
 
         // Highlight
         float hxi = hx0 + p, hw = rw0 - 2 * p, hy = y + p;
@@ -967,11 +966,6 @@ public class WaypointsScreen extends Screen {
         h = y1 - y0;
         actionRects.add(new float[]{x, y, w, h});
         actionRuns.add(run);
-    }
-
-    /** Libellé d'une ligne du formulaire, aligné sur le haut du contrôle. */
-    private static void label(GuiGraphics g, String s, float x, float y, float a) {
-        Draw.text(g, s, x, y + 3, 0.8f, Draw.withAlpha(Theme.TEXT_DIM, a));
     }
 
     private static void hair(GuiGraphics g, float x, float y, float w, float a) {

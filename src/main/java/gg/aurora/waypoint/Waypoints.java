@@ -200,10 +200,6 @@ public final class Waypoints {
     private static Mesh pickMesh;
     private static final int MAX_BLOCKS = 4096;
 
-    public static boolean pickingBlocks() {
-        return blockPicking;
-    }
-
     /** Démarre (ou reprend, pour une zone existante) la sélection bloc par bloc. */
     public static void startBlocks(Waypoint edit) {
         cancelZone();
@@ -391,7 +387,8 @@ public final class Waypoints {
 
     // ---- maillage : seules les faces extérieures et les vraies arêtes, pas la grille entre deux blocs voisins
 
-    private record Mesh(float[] faces, float[] edges) {}
+    /** Coordinates relative to origin (a block of the zone): floats stay precise far from 0 0 0. */
+    private record Mesh(BlockPos origin, float[] faces, float[] edges) {}
 
     private static final net.minecraft.core.Direction[] DIRS = net.minecraft.core.Direction.values();
 
@@ -401,9 +398,10 @@ public final class Waypoints {
         it.unimi.dsi.fastutil.floats.FloatArrayList edges = new it.unimi.dsi.fastutil.floats.FloatArrayList();
         java.util.Set<Long> seenEdges = new java.util.HashSet<>();
         final float eps = 0.004f;
+        BlockPos origin = BlockPos.of(set.iterator().next());
         for (long c : set) {
             BlockPos p = BlockPos.of(c);
-            int[] o = {p.getX(), p.getY(), p.getZ()};
+            int[] o = {p.getX() - origin.getX(), p.getY() - origin.getY(), p.getZ() - origin.getZ()};
             for (net.minecraft.core.Direction d : DIRS) {
                 if (set.contains(p.relative(d).asLong())) continue;
                 int a = d.getAxis().ordinal(), u = (a + 1) % 3, v = (a + 2) % 3;
@@ -429,7 +427,7 @@ public final class Waypoints {
                     int[] min = o.clone();
                     if (sa > 0) min[a] += 1;
                     if (se > 0) min[b] += 1;
-                    long key = BlockPos.asLong(min[0], min[1], min[2]) * 3 + w;
+                    long key = BlockPos.asLong(min[0] + origin.getX(), min[1] + origin.getY(), min[2] + origin.getZ()) * 3 + w;
                     if (!seenEdges.add(key)) continue;
                     // décalée vers l'extérieur ; dans un creux (bloc en diagonale) on recule du côté e
                     float[] s0 = {min[0], min[1], min[2]};
@@ -442,7 +440,7 @@ public final class Waypoints {
                 }
             }
         }
-        return new Mesh(faces.toFloatArray(), edges.toFloatArray());
+        return new Mesh(origin, faces.toFloatArray(), edges.toFloatArray());
     }
 
     private static Mesh mesh(Waypoint w) {
@@ -458,7 +456,8 @@ public final class Waypoints {
     private static final float[] EA = new float[3], EB = new float[3];
 
     private static void drawMesh(VertexConsumer vc, Matrix4f mat, Vec3 cam, Mesh m, int fill, int line) {
-        float cx = (float) cam.x, cy = (float) cam.y, cz = (float) cam.z;
+        // camera → origin in double, then small float offsets
+        float cx = (float) (cam.x - m.origin().getX()), cy = (float) (cam.y - m.origin().getY()), cz = (float) (cam.z - m.origin().getZ());
         float[] f = m.faces();
         if ((fill >>> 24) > 0) for (int i = 0; i < f.length; i += 12)
             face(vc, mat, f[i] - cx, f[i + 1] - cy, f[i + 2] - cz, f[i + 3] - cx, f[i + 4] - cy, f[i + 5] - cz,
