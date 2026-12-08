@@ -10,6 +10,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -51,6 +52,13 @@ public class FriendsScreen extends SubScreen {
     private long shownAt = System.nanoTime();
 
     private float fx, fy, fw, lx, ly, lw, lh, rx, ry, rw, rh;
+
+    /** Ouvre directement la conversation avec cet ami. */
+    public FriendsScreen(net.minecraft.client.gui.screens.Screen parent, UUID chatWith) {
+        this(parent);
+        selected = chatWith;
+        if (chatWith != null) focus = Field.CHAT;
+    }
 
     public FriendsScreen(net.minecraft.client.gui.screens.Screen parent) {
         super(parent, "Friends");
@@ -232,18 +240,24 @@ public class FriendsScreen extends SubScreen {
     }
 
     private void avatar(GuiGraphics g, UUID id, String name, float x, float y, float a) {
-        PlayerInfo info = minecraft.getConnection() == null ? null : minecraft.getConnection().getPlayerInfo(id);
+        face(g, id, name, x, y, 16, a);
+    }
+
+    /** Tête du joueur (skin de la partie, sinon celui du service), ou son initiale sur l'accent tant qu'on ne l'a pas. */
+    static void face(GuiGraphics g, UUID id, String name, float x, float y, int size, float a) {
+        Minecraft mc = Minecraft.getInstance();
+        PlayerInfo info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(id);
         if (info != null) {
-            PlayerFaceRenderer.draw(g, info.getSkin(), (int) x, (int) y, 16);
+            PlayerFaceRenderer.draw(g, info.getSkin(), (int) x, (int) y, size);
         } else {
-            Draw.rrect(g, x, y, 16, 16, 5, Draw.withAlpha(Draw.lerpColor(Theme.accent(), Theme.TILE, 0.45f), a));
+            Draw.rrect(g, x, y, size, size, size * 0.3f, Draw.withAlpha(Draw.lerpColor(Theme.accent(), Theme.TILE, 0.45f), a));
             var skin = Friends.skin(id, name);
-            if (skin != null) PlayerFaceRenderer.draw(g, skin, (int) x, (int) y, 16);
-            else Draw.centered(g, name.substring(0, 1).toUpperCase(Locale.ROOT), x + 8, y + 4, 0.95f, Draw.withAlpha(Theme.TEXT, a));
+            if (skin != null) PlayerFaceRenderer.draw(g, skin, (int) x, (int) y, size);
+            else Draw.centered(g, name.substring(0, 1).toUpperCase(Locale.ROOT), x + size / 2f, y + size / 2f - 4, 0.95f, Draw.withAlpha(Theme.TEXT, a));
         }
     }
 
-    private Component styledName(UUID id, String name) {
+    static Component styledName(UUID id, String name) {
         NametagStyle st = NametagSync.get(id);
         return st != null ? NameStyler.gradient(name, st, Style.EMPTY.withFont(Draw.UI_FONT), NameStyler.time()) : Draw.ui(name);
     }
@@ -257,7 +271,7 @@ public class FriendsScreen extends SubScreen {
         }
         List<Friends.Friend> sorted = new ArrayList<>(list);
         sorted.sort((p, q) -> p.online() != q.online() ? (p.online() ? -1 : 1) : p.name().compareToIgnoreCase(q.name()));
-        float rowH = 28, gap = 2;
+        float rowH = 32, gap = 4;
         for (int i = 0; i < sorted.size(); i++) {
             Friends.Friend f = sorted.get(i);
             float y = ly + i * (rowH + gap) - scroll.value;
@@ -268,25 +282,31 @@ public class FriendsScreen extends SubScreen {
             boolean isSel = f.id().equals(selected);
             Spring hs = rowHover.computeIfAbsent(f.id(), k -> Motion.hover(0));
             hs.update(dt, hv ? 1 : 0);
-            // sélection = bloc gris plein ; survol = voile léger
-            int fill = isSel ? Theme.ROW_HOVER : Draw.lerpColor(Theme.PANEL, Theme.ROW, hs.value);
-            if (isSel || hs.value > 0.01f) Draw.rrect(g, x, y, w, rowH, 8, Draw.withAlpha(fill, ra));
-            avatar(g, f.id(), f.name(), x + 6, y + 6, ra);
+            // chaque ami = panneau plein incrusté (comme la carte de l'écran titre) ; survol / sélection = liseré clair
+            int fill = isSel ? Theme.ROW_HOVER : Draw.lerpColor(Theme.ROW, Theme.ROW_HOVER, hs.value);
+            Draw.rrect(g, x, y, w, rowH, 10, Draw.withAlpha(fill, ra));
+            float ring = isSel ? 0.55f : 0.4f * hs.value;
+            if (ring > 0.01f) Draw.ring(g, x, y, w, rowH, 10, Draw.withAlpha(0xFFFFFF, ring * ra));
+            float s = 20, hx = x + 6, hy = y + (rowH - s) / 2;
+            face(g, f.id(), f.name(), hx, hy, (int) s, ra);
             if (f.online()) {
-                Draw.rrect(g, x + 17, y + 17, 7, 7, 3.5f, Draw.withAlpha(isSel || hs.value > 0.01f ? fill : Theme.PANEL, ra));
-                Draw.rrect(g, x + 18, y + 18, 5, 5, 2.5f, Draw.withAlpha(0x5EE6A8, ra));
+                Draw.rrect(g, hx + s - 6, hy + s - 6, 9, 9, 4.5f, Draw.withAlpha(fill, ra));
+                Draw.rrect(g, hx + s - 5, hy + s - 5, 7, 7, 3.5f, Draw.withAlpha(0x5EE6A8, ra));
             }
-            Draw.text(g, styledName(f.id(), f.name()), x + 29, y + 5.3f, 0.92f, Draw.withAlpha(Theme.TEXT, ra));
-            String ls = Friends.lastSeen(f);
+            float tx = hx + s + 9;
             int unread = Friends.unread(f.id());
-            float maxLs = w - 36 - (unread > 0 ? 18 : 0);
-            while (ls.length() > 4 && Draw.width(ls, 0.72f) > maxLs) ls = ls.substring(0, ls.length() - 2);
-            Draw.text(g, ls, x + 29, y + 16, 0.72f, Draw.withAlpha(f.online() ? 0x5EE6A8 : Theme.TEXT_MUTED, ra));
+            String u = unread > 9 ? "9+" : String.valueOf(unread);
+            float uw = unread > 0 ? Math.max(12, Draw.width(u, 0.72f) + 7) : 0;
+            float tw = x + w - tx - 8 - (unread > 0 ? uw + 6 : 0);
+            Component nm = styledName(f.id(), f.name());
+            Draw.text(g, Draw.width(nm, 1f) <= tw ? nm : Draw.ui(Draw.fit(f.name(), 1f, tw)), tx, y + rowH / 2 - 9.5f, 1f, Draw.withAlpha(Theme.TEXT, ra));
+            // sous-titre : le serveur s'il est partagé, sinon l'état
+            String sub = f.online() ? (f.server() != null && !f.server().isEmpty() ? f.server() : "Online") : Friends.lastSeen(f);
+            int subCol = f.online() ? (f.server() != null && !f.server().isEmpty() ? Theme.TEXT_DIM : 0x5EE6A8) : Theme.TEXT_MUTED;
+            Draw.text(g, Draw.fit(sub, 0.85f, tw), tx, y + rowH / 2 + 1.5f, 0.85f, Draw.withAlpha(subCol, ra));
             if (unread > 0) {
-                String u = unread > 9 ? "9+" : String.valueOf(unread);
-                float uw = Math.max(12, Draw.width(u, 0.68f) + 7);
-                Draw.rrect(g, x + w - 8 - uw, y + rowH / 2 - 5, uw, 10, 5, Draw.withAlpha(Theme.accent(), ra));
-                Draw.centered(g, u, x + w - 8 - uw / 2, y + rowH / 2 - 3.2f, 0.68f, Draw.withAlpha(0xFFFFFF, ra));
+                Draw.rrect(g, x + w - 8 - uw, y + rowH / 2 - 5.5f, uw, 11, 5.5f, Draw.withAlpha(Theme.accent(), ra));
+                Draw.centered(g, u, x + w - 8 - uw / 2, y + rowH / 2 - 3.3f, 0.72f, Draw.withAlpha(0xFFFFFF, ra));
             }
             UUID id = f.id();
             hit(x, y, w, rowH, () -> {
@@ -361,10 +381,16 @@ public class FriendsScreen extends SubScreen {
         Friends.loadHistory(f.id());
         // en-tête : avatar, nom, état ; actions à droite (une seule pilule blanche : l'action principale)
         float hx = rx + 10, hy = ry + 8;
-        avatar(g, f.id(), f.name(), hx, hy + 1, a);
-        Draw.text(g, styledName(f.id(), f.name()), hx + 22, hy, 1f, Draw.withAlpha(Theme.TEXT, a));
-        String seen = Friends.lastSeen(f) + (f.discord() == null || f.discord().isEmpty() ? "" : "  ·  Discord " + f.discord());
-        Draw.text(g, seen, hx + 22, hy + 11, 0.72f, Draw.withAlpha(f.online() ? 0x5EE6A8 : Theme.TEXT_MUTED, a));
+        // tête 22 px + pastille de présence, nom, puis serveur (ou dernière connexion)
+        face(g, f.id(), f.name(), hx, hy - 2, 22, a);
+        if (f.online()) {
+            Draw.rrect(g, hx + 16, hy + 14, 9, 9, 4.5f, Draw.withAlpha(Theme.TILE, a));
+            Draw.rrect(g, hx + 17, hy + 15, 7, 7, 3.5f, Draw.withAlpha(0x5EE6A8, a));
+        }
+        Draw.text(g, styledName(f.id(), f.name()), hx + 29, hy - 1.5f, 1f, Draw.withAlpha(Theme.TEXT, a));
+        boolean onServer = f.online() && f.server() != null && !f.server().isEmpty();
+        String seen = (onServer ? f.server() : Friends.lastSeen(f)) + (f.discord() == null || f.discord().isEmpty() ? "" : "  ·  Discord " + f.discord());
+        Draw.text(g, seen, hx + 29, hy + 10, 0.85f, Draw.withAlpha(onServer ? Theme.TEXT_DIM : f.online() ? 0x5EE6A8 : Theme.TEXT_MUTED, a));
         float bh = 16, by = hy + 1, bx = rx + rw - 10;
         boolean confirm = System.currentTimeMillis() < confirmRemoveUntil;
         String rl = confirm ? "Confirm?" : "Remove";

@@ -85,6 +85,13 @@ public final class Friends {
 
     // ======================================================== lecture
 
+    /** Dev : liste d'amis factice pour les captures (-Daurora.devfriends=true). */
+    public static void debugFake(List<Friend> list, UUID unreadFrom, int unread) {
+        friends = list;
+        connected = true;
+        UNREAD.put(unreadFrom, unread);
+    }
+
     public static List<Friend> all() {
         return friends;
     }

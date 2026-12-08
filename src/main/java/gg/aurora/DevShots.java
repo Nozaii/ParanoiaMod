@@ -12,18 +12,27 @@ final class DevShots {
     private DevShots() {}
 
     static final boolean ENABLED = Boolean.getBoolean("aurora.devshot");
+    /** Variante courte : carte Friends de l'écran titre avec des amis factices, échelles 2 et 4, puis la conversation. */
+    static final boolean FRIENDS = Boolean.getBoolean("aurora.devfriends");
+    private static final java.util.UUID NOTCH = java.util.UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5");
+    private static final java.util.UUID JEB = java.util.UUID.fromString("853c80ef-3c37-49fd-aa49-938b674adae6");
+    private static final java.util.UUID DINNERBONE = java.util.UUID.fromString("61699b2e-d327-4a01-9f1e-0ea8c3f06bc6");
     private static int tick = -1, walkShots;
     private static ParanoiaTitleScreen title;
     private static AuroraScreen screen;
 
     static void tick(Minecraft mc) {
-        if (!ENABLED) return;
+        if (!ENABLED && !FRIENDS) return;
         if (tick < 0) {
             if (mc.getOverlay() != null || !(mc.screen instanceof ParanoiaTitleScreen t)) return;
             title = t;
             tick = 0;
         }
         tick++;
+        if (FRIENDS) {
+            friends(mc);
+            return;
+        }
         if (tick > 42 && walkShots < 2 && title.walkProgress() > (walkShots == 0 ? 0.3f : 0.6f)) {
             shot(mc, walkShots == 0 ? "t_walk1" : "t_walk2");
             walkShots++;
@@ -70,6 +79,50 @@ final class DevShots {
             case 462 -> shot(mc, "w_s4_head");
             case 464 -> mc.stop();
             default -> {}
+        }
+    }
+
+    private static void friends(Minecraft mc) {
+        long now = System.currentTimeMillis();
+        Friends.debugFake(java.util.List.of(
+                new Friends.Friend(NOTCH, "_FISHIX_", true, "mcpvp.club", now, null),
+                new Friends.Friend(JEB, "Neexik_off", true, "eu.mcpvp.club", now, null),
+                new Friends.Friend(DINNERBONE, "Dinnerbone", true, null, now, null),
+                new Friends.Friend(java.util.UUID.randomUUID(), "Offline_guy", false, null, now - 3_600_000, null)), JEB, 2);
+        switch (tick) {
+            case 42 -> {
+                title.debugEnter();
+                //? if <26.2 {
+                org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().handle(), 1920, 1080); // the size the menu is played at
+                //?}
+            }
+            case 60 -> scale(mc, 2);
+            case 130 -> title.debugHoverHit("friend_");
+            case 150 -> shot(mc, "f_s2_card");
+            case 152 -> title.debugMouse(0.5f, 0.05f);
+            case 154 -> scale(mc, 4);
+            case 180 -> title.debugHoverHit("friend_");
+            case 200 -> shot(mc, "f_s4_card");
+            case 202 -> title.debugMouse(0.5f, 0.05f);
+            case 204 -> scale(mc, 3);
+            case 230 -> shot(mc, "f_s3_card");
+            case 232 -> title.debugClickHit("friend_");
+            case 260 -> shot(mc, "f_s3_chat");
+            case 262 -> scale(mc, 2);
+            case 290 -> shot(mc, "f_s2_chat");
+            case 292 -> scale(mc, 4);
+            case 320 -> shot(mc, "f_s4_chat");
+            case 322 -> mc.stop();
+            default -> {}
+        }
+    }
+
+    private static void scale(Minecraft mc, int scale) {
+        if (mc.options.guiScale().get() != scale) {
+            mc.options.guiScale().set(scale);
+            //? if <26.2 {
+            mc.resizeDisplay();
+            //?}
         }
     }
 
