@@ -70,9 +70,13 @@ public final class Updater {
         }
     }
 
+    /** Lancé par le launcher Paranoia : c'est lui qui installe et met à jour le jar. */
+    public static boolean managed() {
+        return Boolean.getBoolean("aurora.managed");
+    }
+
     public static void checkAsync(boolean manual) {
-        // lancé par le launcher Paranoia : c'est lui qui installe et met à jour le jar
-        if (Boolean.getBoolean("aurora.managed")) {
+        if (managed()) {
             status = "Managed by the Paranoia launcher";
             return;
         }
