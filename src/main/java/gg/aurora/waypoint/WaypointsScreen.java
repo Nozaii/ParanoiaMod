@@ -54,7 +54,7 @@ public class WaypointsScreen extends Screen {
     private int dimFilter;
     private float scroll, scrollTarget;
     /** Delete confirmation pending (2nd click). */
-    private long confirmDeleteUntil;
+    private long confirmDeleteUntil, confirmMergeUntil;
     // drag & drop of a waypoint onto a folder
     private Waypoint drag;
     private double dragX, dragY;
@@ -877,7 +877,8 @@ public class WaypointsScreen extends Screen {
 
         // ---- actions on the whole group
         Draw.rect(g, x0, by - 5, W, 1, Draw.withAlpha(0xFFFFFF, 0.06f * a));
-        float bg = L(4, 8), half = (W - bg) / 2;
+        boolean zones = ws.stream().allMatch(q -> q.area);
+        float bg = L(4, 8), half = zones ? (W - 2 * bg) / 3 : (W - bg) / 2;
         boolean confirm = System.currentTimeMillis() < confirmDeleteUntil;
         int locked = 0;
         for (Waypoint q : ws) {
@@ -897,8 +898,25 @@ public class WaypointsScreen extends Screen {
             multi.clear();
             multi.addAll(copies);
         });
+        if (zones) { // zones seulement : fusion dans la première sélectionnée, 2e clic pour confirmer
+            boolean sure = System.currentTimeMillis() < confirmMergeUntil;
+            action(g, sure ? "Sure? Merge " + n : "Merge " + n, x0 + half + bg, by, half, bh, false, false, mx, my, a, () -> {
+                if (!sure) {
+                    confirmMergeUntil = System.currentTimeMillis() + 2500;
+                    return;
+                }
+                confirmMergeUntil = 0;
+                String err = Waypoints.merge(ws);
+                if (err != null) {
+                    gg.aurora.ui.Toasts.push(Icons.INFO, "Merge", err, false);
+                    return;
+                }
+                gg.aurora.ui.Toasts.push(Icons.LAYERS, "Zones merged", ws.get(0).name + " · " + ws.get(0).sizeText(), false);
+                select(ws.get(0));
+            });
+        }
         String del = deletable == 0 ? "Locked" : confirm ? "Sure? Delete " + deletable : "Delete " + deletable + (locked > 0 ? " (" + locked + " locked)" : "");
-        action(g, del, x0 + half + bg, by, half, bh, false, deletable > 0, mx, my, a, () -> {
+        action(g, del, x0 + (zones ? 2 : 1) * (half + bg), by, half, bh, false, deletable > 0, mx, my, a, () -> {
             if (deletable == 0) return;
             if (!confirm) {
                 confirmDeleteUntil = System.currentTimeMillis() + 2500;

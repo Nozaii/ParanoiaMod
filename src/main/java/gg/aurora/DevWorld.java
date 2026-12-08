@@ -124,7 +124,21 @@ public final class DevWorld {
                 gg.aurora.waypoint.WaypointShare.onMessage(net.minecraft.network.chat.Component.literal("<Alex> Dev Farm " + w.x + " " + w.y + " " + w.z + " " + gg.aurora.waypoint.WaypointShare.encode(w, true)));
                 mc.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false)); }
             if (tick == 194) shot(mc, "wpui_chat");
-            if (tick == 198) { mc.setScreen(null); gg.aurora.waypoint.Waypoints.LIST.removeIf(w -> w.name.startsWith("Dev "));
+            if (tick == 196) { // fusion : 2 boîtes côte à côte → boîte ; boîte + bloc qui touche → bloc par bloc ; zones éloignées → refus
+                java.util.function.BiFunction<int[], String, gg.aurora.waypoint.Waypoint> box = (c, n) -> { var w = new gg.aurora.waypoint.Waypoint(); w.name = n; w.area = true;
+                    w.dim = mc.level.dimension().identifier().toString(); w.x = c[0]; w.y = c[1]; w.z = c[2]; w.x2 = c[3]; w.y2 = c[4]; w.z2 = c[5]; gg.aurora.waypoint.Waypoints.LIST.add(w); return w; };
+                var a1 = box.apply(new int[]{0, 200, 0, 2, 201, 1}, "Dev M1"); var a2 = box.apply(new int[]{3, 200, 0, 5, 201, 1}, "Dev M2");
+                String r1 = gg.aurora.waypoint.Waypoints.merge(java.util.List.of(a1, a2));
+                var b1 = box.apply(new int[]{20, 200, 0, 22, 200, 0}, "Dev M3"); var b2 = box.apply(new int[]{22, 200, 1, 22, 200, 3}, "Dev M4");
+                String r2 = gg.aurora.waypoint.Waypoints.merge(java.util.List.of(b1, b2));
+                var c1 = box.apply(new int[]{40, 200, 0, 40, 200, 0}, "Dev M5"); var c2 = box.apply(new int[]{43, 200, 0, 43, 200, 0}, "Dev M6");
+                String r3 = gg.aurora.waypoint.Waypoints.merge(java.util.List.of(c1, c2));
+                AuroraClient.LOGGER.info("[devwpui] merge boxes: err={} box={} size={} | L: err={} blocks={} | apart: err={} | M2 removed={}", r1, a1.blocks == null,
+                        a1.sizeText(), r2, b1.blocks == null ? -1 : b1.blocks.size(), r3, !gg.aurora.waypoint.Waypoints.LIST.contains(a2));
+                var sc = new gg.aurora.waypoint.WaypointsScreen(null, null); mc.setScreen(sc);
+                sc.debugMulti(gg.aurora.waypoint.Waypoints.LIST.stream().filter(w -> w.name.equals("Dev Zone") || w.name.equals("Dev Shape")).toList()); }
+            if (tick == 208) shot(mc, "wpui_merge");
+            if (tick == 212) { mc.setScreen(null); gg.aurora.waypoint.Waypoints.LIST.removeIf(w -> w.name.startsWith("Dev "));
                 gg.aurora.waypoint.Waypoints.FOLDERS.removeIf(f -> f.name.startsWith("Dev ")); gg.aurora.waypoint.Waypoints.save(); mc.stop(); }
             return;
         }

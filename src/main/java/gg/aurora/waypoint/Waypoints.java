@@ -358,6 +358,59 @@ public final class Waypoints {
         mc.setScreen(new WaypointsScreen(null, w));
     }
 
+    /**
+     * Fusionne des zones (coins ou bloc par bloc) dans la première : les autres sont supprimées.
+     * Résultat en boîte si l'union remplit exactement sa boîte englobante, sinon en zone bloc par bloc.
+     * Renvoie la raison du refus, ou null si c'est fait.
+     */
+    public static String merge(List<Waypoint> ws) {
+        if (ws.size() < 2) return "Select at least 2 zones";
+        Waypoint first = ws.get(0);
+        long volume = 0;
+        for (Waypoint w : ws) {
+            if (!w.area) return "Only zones can be merged";
+            if (!w.dim.equals(first.dim)) return "The zones are in different dimensions";
+            Waypoint.Folder f = folder(w.folder);
+            if (w != first && f != null && f.locked) return "« " + w.name + " » is in a locked folder";
+            volume += w.blocks != null ? w.blocks.size() : (long) (w.maxX() - w.minX() + 1) * (w.maxY() - w.minY() + 1) * (w.maxZ() - w.minZ() + 1);
+        }
+        if (volume > 1_000_000) return "These zones are too big to merge";
+        java.util.LinkedHashSet<Long> cells = new java.util.LinkedHashSet<>();
+        for (Waypoint w : ws) {
+            if (w.blocks != null) for (int[] b : w.blocks) cells.add(BlockPos.asLong(b[0], b[1], b[2]));
+            else for (int y = w.minY(); y <= w.maxY(); y++) for (int z = w.minZ(); z <= w.maxZ(); z++)
+                for (int x = w.minX(); x <= w.maxX(); x++) cells.add(BlockPos.asLong(x, y, z));
+        }
+        int x0 = Integer.MAX_VALUE, y0 = x0, z0 = x0, x1 = Integer.MIN_VALUE, y1 = x1, z1 = x1;
+        for (long c : cells) {
+            BlockPos b = BlockPos.of(c);
+            x0 = Math.min(x0, b.getX());
+            y0 = Math.min(y0, b.getY());
+            z0 = Math.min(z0, b.getZ());
+            x1 = Math.max(x1, b.getX());
+            y1 = Math.max(y1, b.getY());
+            z1 = Math.max(z1, b.getZ());
+        }
+        if (cells.size() == (long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1)) {
+            // l'union est une boîte pleine : on garde une zone à coins (pas de limite de blocs)
+            first.blocks = null;
+            first.mesh = null;
+            first.x = x0;
+            first.y = y0;
+            first.z = z0;
+            first.x2 = x1;
+            first.y2 = y1;
+            first.z2 = z1;
+        } else {
+            if (cells.size() > MAX_BLOCKS) return "Too many blocks for a block-by-block zone (" + cells.size() + " / " + MAX_BLOCKS + ")";
+            if (!connected(cells)) return "The zones do not touch";
+            setBlocks(first, cells);
+        }
+        for (Waypoint w : ws) if (w != first) LIST.remove(w);
+        save();
+        return null;
+    }
+
     /** Point de téléportation « pile au-dessus » : sur le bloc, le haut de la boîte, ou le bloc le plus haut de la zone près de son centre. */
     public static double[] topOf(Waypoint w) {
         if (w.blocks != null && !w.blocks.isEmpty()) {
