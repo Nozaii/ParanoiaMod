@@ -472,6 +472,8 @@ public final class Friends {
                 if (o.has("me") && o.get("me").isJsonObject()) {
                     JsonObject me = o.getAsJsonObject("me");
                     myDiscord = discordName(me);
+                    gg.aurora.DiscordRanks.put(Minecraft.getInstance().getUser().getProfileId(),
+                            me.has("discord") && me.get("discord").isJsonObject() ? me.getAsJsonObject("discord") : null);
                     if (me.has("uuid")) {
                         String u = me.get("uuid").getAsString().replace("-", "");
                         if (u.length() == 32) myId = java.util.UUID.fromString(u.replaceFirst("(\\w{8})(\\w{4})(\\w{4})(\\w{4})(\\w{12})", "$1-$2-$3-$4-$5"));

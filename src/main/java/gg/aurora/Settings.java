@@ -169,6 +169,8 @@ public final class Settings {
     // Social
     public static boolean showOthers = true;
     public static boolean showLogos = true;
+    /** Badge et couleur des boosters / rôles du serveur Discord Paranoia. */
+    public static boolean showDiscordRanks = true;
     public static String apiUrl = "";
 
     // Amis

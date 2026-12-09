@@ -190,10 +190,11 @@ public final class SettingsSections {
         sections.add(new Section("Social", Icons.FRIENDS, List.of(
                 group("Other players"),
                 new Rows.Toggle("Other players' nametags", "Show gradients of mod players", () -> Settings.showOthers, v -> Settings.showOthers = v),
-                new Rows.Choice("Imported capes of others", new String[]{"Everyone", "Friends", "Nobody"}, () -> Settings.importedCapes, i -> Settings.importedCapes = i),
+                new Rows.Choice("Imported capes and shields of others", new String[]{"Everyone", "Friends", "Nobody"}, () -> Settings.importedCapes, i -> Settings.importedCapes = i),
                 new Rows.Toggle("Logo Paranoia", "Logo before the name of mod players", () -> Settings.showLogos, v -> Settings.showLogos = v),
+                new Rows.Toggle("Discord ranks", "Badge and name color of Paranoia Discord boosters and roles", () -> Settings.showDiscordRanks, v -> Settings.showDiscordRanks = v),
                 group("You"),
-                new Rows.Toggle("Share my imported cape", "Sent to the Paranoia server (256 px, 24 frames, 512 KB at most) so others see it",
+                new Rows.Toggle("Share my imported cape and shield", "Sent to the Paranoia server so other players see them",
                         () -> Settings.shareImportedCape, v -> {
                             Settings.shareImportedCape = v;
                             NametagSync.markDirty();

@@ -239,6 +239,15 @@ public final class PlayerPages {
         if (o.has("discord") && o.get("discord").isJsonObject()) {
             JsonObject j = o.getAsJsonObject("discord");
             List<String> badges = new ArrayList<>();
+            // rank on the Paranoia Discord first (role, then boost), then the Discord badges
+            if (j.has("guild") && j.get("guild").isJsonObject()) {
+                JsonObject gd = j.getAsJsonObject("guild");
+                if (gd.has("rank") && gd.get("rank").isJsonObject() && gd.getAsJsonObject("rank").has("label")) {
+                    String label = gd.getAsJsonObject("rank").get("label").getAsString();
+                    if (!label.equals("Booster")) badges.add(label);
+                }
+                if (gd.has("booster") && gd.get("booster").getAsBoolean()) badges.add("Server Booster");
+            }
             if (j.has("badges") && j.get("badges").isJsonArray()) for (var b : j.getAsJsonArray("badges")) badges.add(b.getAsString());
             d = new Discord(str(j, "name"), str(j, "username"), str(j, "avatar"), str(j, "banner"),
                     j.has("accent") && !j.get("accent").isJsonNull() ? j.get("accent").getAsInt() : -1, str(j, "decoration"), badges);
