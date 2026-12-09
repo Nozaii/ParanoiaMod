@@ -9,7 +9,10 @@ import net.minecraft.sounds.SoundEvents;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Notifications Paranoia : pilules en haut au centre, descendent du bord, restent 6 s, puis remontent. */
+/**
+ * Notifications Paranoia : cartes du menu (panneau noir, tuile d'icône, accent pour l'important) en haut à
+ * droite. Elles glissent depuis le bord, restent 6 s avec une barre de temps à l'accent, puis repartent.
+ */
 public final class Toasts {
     private Toasts() {}
 
@@ -30,8 +33,8 @@ public final class Toasts {
 
     private static final List<Toast> LIST = new ArrayList<>();
     private static long last = System.nanoTime();
-    /** W = largeur max de la pilule, H = hauteur. */
-    private static final float W = 260, H = 20;
+    /** Largeur de la carte, hauteur sans / avec texte, durée d'affichage (s). */
+    private static final float W = 216, H1 = 30, H2 = 40, LIFE = 6f;
 
     public static void push(String icon, String title, String body, boolean important) {
         Minecraft client = Minecraft.getInstance();
@@ -53,33 +56,43 @@ public final class Toasts {
         float dt = Math.min(0.05f, (now - last) / 1e9f);
         last = now;
         long ms = System.currentTimeMillis();
-        LIST.removeIf(t -> ms - t.born > 7000);
-        float top = 6;
+        LIST.removeIf(t -> ms - t.born > (LIFE + 1) * 1000);
+        float top = 8;
+        int acc = Theme.accent();
         for (int i = LIST.size() - 1; i >= 0; i--) {
             Toast t = LIST.get(i);
             float age = (ms - t.born) / 1000f;
-            t.slide.update(dt, age < 6f ? 1 : 0);
+            t.slide.update(dt, age < LIFE ? 1 : 0);
             if (t.y.value < 0) t.y.set(top);
             t.y.update(dt, top);
             float a = Draw.clamp01(t.slide.value);
-            // pilule compacte en haut au centre : icône + « titre · corps » sur une ligne
-            String body = t.body == null || t.body.isBlank() ? "" : " · " + t.body;
-            float tw = Math.min(Draw.width(t.title, 0.9f), W - 34);
-            float bw = Math.min(Draw.width(body, 0.8f), Math.max(0, W - 34 - tw));
-            if (bw < 16) { body = ""; bw = 0; }
-            float w = 28 + tw + bw + 10;
-            float x = (g.guiWidth() - w) / 2f;
-            float y = t.y.value - (1 - t.slide.value) * (H + 10);
-            float r = H / 2f;
-            int acc = Theme.accent();
-            Draw.glow(g, x, y + 2, w, H, 8, Draw.withAlpha(0x000000, 0.45f * a));
-            if (t.important) Draw.glow(g, x, y, w, H, 6, Draw.withAlpha(acc, 0.3f * a));
-            Draw.glass(g, x, y, w, H, r, Draw.withAlpha(Theme.PANEL, 0.95f * a), Draw.withAlpha(t.important ? acc : 0xFFFFFF, (t.important ? 0.7f : 0.2f) * a));
-            Draw.rrect(g, x + 3, y + 3, H - 6, H - 6, (H - 6) / 2f, Draw.withAlpha(acc, 0.25f * a));
-            Draw.icon(g, t.icon, x + r, y + r, 9, Draw.withAlpha(acc, a));
-            Draw.text(g, clip(t.title, tw, 0.9f), x + 24, y + 6.5f, 0.9f, Draw.withAlpha(Theme.TEXT, a));
-            if (!body.isEmpty()) Draw.text(g, clip(body, bw, 0.8f), x + 24 + tw, y + 7.2f, 0.8f, Draw.withAlpha(Theme.TEXT_DIM, a));
-            top += (H + 4) * a;
+            boolean hasBody = t.body != null && !t.body.isBlank();
+            float h = hasBody ? H2 : H1;
+            float x = g.guiWidth() - W - 8 + (1 - t.slide.value) * (W + 16);
+            float y = t.y.value;
+            // carte : ombre, panneau du menu, liseré (accent si important)
+            Draw.glow(g, x, y + 3, W, h, 10, Draw.withAlpha(0x000000, 0.55f * a));
+            if (t.important) Draw.glow(g, x, y, W, h, 8, Draw.withAlpha(acc, 0.28f * a));
+            Draw.rrect(g, x, y, W, h, 9, Draw.withAlpha(Theme.PANEL, 0.97f * a));
+            Draw.ring(g, x, y, W, h, 9, t.important ? Draw.withAlpha(acc, 0.85f * a) : Draw.withAlpha(0xFFFFFF, 0.09f * a));
+            // tuile d'icône : accent plein pour l'important, gris de ligne sinon
+            float is = h - 14, ix = x + 7, iy = y + 7;
+            Draw.rrect(g, ix, iy, is, is, 7, t.important ? Draw.withAlpha(acc, a) : Draw.withAlpha(Theme.ROW, a));
+            Draw.icon(g, t.icon, ix + is / 2, iy + is / 2, Math.min(12, is * 0.5f),
+                    Draw.withAlpha(t.important ? Theme.onAccent() : Theme.aurora(), a));
+            float tx = ix + is + 8, maxW = x + W - 10 - tx;
+            if (hasBody) {
+                Draw.text(g, clip(t.title, maxW, 0.95f), tx, y + 9, 0.95f, Draw.withAlpha(Theme.TEXT, a));
+                Draw.text(g, clip(t.body, maxW, 0.8f), tx, y + 22, 0.8f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            } else {
+                Draw.text(g, clip(t.title, maxW, 0.95f), tx, y + h / 2 - 4, 0.95f, Draw.withAlpha(Theme.TEXT, a));
+            }
+            // temps restant : fine barre d'accent au bas de la carte
+            float left = Draw.clamp01(1 - age / LIFE);
+            float bw = (W - 18) * left;
+            Draw.rrect(g, x + 9, y + h - 3, W - 18, 1.5f, 0.75f, Draw.withAlpha(0xFFFFFF, 0.06f * a));
+            if (bw > 1) Draw.rrect(g, x + 9, y + h - 3, bw, 1.5f, 0.75f, Draw.withAlpha(acc, 0.9f * a));
+            top += (h + 6) * a;
         }
     }
 

@@ -35,6 +35,7 @@ public class AuroraClient implements ClientModInitializer {
     public void onInitializeClient() {
         AuroraSounds.init();
         gg.aurora.module.WorldModules.init();
+        gg.aurora.module.HudBoards.init();
         gg.aurora.module.PvpOptimizers.init();
         gg.aurora.module.PerfModules.init();
         gg.aurora.module.ShulkerViewer.init();
@@ -247,15 +248,22 @@ public class AuroraClient implements ClientModInitializer {
         // text heavy and nearly static: refreshed with the HUD cache instead of every frame
         HudElementRegistry.replaceElement(VanillaHudElements.SCOREBOARD, old -> (g, d) -> {
             boolean cached = gg.aurora.module.PerfModules.HUD_CACHE.enabled;
-            deferredScoreboard = cached && !Modules.HIDE_SCOREBOARD.enabled ? old : null;
+            boolean show = gg.aurora.module.HudBoards.vanillaScoreboard();
+            deferredScoreboard = cached && show ? old : null;
             deferredDelta = d;
-            if (!cached && !Modules.HIDE_SCOREBOARD.enabled) old.render(g, d);
+            if (!cached && show) old.render(g, d);
         });
-        HudElementRegistry.replaceElement(VanillaHudElements.BOSS_BAR, old -> (g, d) -> {
-            boolean cached = gg.aurora.module.PerfModules.HUD_CACHE.enabled;
-            deferredBossBar = cached && !Modules.HIDE_BOSSBAR.enabled ? old : null;
-            deferredDelta = d;
-            if (!cached && !Modules.HIDE_BOSSBAR.enabled) old.render(g, d);
+        // the Boss Bar widget redraws the vanilla element where the player put it
+        HudElementRegistry.replaceElement(VanillaHudElements.BOSS_BAR, old -> {
+            gg.aurora.module.HudBoards.bossBarElement = old;
+            return (g, d) -> {
+                boolean cached = gg.aurora.module.PerfModules.HUD_CACHE.enabled;
+                boolean show = gg.aurora.module.HudBoards.vanillaBossBar();
+                gg.aurora.module.HudBoards.delta = d;
+                deferredBossBar = cached && show ? old : null;
+                deferredDelta = d;
+                if (!cached && show) old.render(g, d);
+            };
         });
     }
 

@@ -537,7 +537,7 @@ public final class Rows {
         }
     }
 
-    /** Couleur réglable : pastille, et sélecteur graphique déplié au clic. */
+    /** Couleur réglable : pastille, sélecteur graphique déplié au clic, et code hex saisissable (#RRGGBB). */
     public static class ColorRow extends Row implements Draggable {
         final IntSupplier get;
         final IntConsumer set;
@@ -545,11 +545,29 @@ public final class Rows {
         final Spring open = Motion.slide(0);
         public boolean expanded;
         float pickX, pickY, pickW, pickH;
+        /** Saisie du code hex : reçoit le clavier par le focus du panneau, comme un champ texte. */
+        final TextField hexField;
+        float hexX, hexW;
 
         public ColorRow(String label, IntSupplier get, IntConsumer set) {
             super(label, null);
             this.get = get;
             this.set = set;
+            this.hexField = new TextField(label, "#RRGGBB", 7, () -> "", typed -> {
+                Integer rgb = parseHex(typed);
+                if (rgb != null) {
+                    set.accept(rgb);
+                    picker.setColor(rgb);
+                }
+            });
+        }
+
+        /** « #A1B2C3 », « A1B2C3 » ou « #ABC » → couleur, sinon null. */
+        public static Integer parseHex(String s) {
+            String v = s == null ? "" : s.trim().replace("#", "");
+            if (v.length() == 3) v = "" + v.charAt(0) + v.charAt(0) + v.charAt(1) + v.charAt(1) + v.charAt(2) + v.charAt(2);
+            if (v.length() != 6 || !v.matches("[0-9a-fA-F]{6}")) return null;
+            return Integer.parseInt(v, 16);
         }
 
         @Override
@@ -567,8 +585,21 @@ public final class Rows {
             bg(g, x, y, w, ht, hover.value, a);
             Draw.text(g, label, x + 9, y + 7, 1f, Draw.withAlpha(Theme.TEXT, a));
             int c = get.getAsInt();
-            String hex = String.format(java.util.Locale.ROOT, "#%06X", c & 0xFFFFFF);
-            Draw.text(g, hex, x + w - 34 - Draw.width(hex, 0.8f), y + 7.6f, 0.8f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            boolean typing = h.focused() == hexField;
+            String hex = typing ? hexField.current() : String.format(java.util.Locale.ROOT, "#%06X", c & 0xFFFFFF);
+            hexW = Math.max(Draw.width("#DDDDDD", 0.8f), Draw.width(hex, 0.8f)) + 8;
+            hexX = x + w - 30 - hexW;
+            boolean hexHv = hv && inside(mx, my, hexX, y + 3, hexW, 16);
+            if (typing || hexHv) {
+                Draw.glass(g, hexX, y + 4, hexW, 14, 4, Draw.withAlpha(0x000000, 0.3f * a),
+                        Draw.withAlpha(0xFFFFFF, (typing ? 0.7f : 0.25f) * a));
+            }
+            boolean bad = typing && !hex.isEmpty() && parseHex(hex) == null;
+            if (typing && hex.isEmpty()) Draw.text(g, "#RRGGBB", hexX + 4, y + 7.6f, 0.8f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            else Draw.text(g, hex, hexX + 4, y + 7.6f, 0.8f, Draw.withAlpha(bad ? 0xFF8A80 : typing ? Theme.TEXT : Theme.TEXT_DIM, a));
+            if (typing && (System.currentTimeMillis() / 530) % 2 == 0) {
+                Draw.rrect(g, hexX + 4.5f + Draw.width(hex, 0.8f), y + 6.5f, 0.8f, 8, 0.4f, Draw.withAlpha(0xFFFFFF, a));
+            }
             Draw.rrect(g, x + w - 27, y + 4, 18, 14, 4, Draw.withAlpha(c, a));
             Draw.ring(g, x + w - 27, y + 4, 18, 14, 4, Draw.withAlpha(0xFFFFFF, 0.5f * a));
             float oa = Draw.clamp01(open.value);
@@ -584,6 +615,13 @@ public final class Rows {
 
         @Override
         public boolean click(Host h, double mx, double my, float x, float y, float w) {
+            if (my < y + 22 && inside(mx, my, hexX, y + 3, hexW, 16)) {
+                // clic sur le code : on le tape (Entrée ou Échap pour finir, Ctrl+V pour coller)
+                hexField.draft = "";
+                h.focus(hexField);
+                h.sound(1.1f);
+                return true;
+            }
             if (my < y + 22) {
                 expanded = !expanded;
                 if (expanded) picker.setColor(get.getAsInt());

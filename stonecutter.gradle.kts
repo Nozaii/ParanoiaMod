@@ -49,6 +49,8 @@ fun renames262(n: Names) = listOf(
     "EntityType.PLAYER" to "net.minecraft.world.entity.EntityTypes.PLAYER",
     "deferredScoreboard.render(" to "deferredScoreboard.extractRenderState(",
     "deferredBossBar.render(" to "deferredBossBar.extractRenderState(",
+    "bossBarElement.render(" to "bossBarElement.extractRenderState(",
+    "gui.getBossOverlay()" to "gui.hud.getBossOverlay()",
     "old.render(g, d)" to "old.extractRenderState(g, d)",
     "ScreenEvents.afterRender(" to "ScreenEvents.afterExtract(",
     "Screens.getButtons(" to "Screens.getWidgets(",

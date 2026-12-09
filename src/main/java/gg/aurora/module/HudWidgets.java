@@ -66,7 +66,6 @@ public final class HudWidgets {
                     new Rows.Slider("Low durability alert", "Warns under this percentage (0 = off)", 0, 50, 1, () -> opt("alert", 15), v -> set("alert", v),
                             v -> v < 1 ? "Off" : Math.round(v) + " %"),
                     new Rows.Toggle("Alert sound", "Plays once per piece", () -> flag("alertSound", true), v -> set("alertSound", v)),
-                    new Rows.Toggle("Alert notification", "Toast when a piece is almost broken, even if the HUD is hidden", () -> flag("toast", true), v -> set("toast", v)),
                     new Rows.Choice("Durability", DURA, () -> (int) opt("dura", 0), i -> set("dura", i)),
                     new Rows.Toggle("Held items", "Main hand and off hand", () -> flag("hands", true), v -> set("hands", v)),
                     new Rows.Toggle("Counter", "Total of this item in the whole inventory", () -> flag("counter", true), v -> set("counter", v))));

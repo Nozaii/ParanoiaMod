@@ -24,8 +24,15 @@ public class GameRendererMixin {
     //?}
 
     /** Exact world projection of this frame (bobbing, zoom, nausea): waypoint and ping labels use it to stay put. */
+    // 26.x: PerspectiveProjectionMatrixBuffer became ProjectionMatrixBuffer (and GpuBufferSlice moved to renderpearl in 26.3)
     @org.spongepowered.asm.mixin.injection.ModifyArg(method = "renderLevel", require = 0, at = @At(value = "INVOKE",
+            //? if >=26.3 {
+            /*target = "Lnet/minecraft/client/renderer/ProjectionMatrixBuffer;getBuffer(Lorg/joml/Matrix4f;)Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;"))
+            *///?} else if >=26.2 {
+            /*target = "Lnet/minecraft/client/renderer/ProjectionMatrixBuffer;getBuffer(Lorg/joml/Matrix4f;)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;"))
+            *///?} else {
             target = "Lnet/minecraft/client/renderer/PerspectiveProjectionMatrixBuffer;getBuffer(Lorg/joml/Matrix4f;)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;"))
+            //?}
     private org.joml.Matrix4f aurora$captureProjection(org.joml.Matrix4f m) {
         gg.aurora.waypoint.Projector.capture(m);
         return m;
