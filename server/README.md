@@ -31,3 +31,21 @@ npx wrangler deploy
 
 100 000 requêtes et 1 000 écritures par jour. Le mod ne publie qu'au démarrage et quand
 tu modifies ton nametag, et ne cherche les autres joueurs qu'une fois toutes les 3 minutes.
+
+## Rôles Discord (badge et couleur de pseudo)
+
+Les joueurs qui ont lié leur Discord peuvent avoir un badge et une couleur de pseudo dans le jeu
+selon leur boost ou leurs rôles sur le serveur Discord Paranoia (`src/discord_roles.js`).
+
+1. Sur https://discord.com/developers/applications, dans l'application déjà utilisée pour la liaison :
+   onglet **Bot**, crée le bot et copie son token. Invite-le sur le serveur (scope `bot`, aucune permission).
+2. Token en secret (jamais dans le dépôt) :
+
+```bash
+npx wrangler secret put DISCORD_BOT_TOKEN
+```
+
+3. Dans `wrangler.toml`, décommente le bloc `[vars]` des rôles et remplis l'id du serveur et des rôles
+   (clic droit > Copier l'identifiant, mode développeur de Discord activé), du plus important au moins important.
+4. `npx wrangler deploy`. Les rôles sont relus à la liaison puis toutes les 6 heures au plus.
+   Seuls les rôles listés sortent du serveur.

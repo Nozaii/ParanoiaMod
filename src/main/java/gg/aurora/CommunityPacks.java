@@ -189,6 +189,7 @@ public final class CommunityPacks {
                     return;
                 }
                 Files.write(fileFor(e), b);
+                PackProfiles.remember(fileFor(e).getFileName().toString(), e.id);
                 e.downloads++;
                 e.have = true;
                 Minecraft.getInstance().execute(() -> {

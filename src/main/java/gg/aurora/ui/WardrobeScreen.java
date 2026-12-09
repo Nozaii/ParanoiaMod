@@ -110,6 +110,7 @@ public class WardrobeScreen extends SubScreen {
     public WardrobeScreen(net.minecraft.client.gui.screens.Screen parent) {
         super(parent, "Wardrobe");
         Capes.scanImported();
+        gg.aurora.Shields.scan();
         nameRows = new RowPanel(() -> dt, new RowPanel.Callbacks() {
             public void pointer() {
                 pointer = true;
@@ -458,7 +459,7 @@ public class WardrobeScreen extends SubScreen {
         // header, from the right: Import (capes), search; title and count take what is left
         float right = x + w - 4, hy = y + 4, bh = 14;
         importRect[2] = 0;
-        if (capes) {
+        if (capes || cosType() == Cosmetics.Type.SHIELD) {
             float iw = Draw.width("Import", 0.8f) + 22;
             float ix = right - iw;
             boolean ih = inside(mx, my, ix, hy, iw, bh);
@@ -1206,6 +1207,11 @@ public class WardrobeScreen extends SubScreen {
             Capes.importDialog();
             return true;
         }
+        if (cosType() == Cosmetics.Type.SHIELD && importRect[2] > 0 && inside(mx, my, importRect[0], importRect[1], importRect[2], importRect[3])) {
+            click(1.05f);
+            gg.aurora.Shields.importDialog();
+            return true;
+        }
         for (int i = 0; i < filterRects.size(); i++) {
             float[] r = filterRects.get(i);
             if (inside(mx, my, r[0], r[1], r[2], r[3])) {
@@ -1415,6 +1421,10 @@ public class WardrobeScreen extends SubScreen {
         // Ctrl+V on the capes page: cape from the copied link (Tenor, or a direct image link)
         if (!searchFocused && tab == 0 && category == 0 && event.key() == GLFW.GLFW_KEY_V && (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) {
             Capes.importLink(minecraft.keyboardHandler.getClipboard());
+            return true;
+        }
+        if (!searchFocused && tab == 0 && cosType() == Cosmetics.Type.SHIELD && event.key() == GLFW.GLFW_KEY_V && (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) {
+            gg.aurora.Shields.importLink(minecraft.keyboardHandler.getClipboard());
             return true;
         }
         if (searchFocused && event.key() == GLFW.GLFW_KEY_BACKSPACE) {

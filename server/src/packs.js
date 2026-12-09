@@ -11,6 +11,13 @@ import { json } from "./social.js";
  * POST /v2/packs/views                { ids: [...] }, counted once per account
  * POST /v2/packs/:id/report           hidden after REPORT_LIMIT accounts report it
  * POST /v2/packs/:id/delete           by its author
+ *
+ * Pack profiles (a set of enabled packs and their order, shared so others can switch to the same look):
+ * GET  /v2/packs/profiles?sort=popular|new          list
+ * POST /v2/packs/profiles                           { name, packs: [{ name, id? }] } bottom to top; id = community pack
+ * POST /v2/packs/profiles/:id/use                   counted once per account
+ * POST /v2/packs/profiles/:id/report                hidden after REPORT_LIMIT accounts report it
+ * POST /v2/packs/profiles/:id/delete                by its author
  */
 
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -119,7 +126,98 @@ async function remove(env, user, id) {
   return json({ ok: true });
 }
 
+// ------------------------------------------------------------------ pack profiles
+
+const PROFILE_PACKS = 32;
+const PROFILES_PER_DAY = 10;
+const PACK_ID = /^[0-9a-f]{16}$/;
+let profilesReady = false;
+
+async function ensureProfiles(env) {
+  if (profilesReady) return;
+  await env.DB.batch([
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS pack_profiles (id TEXT PRIMARY KEY, owner TEXT NOT NULL, author TEXT NOT NULL, name TEXT NOT NULL,
+       packs TEXT NOT NULL, created INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0)`
+    ),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS pack_profiles_owner ON pack_profiles (owner, created)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS pack_profile_uses (profile TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (profile, user))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS pack_profile_reports (profile TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (profile, user))"),
+  ]);
+  profilesReady = true;
+}
+
+/** One pack of a profile: its file name in resourcepacks (or a built-in pack id), and the community id when it has one. */
+function profilePack(p) {
+  if (!p || typeof p !== "object") return null;
+  const name = String(p.name || "").replace(/[\u0000-\u001f\u00a7]/g, "").trim();
+  if (name.length < 1 || name.length > 120 || name.includes("..")) return null;
+  const out = { name };
+  if (typeof p.id === "string" && PACK_ID.test(p.id)) out.id = p.id;
+  return out;
+}
+
+async function profileList(req, env, user) {
+  const sort = new URL(req.url).searchParams.get("sort") === "new" ? "created DESC" : "uses DESC, created DESC";
+  const { results } = await env.DB.prepare(
+    `SELECT id, owner, author, name, packs, created, uses FROM pack_profiles WHERE hidden = 0 ORDER BY ${sort} LIMIT 60`
+  ).all();
+  return json({
+    profiles: results.map((p) => ({ id: p.id, author: p.author, name: p.name, packs: JSON.parse(p.packs), created: p.created, uses: p.uses, mine: p.owner === user.uuid })),
+  });
+}
+
+async function profilePublish(req, env, user) {
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return fail("bad_request", "Invalid body");
+  }
+  const name = cleanName(body && body.name);
+  if (!name) return fail("bad_name", "The name must be 3 to 40 characters");
+  if (!Array.isArray(body.packs) || body.packs.length < 1 || body.packs.length > PROFILE_PACKS) return fail("bad_profile", "A profile has 1 to 32 packs");
+  const list = body.packs.map(profilePack);
+  if (list.some((p) => !p)) return fail("bad_profile", "Invalid pack in this profile");
+  const today = await env.DB.prepare("SELECT COUNT(*) AS n FROM pack_profiles WHERE owner = ?1 AND created > ?2").bind(user.uuid, Date.now() - DAY).first();
+  if (today.n >= PROFILES_PER_DAY) return fail("limit", "You can share 10 profiles per day", 429);
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  await env.DB.prepare("INSERT INTO pack_profiles (id, owner, author, name, packs, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+    .bind(id, user.uuid, user.name, name, JSON.stringify(list), Date.now()).run();
+  return json({ id });
+}
+
+async function profileAction(env, user, id, action) {
+  if (action === "use") {
+    const first = await env.DB.prepare("INSERT OR IGNORE INTO pack_profile_uses (profile, user) VALUES (?1, ?2)").bind(id, user.uuid).run();
+    if (first.meta.changes) await env.DB.prepare("UPDATE pack_profiles SET uses = uses + 1 WHERE id = ?1").bind(id).run();
+    return json({ ok: true });
+  }
+  if (action === "report") {
+    const first = await env.DB.prepare("INSERT OR IGNORE INTO pack_profile_reports (profile, user) VALUES (?1, ?2)").bind(id, user.uuid).run();
+    if (first.meta.changes) {
+      await env.DB.prepare("UPDATE pack_profiles SET reports = reports + 1, hidden = CASE WHEN reports + 1 >= ?2 THEN 1 ELSE hidden END WHERE id = ?1")
+        .bind(id, REPORT_LIMIT).run();
+    }
+    return json({ ok: true });
+  }
+  const done = await env.DB.prepare("DELETE FROM pack_profiles WHERE id = ?1 AND owner = ?2").bind(id, user.uuid).run();
+  if (!done.meta.changes) return fail("forbidden", "Only its author can delete a profile", 403);
+  await env.DB.batch(["pack_profile_uses", "pack_profile_reports"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE profile = ?1`).bind(id)));
+  return json({ ok: true });
+}
+
 export async function packs(req, env, user, pathname) {
+  if (pathname.startsWith("/v2/packs/profiles")) {
+    await ensureProfiles(env);
+    if (pathname === "/v2/packs/profiles") {
+      if (req.method === "GET") return profileList(req, env, user);
+      if (req.method === "POST") return profilePublish(req, env, user);
+      return null;
+    }
+    const pm = pathname.match(/^\/v2\/packs\/profiles\/([0-9a-f]{16})\/(use|report|delete)$/);
+    return pm && req.method === "POST" ? profileAction(env, user, pm[1], pm[2]) : null;
+  }
   if (pathname === "/v2/packs") {
     if (req.method === "GET") return list(req, env, user);
     if (req.method === "POST") return publish(req, env, user);

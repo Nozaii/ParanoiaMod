@@ -30,7 +30,7 @@ public class ItemInHandLayerMixin {
             var sel = gg.aurora.cosmetic.Cosmetics.Type.SHIELD;
             var it = gg.aurora.cosmetic.Cosmetics.shown(sel) ? gg.aurora.cosmetic.Cosmetics.find(sel, gg.aurora.cosmetic.Cosmetics.selected(sel)) : null;
             if (it != null && stack != null && stack.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS))
-                ShieldModules.renderDesign = net.minecraft.resources.Identifier.fromNamespaceAndPath("aurora", "textures/cosmetic/shield_model_" + it.id() + ".png");
+                ShieldModules.renderDesign = ShieldModules.modelTexture(it);
         } else if (state instanceof AvatarRenderState av && level != null && level.getEntity(av.id) instanceof LivingEntity le) {
             ShieldModules.renderTint = ShieldModules.tintFor(le, stack);
             ShieldModules.renderDesign = ShieldModules.designFor(le, stack);

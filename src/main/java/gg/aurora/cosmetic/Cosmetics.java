@@ -21,6 +21,7 @@ public final class Cosmetics {
 
     public record Item(Type type, String id, String name, Capes.Rarity rarity, int color, ParticleOptions particle) {
         public Identifier texture() {
+            if (type == Type.SHIELD && gg.aurora.Shields.isImported(id)) return gg.aurora.Shields.icon(id);
             String prefix = switch (type) {
                 case WINGS -> "wings_";
                 case AURA -> "aura_";
@@ -152,7 +153,8 @@ public final class Cosmetics {
             case HALO -> HALOS;
             case BACK -> BACKS;
             case PET -> PETS;
-            case SHIELD -> SHIELDS;
+            case SHIELD -> gg.aurora.Shields.imported().isEmpty() ? SHIELDS
+                    : java.util.stream.Stream.concat(SHIELDS.stream(), gg.aurora.Shields.imported().stream()).toList();
         };
     }
 
@@ -217,6 +219,14 @@ public final class Cosmetics {
             case SHIELD -> prof.shield();
             case BACK -> prof.back();
         });
+    }
+
+    /** Code « u_… » du bouclier importé par un autre joueur (son profil), ou null : mêmes règles d'affichage que {@link #worn}. */
+    public static String remoteShield(Player p) {
+        if (!shown(Type.SHIELD) || !Settings.showOthers || p == Minecraft.getInstance().player) return null;
+        if (p.getUUID().equals(Minecraft.getInstance().getUser().getProfileId()) || !detailed(p.getId())) return null;
+        NametagSync.Profile prof = NametagSync.profile(p.getUUID());
+        return prof != null && prof.shield() != null && prof.shield().startsWith("u_") ? prof.shield() : null;
     }
 
     /** Joueurs (ids d'entité) qui gardent leurs cosmétiques 3D, recalculés à chaque tick ; null = tous. */
