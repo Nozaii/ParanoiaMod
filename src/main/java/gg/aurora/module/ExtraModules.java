@@ -12,7 +12,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -223,7 +222,6 @@ public final class ExtraModules {
     private static final Map<UUID, Integer> POPS = new HashMap<>();
     /** Dev uniquement (-Daurora.devworld) : se traiter soi-même comme un ami pour voir le halo. */
     public static boolean DEV_SELF_FRIEND;
-    private static final Set<String> ALERTED = new HashSet<>();
     private static boolean wasDead;
     private static int deadTicks;
 
@@ -326,24 +324,6 @@ public final class ExtraModules {
             }
         } else {
             deadTicks = 0;
-        }
-        // Armor Alert : notification quand une piece passe sous le seuil du HUD Armor (reglage dans ce HUD)
-        if (Modules.ARMOR.flag("toast", true) && Modules.ARMOR.opt("alert", 15) >= 1 && mc.level.getGameTime() % 20 == 0) {
-            double pct = Modules.ARMOR.opt("alert", 15) / 100.0;
-            for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
-                ItemStack s = p.getItemBySlot(slot);
-                String key = slot.getName();
-                if (!s.isDamageableItem()) {
-                    ALERTED.remove(key);
-                    continue;
-                }
-                double left = (s.getMaxDamage() - s.getDamageValue()) / (double) s.getMaxDamage();
-                if (left < pct && ALERTED.add(key)) {
-                    Toasts.push(Icons.ARMOR, "Armor almost broken", s.getHoverName().getString() + " : " + Math.round(left * 100) + " %", true);
-                } else if (left >= pct) {
-                    ALERTED.remove(key);
-                }
-            }
         }
     }
 }
