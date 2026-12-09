@@ -547,7 +547,7 @@ public final class PlayerPages {
                     List<Identifier> ids = new ArrayList<>();
                     for (NativeImage img : imgs) {
                         Identifier id = Identifier.fromNamespaceAndPath("aurora", "dynamic/page_" + (seq++));
-                        Minecraft.getInstance().getTextureManager().register(id, new gg.aurora.render.SmoothTexture(() -> "Paranoia page image", img));
+                        Minecraft.getInstance().getTextureManager().register(id, new gg.aurora.render.SharpTexture(() -> "Paranoia page image", img));
                         ids.add(id);
                     }
                     IMAGES.put(key, new Anim(ids, delays, fw, fh, false));

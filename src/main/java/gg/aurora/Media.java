@@ -24,9 +24,9 @@ import java.util.function.Consumer;
 
 /**
  * Images des joueurs qui passent par le serveur Paranoia :
- * - capes importées : envoyées en version allégée (256 px de large, 24 images, 512 Ko au plus) pour que
+ * - capes importées : envoyées en version allégée (512 px de large au plus, 24 images, 512 Ko) pour que
  *   les autres joueurs les voient ; chacun choisit de les afficher pour tous, ses amis ou personne ;
- * - images dans les messages privés : PNG de 512 px au plus, gardé 7 jours par le serveur, lisible
+ * - images dans les messages privés : PNG de 1024 px au plus, gardé 7 jours par le serveur, lisible
  *   seulement par les deux amis de la conversation. Le message contient « [img:identifiant] ».
  * Tout le réseau et le décodage se font hors du thread de rendu.
  */
@@ -39,7 +39,7 @@ public final class Media {
         t.setDaemon(true);
         return t;
     });
-    private static final int CAPE_MAX = 512 * 1024, CAPE_FRAMES = 24, IMAGE_MAX = 1024 * 1024, IMAGE_SIDE = 512;
+    private static final int CAPE_MAX = 512 * 1024, CAPE_FRAMES = 24, IMAGE_MAX = 1024 * 1024, IMAGE_SIDE = 1024;
 
     private static HttpRequest.Builder req(String path) throws Exception {
         Friends.ensureSession();
@@ -119,7 +119,7 @@ public final class Media {
         int[] delays = CapeImport.readDelays(Capes.folder(), name);
         int frameH = w / 2, n = delays == null ? 1 : delays.length;
         if (frameH <= 0 || fullH != frameH * n) return null;
-        for (int width : new int[]{256, 128, 64}) {
+        for (int width : new int[]{512, 256, 128, 64}) {
             if (width > w) continue;
             for (int frames : new int[]{CAPE_FRAMES, 12, 6, 1}) {
                 int keep = Math.min(n, frames);
@@ -158,7 +158,7 @@ public final class Media {
         return null;
     }
 
-    private static final int FACE_MAX = 1024 * 1024, FACE_SIDE = 192;
+    private static final int FACE_MAX = 1024 * 1024, FACE_SIDE = 512;
 
     /** Front of every frame, as a GIF (≤ 1 MB): GIF keeps far more frames than a PNG strip in the same size. */
     private static void uploadFace(int[] strip, int w, int[] delays) {
@@ -184,8 +184,9 @@ public final class Media {
         if (r.statusCode() != 200 || b.length > FACE_MAX || b.length < 6 || b[0] != 'G' || b[1] != 'I' || b[2] != 'F') return null;
         CapeImport.Frames face = CapeImport.decodeGif(b);
         if (face.argb().size() < 2) return null;
-        // same size as on the owner's screen up to 100 frames, a bit smaller beyond (memory per cape stays near 12 MB)
-        int k = face.argb().size() > 100 ? 3 : 4;
+        // same scale as on the owner's screen (sharp), never beyond what the GIF holds; long animations a bit smaller
+        int n = face.argb().size();
+        int k = Math.max(2, Math.min(n > 100 ? 3 : CapeImport.scaleFor(n), face.w() / 10));
         return CapeImport.build(face, 0, 0, face.w(), face.h(), k);
     }
 
@@ -539,7 +540,7 @@ public final class Media {
         int w = img.getWidth(), h = img.getHeight();
         Identifier tex = Identifier.fromNamespaceAndPath("aurora", "chat_image/" + id);
         Minecraft.getInstance().execute(() -> {
-            Minecraft.getInstance().getTextureManager().register(tex, new gg.aurora.render.SmoothTexture(() -> "Paranoia chat image", img));
+            Minecraft.getInstance().getTextureManager().register(tex, new gg.aurora.render.SharpTexture(() -> "Paranoia chat image", img));
             IMAGES.put(id, new Image(tex, w, h, false));
         });
     }
@@ -569,7 +570,7 @@ public final class Media {
             List<Identifier> ids = new java.util.ArrayList<>();
             for (int i = 0; i < imgs.size(); i++) {
                 Identifier tex = Identifier.fromNamespaceAndPath("aurora", "chat_image/" + id + "_" + i);
-                Minecraft.getInstance().getTextureManager().register(tex, new gg.aurora.render.SmoothTexture(() -> "Paranoia chat GIF", imgs.get(i)));
+                Minecraft.getInstance().getTextureManager().register(tex, new gg.aurora.render.SharpTexture(() -> "Paranoia chat GIF", imgs.get(i)));
                 ids.add(tex);
             }
             IMAGES.put(id, new Image(ids.get(0), w, h, false, ids, delays));
@@ -587,7 +588,7 @@ public final class Media {
             try {
                 // trop lourd ou trop grand : ré-encodé plus petit, toujours animé (jamais aplati en image fixe)
                 byte[] gif = gifIn;
-                if (gif == null || gif.length > IMAGE_MAX || frames.w() > 1024 || frames.h() > 1024) gif = GifEncoder.fit(frames, 360, IMAGE_MAX);
+                if (gif == null || gif.length > IMAGE_MAX || frames.w() > 1024 || frames.h() > 1024) gif = GifEncoder.fit(frames, 1024, IMAGE_MAX);
                 if (gif == null) {
                     sendImage(to, frames.w(), frames.h(), frames.argb().get(0), done);
                     return;
@@ -649,7 +650,7 @@ public final class Media {
         });
     }
 
-    /** Envoie une image à un ami : réduite à 512 px, envoyée au serveur, puis le message « [img:id] ». done(null) = envoyé. */
+    /** Envoie une image à un ami : réduite à 1024 px (le maximum du serveur), envoyée au serveur, puis le message « [img:id] ». done(null) = envoyé. */
     public static void sendImage(UUID to, int w, int h, int[] argb, Consumer<String> done) {
         sendImage(to, w, h, argb, IMAGE_SIDE, done);
     }
