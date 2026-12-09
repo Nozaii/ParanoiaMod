@@ -24,6 +24,8 @@
     "ItemEntityRendererMixin",
     "LevelRendererMixin",
     "SkyRendererMixin",
+    "SkyExtrasMixins$Clouds",
+    "SkyExtrasMixins$CloudOption",
     "LevelMixin",
     "ParticleEngineMixin",
     "EntityRenderDispatcherMixin",

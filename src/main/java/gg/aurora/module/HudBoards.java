@@ -127,8 +127,14 @@ public final class HudBoards {
         return sb.getDisplayObjective(DisplaySlot.SIDEBAR);
     }
 
+    /** In the HUD editor a widget with nothing to show still draws its sample, so it can be grabbed and moved. */
+    private static boolean editing() {
+        return Minecraft.getInstance().screen instanceof gg.aurora.ui.HudEditScreen;
+    }
+
     private static void scoreboard(HudModule m, GuiGraphics g, boolean preview) {
         Minecraft mc = Minecraft.getInstance();
+        preview |= editing();
         if (Modules.HIDE_SCOREBOARD.enabled && !preview) return;
         Objective obj = mc.level == null || mc.player == null ? null : sidebar(mc);
         int max = (int) Math.round(m.opt("max", 15));
@@ -206,6 +212,7 @@ public final class HudBoards {
 
     private static void bossBar(HudModule m, GuiGraphics g, boolean preview) {
         Minecraft mc = Minecraft.getInstance();
+        preview |= editing();
         if (Modules.HIDE_BOSSBAR.enabled && !preview) return;
         int n = ((gg.aurora.mixin.BossHealthOverlayAccessor) mc.gui.getBossOverlay()).aurora$events().size();
         m.lastW = BAR_W;
