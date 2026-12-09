@@ -192,7 +192,9 @@ public final class Shields {
                     return;
                 }
                 CapeImport.Frames frames = CapeImport.decode(src);
-                Minecraft.getInstance().execute(() -> crop(src.getFileName().toString(), frames));
+                String name = src.getFileName().toString();
+                keepSource(slug(name), Files.readAllBytes(src));
+                Minecraft.getInstance().execute(() -> crop(name, frames));
             } catch (Exception e) {
                 AuroraClient.LOGGER.warn("Shield import failed", e);
                 fail("This file is not a readable PNG, JPEG or GIF");
@@ -211,7 +213,11 @@ public final class Shields {
         gg.aurora.ui.Toasts.push(gg.aurora.ui.Icons.INFO, "Shield", "Downloading the image…", false);
         Capes.fetchImage(link, (frames, err) -> {
             if (frames == null) fail(err);
-            else crop(linkName(link), frames);
+            else {
+                byte[] data = Capes.lastLinkBytes;
+                if (data != null) keepSource(slug(linkName(link)), data);
+                crop(linkName(link), frames);
+            }
         });
     }
 
@@ -250,6 +256,92 @@ public final class Shields {
                         Settings.shareImportedCape ? "Other players will see it in a moment" : "Only you can see it (sharing is off)", false);
             }));
         }));
+    }
+
+    /** Original pictures of imported shields, kept so the framing can be changed later. */
+    private static Path sources() {
+        return folder().resolve("sources");
+    }
+
+    private static void keepSource(String slug, byte[] data) {
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                String ext = data.length > 3 && data[0] == 'G' && data[1] == 'I' && data[2] == 'F' ? ".gif"
+                        : data.length > 3 && (data[0] & 255) == 0xFF && (data[1] & 255) == 0xD8 ? ".jpg" : ".png";
+                Files.createDirectories(sources());
+                for (String e : new String[]{".gif", ".jpg", ".png"}) Files.deleteIfExists(sources().resolve(slug + e));
+                Files.write(sources().resolve(slug + ext), data);
+            } catch (Exception e) {
+                AuroraClient.LOGGER.warn("Shield source not kept: {}", e.toString());
+            }
+        });
+    }
+
+    private static Cosmetics.Item item(String id) {
+        for (Cosmetics.Item it : imported) if (it.id().equals(id)) return it;
+        return null;
+    }
+
+    /**
+     * Opens the framing again for an imported shield: from its original picture when it was kept, else from the
+     * front of the shield itself.
+     */
+    public static void recrop(String id) {
+        Cosmetics.Item it = item(id);
+        if (it == null) return;
+        String base = it.name();
+        Path saved = folder().resolve(base + ".png");
+        Thread t = new Thread(() -> {
+            try {
+                CapeImport.Frames frames = null;
+                for (String e : new String[]{".gif", ".png", ".jpg"}) {
+                    Path p = sources().resolve(base + e);
+                    if (Files.isRegularFile(p)) {
+                        frames = CapeImport.decode(p);
+                        break;
+                    }
+                }
+                if (frames == null) {
+                    try (var in = Files.newInputStream(saved); NativeImage img = NativeImage.read(in)) {
+                        int w = img.getWidth();
+                        int[] delays = CapeImport.readDelays(folder(), saved.getFileName().toString());
+                        if (delays == null || img.getHeight() != w * delays.length) delays = new int[]{100};
+                        frames = ShieldImport.faces(img.getPixels(), w, delays);
+                    }
+                }
+                CapeImport.Frames f = frames;
+                Minecraft.getInstance().execute(() -> crop(base + ".png", f));
+            } catch (Exception e) {
+                AuroraClient.LOGGER.warn("Shield recrop failed", e);
+                fail("The picture of this shield could not be read");
+            }
+        }, "Paranoia shield recrop");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Deletes an imported shield (texture, frame times, kept picture); takes it off if it was worn. */
+    public static void delete(String id) {
+        Cosmetics.Item it = item(id);
+        if (it == null) return;
+        String base = it.name();
+        try {
+            Files.deleteIfExists(folder().resolve(base + ".png"));
+            Files.deleteIfExists(folder().resolve(base + ".anim"));
+            for (String e : new String[]{".gif", ".jpg", ".png"}) Files.deleteIfExists(sources().resolve(base + e));
+        } catch (java.io.IOException e) {
+            AuroraClient.LOGGER.warn("Shield delete failed", e);
+            gg.aurora.ui.Toasts.push(gg.aurora.ui.Icons.INFO, "Shield not deleted", "The file is in use or protected", false);
+            return;
+        }
+        forget(id);
+        scan();
+        if (id.equals(Settings.shieldDesign)) {
+            Settings.shieldDesign = "";
+            gg.aurora.nametag.NametagSync.markDirty();
+        }
+        Config.save();
+        gg.aurora.ui.Toasts.push(gg.aurora.ui.Icons.TRASH, "Shield deleted", it.name(), false);
     }
 
     private static void fail(String why) {
