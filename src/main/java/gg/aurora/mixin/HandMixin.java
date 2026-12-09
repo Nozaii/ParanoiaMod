@@ -42,7 +42,15 @@ public abstract class HandMixin {
     private void aurora$handHead(AbstractClientPlayer player, float pt, float pitch, InteractionHand hand, float swing, ItemStack stack,
                                  float equip, PoseStack pose, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         int d = Math.min(3, aurora$depth++);
-        int n = VisualModules.applyHandPose(pose, hand) ? 1 : 0;
+        int n = 0;
+        // Zoom : la main et l'objet tenu descendent hors de l'écran, puis remontent à la sortie du zoom
+        float away = gg.aurora.module.Modules.zoomHandAway();
+        if (away > 0) {
+            pose.pushPose();
+            pose.translate(0, -1.4f * away, 0.15f * away);
+            n++;
+        }
+        if (VisualModules.applyHandPose(pose, hand)) n++;
         if (aurora$shieldSize(pose, hand, stack)) n++;
         aurora$pushed[d] = n;
         ShieldModules.renderTint = ShieldModules.tintFor(player, stack);

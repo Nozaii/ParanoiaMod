@@ -48,8 +48,12 @@ public final class Borderless {
 
     private static void enter(Minecraft mc) {
         if (active) return;
-        // shortcut: 26.3 remplace GLFW par SDL, le sans bordure n'y fait rien tant qu'il n'est pas porté
-        //? if <26.3 {
+        //? if >=26.3 {
+        /*// 26.3 (SDL) : le plein écran vanilla est déjà sans bordure sous Windows quand l'exclusif est coupé
+        mc.options.exclusiveFullscreen().set(false);
+        mc.options.fullscreen().set(true);
+        active = true;
+        *///?} else {
         Window w = mc.getWindow();
         // le plein écran exclusif doit d'abord être quitté, sinon GLFW garde le moniteur
         if (w.isFullscreen()) {
@@ -87,7 +91,9 @@ public final class Borderless {
     private static void exit(Minecraft mc) {
         if (!active) return;
         active = false;
-        //? if <26.3 {
+        //? if >=26.3 {
+        /*mc.options.fullscreen().set(false);
+        *///?} else {
         long h = mc.getWindow().handle();
         GLFW.glfwSetWindowAttrib(h, GLFW.GLFW_DECORATED, GLFW.GLFW_TRUE);
         GLFW.glfwSetWindowAttrib(h, GLFW.GLFW_AUTO_ICONIFY, GLFW.GLFW_TRUE);
