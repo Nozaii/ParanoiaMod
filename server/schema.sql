@@ -77,6 +77,22 @@ CREATE TABLE IF NOT EXISTS pack_views (pack TEXT NOT NULL, user TEXT NOT NULL, P
 CREATE TABLE IF NOT EXISTS pack_downloads (pack TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (pack, user));
 CREATE TABLE IF NOT EXISTS pack_reports (pack TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (pack, user));
 
+-- pack profiles (enabled packs and their order) shared with the community; also created by src/packs.js on first use
+CREATE TABLE IF NOT EXISTS pack_profiles (
+  id TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  author TEXT NOT NULL,
+  name TEXT NOT NULL,
+  packs TEXT NOT NULL,             -- JSON [{ name, id? }] bottom to top
+  created INTEGER NOT NULL,
+  uses INTEGER NOT NULL DEFAULT 0,
+  reports INTEGER NOT NULL DEFAULT 0,
+  hidden INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS pack_profiles_owner ON pack_profiles (owner, created);
+CREATE TABLE IF NOT EXISTS pack_profile_uses (profile TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (profile, user));
+CREATE TABLE IF NOT EXISTS pack_profile_reports (profile TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (profile, user));
+
 -- invitations dans un monde solo hébergé (src/host.js), effacées quand l'hôte ferme son monde
 CREATE TABLE IF NOT EXISTS invites (
   host TEXT NOT NULL,

@@ -13,6 +13,7 @@
  * Discord : définir les secrets DISCORD_CLIENT_ID et DISCORD_CLIENT_SECRET (npx wrangler secret put …).
  */
 
+import { decorate, refreshRoles } from "./discord_roles.js";
 import { json } from "./social.js";
 
 const UUID = /^[0-9a-f]{32}$/;
@@ -192,6 +193,8 @@ export async function discordCallback(req, env) {
     .bind(row.uuid, d.banner ? String(d.banner) : null, d.accent_color == null ? null : Number(d.accent_color),
       d.avatar_decoration_data && d.avatar_decoration_data.asset ? String(d.avatar_decoration_data.asset) : null,
       Number(d.public_flags || 0) | (d.premium_type ? 1 << 30 : 0)).run();
+  // rôles du serveur Discord (bot) : badge et couleur dans le jeu tout de suite après la liaison
+  await refreshRoles(env, row.uuid, String(d.id)).catch(() => {});
   const shown = d.global_name || d.username;
   return page("Compte Discord lié ✓", `Bonjour ${escapeHtml(shown)} ! Tu peux fermer cette page et revenir dans Minecraft.`, true);
 }
@@ -251,5 +254,6 @@ export async function discordInfo(env, uuids) {
       badges: badges(r.flags || 0),
     };
   }
+  await decorate(env, uuids, out).catch(() => {});
   return out;
 }

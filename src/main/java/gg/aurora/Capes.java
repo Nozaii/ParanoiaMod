@@ -280,7 +280,7 @@ public final class Capes {
                     return;
                 }
                 CapeImport.Frames frames = CapeImport.decode(src);
-                Minecraft.getInstance().execute(() -> imported(src, frames));
+                Minecraft.getInstance().execute(() -> imported(src, frames, null));
             } catch (Exception e) {
                 AuroraClient.LOGGER.warn("Cape import failed", e);
                 fail("This file is not a readable PNG or GIF");
@@ -324,7 +324,7 @@ public final class Capes {
         gg.aurora.ui.Toasts.push(gg.aurora.ui.Icons.INFO, "Cape", "Downloading the image…", false);
         fetchImage(link, (frames, err) -> {
             if (frames == null) fail(err);
-            else imported(java.nio.file.Path.of(lastLinkName), frames);
+            else imported(java.nio.file.Path.of(lastLinkName), frames, lastLinkBytes);
         });
     }
 
@@ -429,8 +429,9 @@ public final class Capes {
         Minecraft.getInstance().execute(() -> gg.aurora.ui.Toasts.push(gg.aurora.ui.Icons.INFO, "Cape not imported", why, false));
     }
 
-    private static void imported(java.nio.file.Path src, CapeImport.Frames frames) {
+    private static void imported(java.nio.file.Path src, CapeImport.Frames frames, byte[] linkBytes) {
         String slug = slug(src.getFileName().toString());
+        keepSource(slug, src, linkBytes);
         if (problem(frames.w(), frames.h()) == null) {
             // already in the cape layout: kept as it is (every frame of a GIF)
             long bytes = 4L * frames.w() * frames.h() * frames.argb().size();
@@ -442,6 +443,11 @@ public final class Capes {
             return;
         }
         // any other picture: the player picks the part that goes on the cape
+        crop(slug, frames);
+    }
+
+    /** Opens the framing screen on these frames, then builds and saves the cape under this file name. */
+    private static void crop(String base, CapeImport.Frames frames) {
         Minecraft mc = Minecraft.getInstance();
         mc.setScreen(new gg.aurora.ui.CapeCropScreen(mc.screen, frames, r -> {
             gg.aurora.ui.Toasts.push(gg.aurora.ui.Icons.INFO, "Cape", frames.animated() ? "Building " + frames.argb().size() + " frames…" : "Building the cape…", false);
@@ -451,10 +457,101 @@ public final class Capes {
                             AuroraClient.LOGGER.warn("Cape build failed", err);
                             fail("Could not build the cape");
                         } else {
-                            mc.execute(() -> saveAsync(slug, cape));
+                            mc.execute(() -> saveAsync(base, cape));
                         }
                     });
         }));
+    }
+
+    /** Original pictures of imported capes, kept so the framing can be changed later. */
+    private static java.nio.file.Path sources() {
+        return folder().resolve("sources");
+    }
+
+    private static void keepSource(String slug, java.nio.file.Path src, byte[] linkBytes) {
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                byte[] data = linkBytes != null ? linkBytes : java.nio.file.Files.readAllBytes(src);
+                String ext = data.length > 3 && data[0] == 'G' && data[1] == 'I' && data[2] == 'F' ? ".gif"
+                        : data.length > 3 && (data[0] & 255) == 0xFF && (data[1] & 255) == 0xD8 ? ".jpg" : ".png";
+                java.nio.file.Files.createDirectories(sources());
+                for (String e : new String[]{".gif", ".jpg", ".png"}) java.nio.file.Files.deleteIfExists(sources().resolve(slug + e));
+                java.nio.file.Files.write(sources().resolve(slug + ext), data);
+            } catch (Exception e) {
+                AuroraClient.LOGGER.warn("Cape source not kept: {}", e.toString());
+            }
+        });
+    }
+
+    private static String base(Cape c) {
+        return c.hash().replaceAll("(?i)\\.png$", "");
+    }
+
+    /**
+     * Opens the framing again for an imported cape. Uses the original picture when it was kept; capes imported
+     * before that start from their own front face.
+     */
+    public static void recrop(String id) {
+        Cape c = byId(id);
+        if (c == null || !c.imported()) return;
+        String base = base(c);
+        Thread t = new Thread(() -> {
+            try {
+                CapeImport.Frames frames = null;
+                for (String e : new String[]{".gif", ".png", ".jpg"}) {
+                    java.nio.file.Path p = sources().resolve(base + e);
+                    if (java.nio.file.Files.isRegularFile(p)) {
+                        frames = CapeImport.decode(p);
+                        break;
+                    }
+                }
+                if (frames == null) frames = ownFace(c);
+                CapeImport.Frames f = frames;
+                Minecraft.getInstance().execute(() -> crop(base, f));
+            } catch (Exception e) {
+                AuroraClient.LOGGER.warn("Cape recrop failed", e);
+                fail("The picture of this cape could not be read");
+            }
+        }, "Paranoia cape recrop");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Front face of a saved cape (every frame), for capes whose original picture was not kept. */
+    private static CapeImport.Frames ownFace(Cape c) throws java.io.IOException {
+        try (var in = java.nio.file.Files.newInputStream(folder().resolve(c.hash())); NativeImage img = NativeImage.read(in)) {
+            int w = img.getWidth();
+            int[] delays = CapeImport.readDelays(folder(), c.hash());
+            if (delays == null || img.getHeight() != w / 2 * delays.length) delays = new int[]{100};
+            return CapeImport.faces(img.getPixels(), w, delays);
+        }
+    }
+
+    /** Deletes an imported cape: its file, its frame times and its kept picture. Takes it off if it was worn. */
+    public static void delete(String id) {
+        Cape c = byId(id);
+        if (c == null || !c.imported()) return;
+        String base = base(c);
+        try {
+            java.nio.file.Files.deleteIfExists(folder().resolve(c.hash()));
+            java.nio.file.Files.deleteIfExists(folder().resolve(base + ".anim"));
+            for (String e : new String[]{".gif", ".jpg", ".png"}) java.nio.file.Files.deleteIfExists(sources().resolve(base + e));
+        } catch (java.io.IOException e) {
+            AuroraClient.LOGGER.warn("Cape delete failed", e);
+            gg.aurora.ui.Toasts.push(gg.aurora.ui.Icons.INFO, "Cape not deleted", "The file is in use or protected", false);
+            return;
+        }
+        Anim old = ANIMS.remove(id);
+        if (old != null) old.close();
+        Minecraft.getInstance().getTextureManager().release(c.texture());
+        LOADED_IMPORTS.remove(id);
+        LOADED_IMPORTS.remove(id + "#tried");
+        ASSETS.remove(id);
+        SIZES.remove(id);
+        scanImported();
+        if (id.equals(Settings.cape)) Settings.cape = "";
+        Config.save();
+        gg.aurora.ui.Toasts.push(gg.aurora.ui.Icons.TRASH, "Cape deleted", c.name(), false);
     }
 
     private static void saveAsync(String slug, CapeImport.Frames cape) {
@@ -470,7 +567,7 @@ public final class Capes {
                 gg.aurora.ui.Toasts.push(gg.aurora.ui.Icons.INFO, "Cape not imported", "Could not write the file", false);
                 return;
             }
-            String id = IMPORTED_PREFIX + slug;
+            String id = IMPORTED_PREFIX + slug(slug + ".png");
             LOADED_IMPORTS.remove(id);
             LOADED_IMPORTS.remove(id + "#tried");
             ASSETS.remove(id);

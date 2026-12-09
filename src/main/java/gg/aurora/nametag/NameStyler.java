@@ -68,13 +68,32 @@ public final class NameStyler {
         NametagStyle style = styleFor(id);
         boolean showLogo = Settings.showLogos && hasMod(id) && (style == null || style.logo());
         boolean star = Settings.friendStar && gg.aurora.Friends.isFriend(id);
-        if (style == null && !showLogo && !star) return original;
+        gg.aurora.DiscordRanks.Rank rank = gg.aurora.DiscordRanks.of(id);
+        if (style == null && !showLogo && !star && rank == null) return original;
 
         MutableComponent out = Component.empty();
         if (star) out.append(Component.literal("★ ").withStyle(Style.EMPTY.withColor(0xF5B54A)));
         if (showLogo) out.append(logo());
+        if (rank != null) out.append(rankBadge(rank));
         if (style == null) {
-            out.append(original);
+            if (rank == null || rank.color() < 0) {
+                out.append(original);
+                return out;
+            }
+            // no gradient of their own: the name takes the color of their Discord rank
+            boolean[] found = {false};
+            original.visit((st, text) -> {
+                int i = found[0] ? -1 : text.indexOf(name);
+                if (i < 0) {
+                    out.append(Component.literal(text).withStyle(st));
+                } else {
+                    if (i > 0) out.append(Component.literal(text.substring(0, i)).withStyle(st));
+                    out.append(Component.literal(name).withStyle(st.withColor(rank.color())));
+                    if (i + name.length() < text.length()) out.append(Component.literal(text.substring(i + name.length())).withStyle(st));
+                    found[0] = true;
+                }
+                return Optional.empty();
+            }, Style.EMPTY);
             return out;
         }
         float t = time();
@@ -93,6 +112,13 @@ public final class NameStyler {
         }, Style.EMPTY);
         if (!done[0]) return original; // pseudo introuvable (nom modifié par le serveur) : on ne touche à rien
         return out;
+    }
+
+    /** Badge du rang Discord : losange (boost) ou point, puis le nom du rôle, dans sa couleur. */
+    public static MutableComponent rankBadge(gg.aurora.DiscordRanks.Rank rank) {
+        int c = rank.color() < 0 ? 0xF47FFF : rank.color();
+        String mark = rank.booster() ? "\u2666 " : "\u25CF ";
+        return Component.literal(mark + rank.label() + " ").withStyle(Style.EMPTY.withColor(c));
     }
 
     /** Texte coloré lettre par lettre selon le style, à l'instant t. */

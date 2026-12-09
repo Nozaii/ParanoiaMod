@@ -39,6 +39,9 @@ public class ItemPacksScreen extends SubScreen {
 
     private boolean byPack, community, newest, publishing;
     private boolean communityAsked;
+    /** « Profiles » view: saved sets of enabled packs, and the ones shared by players. */
+    private boolean profilesView, sharedProfiles, sharedAsked, naming;
+    private String nameInput = "";
     private int mode;          // index dans ItemPacks.MODES, MODES.size() = objets seuls
     private int packIndex;
     private String search = "";
@@ -162,19 +165,21 @@ public class ItemPacksScreen extends SubScreen {
 
         // en-tête : titre + bascule de vue
         Draw.text(g, "Textures per item", wx + 8 + Draw.width("Back", 1f) + 36, wy + 11, 1.05f, Draw.withAlpha(Theme.TEXT, a));
-        String[] views = {"By item", "By pack", "Community"};
+        String[] views = {"By item", "By pack", "Profiles", "Community"};
         float vx = wx + ww - 8;
         for (int i = views.length - 1; i >= 0; i--) {
             float w = Draw.width(views[i], 0.8f) + 14;
             vx -= w;
-            boolean on = i == (community ? 2 : byPack ? 1 : 0), hv = inside(mx, my, vx, wy + 9, w, 14);
+            boolean on = i == (community ? 3 : profilesView ? 2 : byPack ? 1 : 0), hv = inside(mx, my, vx, wy + 9, w, 14);
             pointer |= hv && !on;
             Draw.rrect(g, vx, wy + 9, w, 14, 7, Draw.withAlpha(on ? Theme.accent() : hv ? Theme.ROW_HOVER : Theme.ROW, a));
             Draw.centered(g, views[i], vx + w / 2, wy + 12.5f, 0.8f, Draw.withAlpha(on ? 0xFFFFFF : Theme.TEXT_DIM, a));
-            boolean pk = i == 1, cm = i == 2;
+            boolean pk = i == 1, pf = i == 2, cm = i == 3;
             hits.add(new Hit(vx, wy + 9, w, 14, () -> {
                 byPack = pk;
+                profilesView = pf;
                 community = cm;
+                naming = false;
                 publishing = false;
                 scroll = 0;
                 sideScroll = 0;
@@ -188,9 +193,10 @@ public class ItemPacksScreen extends SubScreen {
         sidebar(g, mx, my, a, map, left, top, sideW, bottom);
         float gx = left + sideW + 10, gw = wx + ww - 8 - gx;
         if (community) communityView(g, mx, my, a, gx, top, gw, bottom);
+        else if (profilesView) profilesView(g, mx, my, a, gx, top, gw, bottom);
         else if (byPack) packView(g, mx, my, a, map, gx, top, gw, bottom);
         else itemView(g, mx, my, a, map, gx, top, gw, bottom);
-        if (picking != null && !byPack && !community) picker(g, mx, my, a, map, gx, top, gw, bottom);
+        if (picking != null && !byPack && !community && !profilesView) picker(g, mx, my, a, map, gx, top, gw, bottom);
     }
 
     private void sidebar(GuiGraphics g, int mx, int my, float a, Map<String, String> map, float x, float y, float w, float bottom) {
@@ -563,6 +569,161 @@ public class ItemPacksScreen extends SubScreen {
         g.disableScissor();
     }
 
+    // ===================================================================== profils de packs
+
+    private void profilesView(GuiGraphics g, int mx, int my, float a, float x, float y, float w, float bottom) {
+        Draw.text(g, "Pack profiles", x, y + 2, 1f, Draw.withAlpha(Theme.TEXT, a));
+        Draw.text(g, sharedProfiles ? "Profiles shared by players" : "Enabled packs and their order, one click to switch", x, y + 13, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, a));
+        float bx = x + w - 100;
+        for (int i = 0; i < 2; i++) {
+            boolean sh = i == 1;
+            chip(g, mx, my, a, sh ? "Shared" : "Mine", bx + i * 52, y + 2, 48, sharedProfiles == sh, () -> {
+                if (sharedProfiles == sh) return;
+                sharedProfiles = sh;
+                naming = false;
+                scroll = 0;
+                click(1.05f);
+            });
+        }
+        float gy = y + 26, gh = bottom - gy - 4;
+        if (sharedProfiles) {
+            sharedProfiles(g, mx, my, a, x, gy, w, gh);
+            return;
+        }
+        // save the current packs: a name field, Enter or « Save » keeps it
+        float fw = w - 58;
+        boolean fh = inside(mx, my, x, gy, fw, 16);
+        pointer |= fh;
+        Draw.rrect(g, x, gy, fw, 16, 5, Draw.withAlpha(naming ? Theme.ROW_HOVER : Theme.ROW, 0.9f * a));
+        String shown = naming || !nameInput.isEmpty() ? nameInput : "Name for the packs enabled now";
+        Draw.text(g, fit(shown, 0.8f, fw - 14), x + 7, gy + 4.5f, 0.8f, Draw.withAlpha(naming || !nameInput.isEmpty() ? Theme.TEXT : Theme.TEXT_MUTED, a));
+        if (naming && (System.currentTimeMillis() / 530) % 2 == 0)
+            Draw.rect(g, x + 7.5f + Draw.width(nameInput, 0.8f), gy + 3.5f, 0.8f, 9, Draw.withAlpha(0xFFFFFF, a));
+        hits.add(new Hit(x, gy, fw, 16, () -> naming = true, null));
+        chip(g, mx, my, a, "Save", x + w - 52, gy + 1, 52, false, this::saveProfile);
+        float ly = gy + 22, lh = gh - 22, rh = 30;
+        var list = gg.aurora.PackProfiles.all();
+        if (list.isEmpty()) {
+            Draw.centered(g, "No profile yet: enable packs in the vanilla screen, then save them here", x + w / 2, ly + lh / 2 - 6, 0.8f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            return;
+        }
+        scroll = Math.max(0, Math.min(Math.max(0, list.size() * (rh + 3) - lh), scroll));
+        g.enableScissor((int) x - 2, (int) ly, (int) (x + w + 2), (int) (ly + lh));
+        for (int i = 0; i < list.size(); i++) {
+            float ry = ly + i * (rh + 3) - scroll;
+            if (ry + rh < ly || ry > ly + lh) continue;
+            var p = list.get(i);
+            boolean active = gg.aurora.PackProfiles.isActive(p);
+            Draw.rrect(g, x, ry, w, rh, 5, Draw.withAlpha(Theme.ROW, 0.9f * a));
+            if (active) Draw.rrect(g, x, ry + 6, 2, rh - 12, 1, Draw.withAlpha(Theme.accent(), a));
+            Draw.text(g, fit(p.name(), 0.85f, w - 190), x + 8, ry + 5, 0.85f, Draw.withAlpha(Theme.TEXT, a));
+            Draw.text(g, fit(packList(p.packs()), 0.68f, w - 190), x + 8, ry + 17, 0.68f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            float cx = x + w - 6;
+            cx -= 52;
+            chip(g, mx, my, a, active ? "Active" : "Apply", cx, ry + 8, 52, active, () -> {
+                if (active) return;
+                click(1.05f);
+                gg.aurora.PackProfiles.apply(p.packs());
+            });
+            cx -= 52;
+            chip(g, mx, my, a, "Share", cx, ry + 8, 48, false, () -> confirmShare(p));
+            cx -= 48;
+            chip(g, mx, my, a, "Delete", cx, ry + 8, 44, false, () -> {
+                click(0.85f);
+                gg.aurora.PackProfiles.delete(p);
+            });
+        }
+        g.disableScissor();
+    }
+
+    private void saveProfile() {
+        click(1.05f);
+        gg.aurora.PackProfiles.saveCurrent(nameInput);
+        nameInput = "";
+        naming = false;
+    }
+
+    private static String packList(List<String> ids) {
+        List<String> names = new ArrayList<>();
+        for (String id : ids) {
+            if (id.equals("vanilla") || id.equals("fabric") || id.startsWith("fabric-")) continue;
+            names.add(shortName(id.startsWith("file/") ? id.substring(5) : id));
+        }
+        // the top of the list wins: shown first
+        java.util.Collections.reverse(names);
+        return names.isEmpty() ? "Default textures" : names.size() + (names.size() == 1 ? " pack · " : " packs · ") + String.join(", ", names);
+    }
+
+    private void confirmShare(gg.aurora.PackProfiles.Profile p) {
+        var title = net.minecraft.network.chat.Component.literal("Share « " + p.name() + " »?");
+        var body = net.minecraft.network.chat.Component.literal("Every Paranoia player will see this list of packs with your Minecraft name. "
+                + "Packs that are in Community download by themselves for them; the others they need already.");
+        minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+            minecraft.setScreen(host());
+            if (!ok) return;
+            if (gg.aurora.CommunityPacks.list.isEmpty()) gg.aurora.CommunityPacks.refresh(false);
+            gg.aurora.PackProfiles.publish(p, () -> {
+                sharedProfiles = true;
+                gg.aurora.PackProfiles.refresh(true);
+            });
+        }, title, body));
+    }
+
+    private void sharedProfiles(GuiGraphics g, int mx, int my, float a, float x, float gy, float w, float gh) {
+        if (!sharedAsked) {
+            sharedAsked = true;
+            gg.aurora.PackProfiles.refresh(false);
+        }
+        var list = gg.aurora.PackProfiles.shared;
+        String state = gg.aurora.PackProfiles.error;
+        if (state == null && list.isEmpty()) state = gg.aurora.PackProfiles.loading ? "Loading profiles…" : "No shared profile yet. Share one from « Mine ».";
+        if (state != null && list.isEmpty()) {
+            Draw.centered(g, state, x + w / 2, gy + gh / 2 - 6, 0.85f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            return;
+        }
+        float rh = 34;
+        scroll = Math.max(0, Math.min(Math.max(0, list.size() * (rh + 3) - gh), scroll));
+        g.enableScissor((int) x - 2, (int) gy, (int) (x + w + 2), (int) (gy + gh));
+        for (int i = 0; i < list.size(); i++) {
+            float ry = gy + i * (rh + 3) - scroll;
+            if (ry + rh < gy || ry > gy + gh) continue;
+            var s = list.get(i);
+            Draw.rrect(g, x, ry, w, rh, 5, Draw.withAlpha(Theme.ROW, 0.9f * a));
+            Draw.text(g, fit(s.name, 0.85f, w - 130), x + 8, ry + 5, 0.85f, Draw.withAlpha(Theme.TEXT, a));
+            List<String> ids = new ArrayList<>();
+            int online = 0;
+            for (String[] p : s.packs) {
+                ids.add(p[0]);
+                if (p[1] != null) online++;
+            }
+            Draw.text(g, fit("by " + s.author + " · " + packList(ids), 0.68f, w - 130), x + 8, ry + 16, 0.68f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            Draw.text(g, count(s.uses) + " uses · " + online + " in Community", x + 8, ry + 25, 0.62f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            chip(g, mx, my, a, "Use", x + w - 58, ry + 10, 52, false, () -> {
+                click(1.05f);
+                gg.aurora.PackProfiles.use(s, this::reloadPacks);
+            });
+            String small = s.mine ? "Delete" : "Report";
+            float sw = Draw.width(small, 0.62f) + 2, sx = x + w - 66 - sw;
+            boolean sh = inside(mx, my, sx, ry + 13, sw, 9) && my >= gy && my < gy + gh;
+            pointer |= sh;
+            Draw.text(g, small, sx, ry + 14, 0.62f, Draw.withAlpha(sh ? Theme.TEXT : Theme.TEXT_MUTED, a));
+            hits.add(new Hit(sx, ry + 13, sw, 9, () -> {
+                if (s.mine) gg.aurora.PackProfiles.delete(s, () -> gg.aurora.PackProfiles.refresh(newest));
+                else gg.aurora.PackProfiles.report(s);
+            }, null));
+            String keep = "Save";
+            float kw = Draw.width(keep, 0.62f) + 2, kx = sx - kw - 8;
+            boolean kh = inside(mx, my, kx, ry + 13, kw, 9) && my >= gy && my < gy + gh;
+            pointer |= kh;
+            Draw.text(g, keep, kx, ry + 14, 0.62f, Draw.withAlpha(kh ? Theme.TEXT : Theme.TEXT_MUTED, a));
+            hits.add(new Hit(kx, ry + 13, kw, 9, () -> {
+                gg.aurora.PackProfiles.keep(s);
+                Toasts.push(Icons.CHECK, "Pack profile saved", s.name + " (in « Mine », not enabled)", false);
+            }, null));
+        }
+        g.disableScissor();
+    }
+
     private void confirmAction(gg.aurora.CommunityPacks.Entry e) {
         var title = net.minecraft.network.chat.Component.literal((e.mine ? "Delete « " : "Report « ") + e.name + " »?");
         var body = net.minecraft.network.chat.Component.literal(e.mine ? "It will disappear for everyone, likes and downloads included."
@@ -701,6 +862,7 @@ public class ItemPacksScreen extends SubScreen {
             if (live && entity(g, key, null, null, null, x, y, s)) return;
             if (isArmor(key) ? mannequin(g, name, r, first, x, y, s, a) : crystal(g, name, r, first, x, y, s, a)) return;
         }
+        if (first != null && r != null && blockFaces(g, key, name, r, x + s / 2, y + s / 2, s * 0.5f, a)) return;
         Identifier tex = r == null || first == null ? null : ItemPacks.previewTexture(name, r, first);
         if (tex == null) {
             g.pose().pushMatrix();
@@ -861,33 +1023,110 @@ public class ItemPacksScreen extends SubScreen {
         int[] i = ItemPacks.info(tex);
         float q = i == null ? 1 : i[0] / 64f;
         int tw = i == null ? 64 : i[0], th = i == null ? 32 : i[1];
-        float[][] faces = {{1, 0.5f, -1, 0.5f, 0, -c, 1f}, {1, 0.5f, 0, 1, -c, -c / 2, 0.62f}, {1, -0.5f, 0, 1, 0, 0, 0.8f}};
-        for (float[] fc : faces) {
-            g.pose().pushMatrix();
-            g.pose().translate(cx + fc[4], cy + fc[5]);
-            g.pose().mul(new org.joml.Matrix3x2f(fc[0], fc[1], fc[2], fc[3], 0, 0));
-            int v = Math.round(255 * fc[6]);
-            Draw.image(g, tex, 0, 0, c, c, tw, th, 8 * q, 8 * q, 8 * q, 8 * q, Draw.withAlpha((v << 16) | (v << 8) | v, a));
-            Draw.image(g, tex, c * 0.2f, c * 0.2f, c * 0.6f, c * 0.6f, tw, th, 40 * q, 8 * q, 8 * q, 8 * q, Draw.withAlpha((v << 16) | (v << 8) | v, a));
+        // each face its own square of the box layout: glass frame (u 0) around the rune core (u 32)
+        float[][] uv = {{8, 0}, {0, 8}, {8, 8}};
+        for (int k = 0; k < 3; k++) {
+            float[] fc = FACES[k];
+            face(g, cx, cy, c, fc);
+            int v = shade(fc, a);
+            Draw.image(g, tex, c * 0.2f, c * 0.2f, c * 0.6f, c * 0.6f, tw, th, (uv[k][0] + 32) * q, uv[k][1] * q, 8 * q, 8 * q, v);
+            Draw.image(g, tex, 0, 0, c, c, tw, th, uv[k][0] * q, uv[k][1] * q, 8 * q, 8 * q, v);
             g.pose().popMatrix();
         }
         return true;
     }
 
+    /** Isometric faces: shear matrix, offset from the centre (in radii) and shading. Top, left, right. */
+    private static final float[][] FACES = {{1, 0.5f, -1, 0.5f, 0, -1, 1f}, {1, 0.5f, 0, 1, -1, -0.5f, 0.62f}, {1, -0.5f, 0, 1, 0, 0, 0.8f}};
+
+    /** Pushes the pose of one cube face; draw in 0..r then pop. */
+    private static void face(GuiGraphics g, float cx, float cy, float r, float[] f) {
+        g.pose().pushMatrix();
+        g.pose().translate(cx + f[4] * r, cy + f[5] * r);
+        g.pose().mul(new org.joml.Matrix3x2f(f[0], f[1], f[2], f[3], 0, 0));
+    }
+
+    private static int shade(float[] f, float a) {
+        int c = Math.round(255 * f[6]);
+        return Draw.withAlpha((c << 16) | (c << 8) | c, a);
+    }
+
+    /** Current frame of a loaded texture: {width, frame height, v offset}. */
+    private static int[] frame(Identifier tex) {
+        int[] i = ItemPacks.info(tex);
+        if (i == null) return new int[]{16, 16, 0, 16};
+        int f = i[2] <= 1 ? 0 : (int) (System.currentTimeMillis() / (50L * i[3]) % i[2]);
+        return new int[]{i[0], i[1], f * i[1], i[1] * i[2]};
+    }
+
+    /** Whole texture (current frame) on a face. */
+    private static void full(GuiGraphics g, Identifier tex, float r, int argb) {
+        int[] f = frame(tex);
+        Draw.image(g, tex, 0, 0, r, r, f[0], f[3], 0, f[2], f[0], f[1], argb);
+    }
+
     /** Isometric cube from one texture: three sheared faces with simple shading. */
     private void cube(GuiGraphics g, Identifier tex, float cx, float cy, float r, float a) {
-        int[] i = ItemPacks.info(tex);
-        int w = i == null ? 1 : i[0], h = i == null ? 1 : i[1], total = i == null ? 1 : i[1] * i[2];
-        int frame = i == null || i[2] <= 1 ? 0 : (int) (System.currentTimeMillis() / (50L * i[3]) % i[2]);
-        float[][] faces = {{1, 0.5f, -1, 0.5f, 0, -r, 1f}, {1, 0.5f, 0, 1, -r, -r / 2, 0.62f}, {1, -0.5f, 0, 1, 0, 0, 0.8f}};
-        for (float[] f : faces) {
-            g.pose().pushMatrix();
-            g.pose().translate(cx + f[4], cy + f[5]);
-            g.pose().mul(new org.joml.Matrix3x2f(f[0], f[1], f[2], f[3], 0, 0));
-            int c = Math.round(255 * f[6]);
-            Draw.image(g, tex, 0, 0, r, r, w, total, 0, frame * h, w, h, Draw.withAlpha((c << 16) | (c << 8) | c, a));
+        cube(g, tex, tex, tex, cx, cy, r, a);
+    }
+
+    private void cube(GuiGraphics g, Identifier top, Identifier left, Identifier right, float cx, float cy, float r, float a) {
+        Identifier[] t = {top, left, right};
+        for (int k = 0; k < 3; k++) {
+            face(g, cx, cy, r, FACES[k]);
+            full(g, t[k], r, shade(FACES[k], a));
             g.pose().popMatrix();
         }
+    }
+
+    /** Pack texture, or the game's own when the pack doesn't have it. */
+    private Identifier tex(String name, PackResources r, String path) {
+        Identifier id = Identifier.withDefaultNamespace(path);
+        Identifier out = ItemPacks.load(name, r, id);
+        return out != null ? out : ItemPacks.load(ItemPacks.VANILLA, pack(ItemPacks.VANILLA), id);
+    }
+
+    /**
+     * Blocks whose faces differ: the charged respawn anchor (glowing top, level 4 side) and the ender chest
+     * (entity texture: lid, latch side with the eye). False if the textures can't be found.
+     */
+    private boolean blockFaces(GuiGraphics g, String key, String name, PackResources r, float cx, float cy, float rad, float a) {
+        if (key.equals("cat:anchor")) {
+            Identifier top = tex(name, r, "textures/block/respawn_anchor_top.png"), side = tex(name, r, "textures/block/respawn_anchor_side4.png");
+            if (top == null || side == null) return false;
+            cube(g, top, side, side, cx, cy, rad, a);
+            return true;
+        }
+        if (!key.equals("cat:ender_chest")) return false;
+        Identifier t = tex(name, r, "textures/entity/chest/ender.png");
+        if (t == null) return false;
+        int[] i = ItemPacks.info(t);
+        int tw = i == null ? 64 : i[0], th = i == null ? 64 : i[1];
+        float q = tw / 64f, c = rad * 0.9f;
+        cy += rad * 0.08f;
+        // chest model is drawn upside down: every part of its texture is flipped vertically
+        for (int k = 0; k < 3; k++) {
+            face(g, cx, cy, c, FACES[k]);
+            int col = shade(FACES[k], a);
+            if (k == 0) {
+                flipped(g, t, 0, 0, c, c, tw, th, 28 * q, 0, 14 * q, 14 * q, col);
+            } else {
+                float u = (k == 1 ? 0 : 42) * q; // left: side, right: front with the eye
+                flipped(g, t, 0, 0, c, c / 3f, tw, th, u, 14 * q, 14 * q, 5 * q, col);
+                flipped(g, t, 0, c / 3f, c, c * 2 / 3f, tw, th, u, 33 * q, 14 * q, 10 * q, col);
+                if (k == 2) flipped(g, t, c * 6 / 14f, c * 2 / 15f, c * 2 / 14f, c * 4 / 15f, tw, th, 1 * q, 1 * q, 2 * q, 4 * q, col);
+            }
+            g.pose().popMatrix();
+        }
+        return true;
+    }
+
+    private static void flipped(GuiGraphics g, Identifier tex, float x, float y, float w, float h, int tw, int th, float u, float v, float uw, float vh, int argb) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y + h);
+        g.pose().scale(1, -1);
+        Draw.image(g, tex, 0, 0, w, h, tw, th, u, v, uw, vh, argb);
+        g.pose().popMatrix();
     }
 
     /** Applies the current choices now (same reload as the vanilla pack screen). */
@@ -904,6 +1143,7 @@ public class ItemPacksScreen extends SubScreen {
     @Override
     protected boolean clickPage(double mx, double my) {
         searchFocus = false;
+        naming = false;
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (mx >= h.x() && mx < h.x() + h.w() && my >= h.y() && my < h.y() + h.h() && h.left() != null) {
@@ -944,6 +1184,10 @@ public class ItemPacksScreen extends SubScreen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (naming) {
+            if (event.isAllowedChatCharacter() && nameInput.length() < 40) nameInput += event.codepointAsString();
+            return true;
+        }
         if (!searchFocus) return super.charTyped(event);
         search += event.codepointAsString();
         scroll = 0;
@@ -954,6 +1198,12 @@ public class ItemPacksScreen extends SubScreen {
     public boolean keyPressed(KeyEvent event) {
         if (event.key() == GLFW.GLFW_KEY_ESCAPE && picking != null) {
             picking = null;
+            return true;
+        }
+        if (naming) {
+            if (event.key() == GLFW.GLFW_KEY_BACKSPACE && !nameInput.isEmpty()) nameInput = nameInput.substring(0, nameInput.length() - 1);
+            else if (event.key() == GLFW.GLFW_KEY_ENTER) saveProfile();
+            else if (event.key() == GLFW.GLFW_KEY_ESCAPE) naming = false;
             return true;
         }
         if (searchFocus) {

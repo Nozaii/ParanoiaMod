@@ -11,6 +11,12 @@ import { json } from "./social.js";
  *   GET  /v2/cape/:uuid/face      that GIF, as sent: the player who sees the cape builds it (full frame rate)
  *   POST /v2/cape/:uuid/report    hidden after REPORT_LIMIT different accounts report it
  *
+ * Imported shields (front of the plate, 12:22, built into the shield texture by the player who sees it):
+ *   POST /v2/shield               PNG or GIF as body, up to 1 MB
+ *   POST /v2/shield/delete        removes it
+ *   GET  /v2/shield/:uuid         the image, as sent
+ *   POST /v2/shield/:uuid/report  hidden after REPORT_LIMIT different accounts report it
+ *
  * Pictures in private messages (kept 7 days, readable only by the sender and the friend it was sent to):
  *   POST /v2/media                PNG as body, header x-to: friend uuid  ->  { id }
  *   GET  /v2/media/:id            the PNG
@@ -132,6 +138,44 @@ async function capeReport(env, user, uuid) {
   return json({ ok: true });
 }
 
+const SHIELD_MAX = 1024 * 1024;
+
+async function shieldUpload(req, env, user) {
+  if (Number(req.headers.get("content-length") || 0) > SHIELD_MAX) return fail("too_big", "Shields are limited to 1 MB", 413);
+  const day = Math.floor(Date.now() / 86400000);
+  if (!(await allow(env, `shieldup:${user.uuid}:${day}`, CAPE_UPLOADS_PER_DAY, 90000))) return fail("limit", "Too many shield uploads today", 429);
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  if (bytes.length > SHIELD_MAX) return fail("too_big", "Shields are limited to 1 MB", 413);
+  const png = pngSize(bytes);
+  const size = png || gifSize(bytes);
+  // the front of the plate: 12:22, 12 to 256 wide
+  if (!size || size.w < 12 || size.w > 256 || Math.abs(size.h - (size.w * 22) / 12) > Math.max(2, size.w * 0.1)) return fail("bad_shield", "This is not a shield front");
+  const hash = await sha(bytes);
+  await env.PROFILES.put(`shield:${user.uuid}`, bytes, { metadata: { hash, type: png ? "png" : "gif", at: Date.now() } });
+  await env.PROFILES.delete(`shieldreports:${user.uuid}`);
+  return json({ ok: true, hash });
+}
+
+async function shieldGet(env, uuid) {
+  if (!UUID.test(uuid)) return fail("bad_request", "Invalid player");
+  const reports = await env.PROFILES.get(`shieldreports:${uuid}`, "json");
+  if (Array.isArray(reports) && reports.length >= REPORT_LIMIT) return fail("hidden", "This shield was reported", 404);
+  const { value, metadata } = await env.PROFILES.getWithMetadata(`shield:${uuid}`, "arrayBuffer");
+  if (!value || !metadata) return fail("not_found", "No shield", 404);
+  const ct = metadata.type === "gif" ? "image/gif" : "image/png";
+  return new Response(value, { headers: { "content-type": ct, "cache-control": "no-store", "x-shield-hash": metadata.hash || "" } });
+}
+
+async function report(env, user, key, uuid) {
+  if (!UUID.test(uuid) || uuid === user.uuid) return fail("bad_request", "Invalid player");
+  const list = (await env.PROFILES.get(key, "json")) || [];
+  if (!list.includes(user.uuid)) {
+    list.push(user.uuid);
+    await env.PROFILES.put(key, JSON.stringify(list.slice(0, 20)));
+  }
+  return json({ ok: true });
+}
+
 async function mediaUpload(req, env, user) {
   const to = String(req.headers.get("x-to") || "").toLowerCase().replace(/-/g, "");
   if (!UUID.test(to)) return fail("bad_request", "Invalid friend");
@@ -211,6 +255,16 @@ export async function media(request, env, user, pathname) {
     await env.PROFILES.delete(`cape:${user.uuid}`);
     await env.PROFILES.delete(`capeface:${user.uuid}`);
     return json({ ok: true });
+  }
+  if (m === "POST" && pathname === "/v2/shield") return shieldUpload(request, env, user);
+  if (m === "POST" && pathname === "/v2/shield/delete") {
+    await env.PROFILES.delete(`shield:${user.uuid}`);
+    return json({ ok: true });
+  }
+  const sh = pathname.match(/^\/v2\/shield\/([0-9a-f]{32})(\/report)?$/);
+  if (sh) {
+    if (m === "GET" && !sh[2]) return shieldGet(env, sh[1]);
+    if (m === "POST" && sh[2]) return report(env, user, `shieldreports:${sh[1]}`, sh[1]);
   }
   if (m === "POST" && pathname === "/v2/media") return mediaUpload(request, env, user);
   if (m === "GET" && pathname === "/v2/gif/search") return gifSearch(request, env, user);

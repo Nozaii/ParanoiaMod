@@ -30,7 +30,7 @@ public final class WorldModules {
     }
 
     // ===================================================== Taille des objets au sol
-    public static final Module ITEM_SIZE = Modules.register(new Module("item_size", "Item Size (ground)", Category.VISUALS, Icons.TOTEM, false))
+    public static final Module ITEM_SIZE = Modules.register(new Module("item_size", "Item Size", Category.VISUALS, Icons.TOTEM, false))
             .withSettings(WorldModules::itemSizeRows);
 
     private static final String CUSTOM = "item:";
@@ -39,6 +39,17 @@ public final class WorldModules {
     private static List<gg.aurora.ui.Rows.Row> itemSizeRows() {
         var m = WorldModules.ITEM_SIZE;
         List<gg.aurora.ui.Rows.Row> rows = new java.util.ArrayList<>(List.of(
+                scaleRow(m, "Width (X)", "sx"),
+                scaleRow(m, "Height (Y)", "sy"),
+                scaleRow(m, "Depth (Z)", "sz"),
+                new Rows.Slider("Lift", "Height above the ground", -0.5, 1, 0.05, () -> m.opt("lift", 0), v -> m.set("lift", v),
+                        v -> String.format(Locale.ROOT, "%+.2f", v)),
+                new Rows.Slider("Spin speed", "0 = items stand still", 0, 3, 0.05, () -> m.opt("spin", 1), v -> m.set("spin", v), WorldModules::pct),
+                new Rows.Slider("Rotation", "Fixed turn added to every item", 0, 360, 5, () -> m.opt("yaw", 0), v -> m.set("yaw", v),
+                        v -> Math.round(v) + "°"),
+                new Rows.Slider("Tilt", "Leans items forward", -90, 90, 5, () -> m.opt("tilt", 0), v -> m.set("tilt", v),
+                        v -> Math.round(v) + "°"),
+                new Rows.Toggle("Bobbing", "Items float up and down", () -> m.flag("bob", true), v -> m.set("bob", v)),
                 scaleRow(m, "All items", "all"),
                 scaleRow(m, "Swords", "sword"),
                 scaleRow(m, "Golden apples", "gapple"),
@@ -77,6 +88,24 @@ public final class WorldModules {
         else if (st.is(Items.ENDER_PEARL)) s *= WorldModules.ITEM_SIZE.opt("pearl", 1);
         else if (net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(st.getItem()).getPath().endsWith("_sword")) s *= WorldModules.ITEM_SIZE.opt("sword", 1);
         return (float) s;
+    }
+
+    /** Per-axis stretch {x, y, z} of ground items (1 when the module is off). */
+    public static float[] groundAxes() {
+        var m = WorldModules.ITEM_SIZE;
+        if (!m.enabled) return new float[]{1, 1, 1};
+        return new float[]{(float) m.opt("sx", 1), (float) m.opt("sy", 1), (float) m.opt("sz", 1)};
+    }
+
+    /** Extra height of ground items, in blocks. */
+    public static float groundLift() {
+        return WorldModules.ITEM_SIZE.enabled ? (float) WorldModules.ITEM_SIZE.opt("lift", 0) : 0f;
+    }
+
+    /** Spin, rotation, tilt or bobbing changed from vanilla? */
+    public static boolean groundMotion() {
+        var m = WorldModules.ITEM_SIZE;
+        return m.enabled && (m.opt("spin", 1) != 1 || m.opt("yaw", 0) != 0 || m.opt("tilt", 0) != 0 || !m.flag("bob", true));
     }
 
     // ===================================================== Item Physic

@@ -139,7 +139,8 @@ public final class NametagSync {
         body.addProperty("pet", Settings.pet.equals("mini_skin") && !Settings.petSkin.isBlank()
                 ? "skin_" + Settings.petSkin.toLowerCase(java.util.Locale.ROOT) : Settings.pet);
         body.addProperty("back", Settings.back);
-        body.addProperty("shield", Settings.shieldDesign);
+        // imported shields go through the server as « u_… », like the capes
+        body.addProperty("shield", gg.aurora.Shields.isImported(Settings.shieldDesign) ? gg.aurora.Media.sharedShieldCode(Settings.shieldDesign) : Settings.shieldDesign);
         body.addProperty("trail", gg.aurora.module.ClientModules.trailCode());
         if (Settings.pet.equals("mini_skin")) {
             JsonObject m = new JsonObject();
@@ -215,6 +216,7 @@ public final class NametagSync {
                             JsonObject o = profiles.getAsJsonObject(key);
                             NametagStyle st = o.has("style") ? NametagStyle.fromJson(o.getAsJsonObject("style")) : null;
                             String discord = o.has("discord") && o.get("discord").isJsonObject() ? str(o.getAsJsonObject("discord"), "name") : "";
+                            gg.aurora.DiscordRanks.put(id, o.has("discord") && o.get("discord").isJsonObject() ? o.getAsJsonObject("discord") : null);
                             p = new Profile(st, str(o, "cape"), str(o, "wings"), str(o, "aura"), str(o, "halo"), str(o, "pet"),
                                     str(o, "shield"), str(o, "trail"), discord, str(o, "back"),
                                     Mini.from(o.has("mini") && o.get("mini").isJsonObject() ? o.getAsJsonObject("mini") : null));

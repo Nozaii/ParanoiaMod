@@ -74,6 +74,9 @@ public class WardrobeScreen extends SubScreen {
     private float scrollTarget;
     private String query = "";
     private boolean searchFocused;
+    /** Hex code being typed for the selected nametag color, or null. */
+    private String hexDraft;
+    private final float[] hexRect = new float[4];
     private final Spring searchOpen = Motion.slide(0);
     private final Spring catSlide = Motion.slide(0);
 
@@ -95,12 +98,19 @@ public class WardrobeScreen extends SubScreen {
     private final Spring filterSlide = Motion.slide(0);
     private final List<float[]> filterRects = new ArrayList<>();
     private final List<String> cardIds = new ArrayList<>();
+    /** Buttons on imported cape cards: {x, y, w, h}, and "crop:" or "del:" + cape id. */
+    private final List<float[]> capeActRects = new ArrayList<>();
+    private final List<String> capeActIds = new ArrayList<>();
+    /** Imported cape whose bin was clicked once: a second click within 3 s deletes it. */
+    private String confirmDelete;
+    private long confirmAt;
     private float toastAt = -10;
     private String toast;
 
     public WardrobeScreen(net.minecraft.client.gui.screens.Screen parent) {
         super(parent, "Wardrobe");
         Capes.scanImported();
+        gg.aurora.Shields.scan();
         nameRows = new RowPanel(() -> dt, new RowPanel.Callbacks() {
             public void pointer() {
                 pointer = true;
@@ -449,7 +459,7 @@ public class WardrobeScreen extends SubScreen {
         // header, from the right: Import (capes), search; title and count take what is left
         float right = x + w - 4, hy = y + 4, bh = 14;
         importRect[2] = 0;
-        if (capes) {
+        if (capes || cosType() == Cosmetics.Type.SHIELD) {
             float iw = Draw.width("Import", 0.8f) + 22;
             float ix = right - iw;
             boolean ih = inside(mx, my, ix, hy, iw, bh);
@@ -539,6 +549,9 @@ public class WardrobeScreen extends SubScreen {
 
         cardRects.clear();
         cardIds.clear();
+        capeActRects.clear();
+        capeActIds.clear();
+        if (confirmDelete != null && System.currentTimeMillis() - confirmAt > 3000) confirmDelete = null;
         g.enableScissor((int) gx - 3, (int) gy - 2, (int) Math.ceil(gx + gw + 3), (int) Math.ceil(gy + gh));
         for (int i = 0; i < ids.size(); i++) {
             String id = ids.get(i);
@@ -593,6 +606,23 @@ public class WardrobeScreen extends SubScreen {
             }
         }
         cardEnd(g, cape == null ? "None" : cape.name(), selected, x, y, w, h, a);
+        boolean confirming = id.equals(confirmDelete);
+        if (cape != null && cape.imported() && (hvv > 0.02f || confirming)) {
+            float ba = a * (confirming ? 1 : hvv), bs = 13;
+            capeButton(g, "crop:" + id, Icons.CROP, x + 3, y + 3, bs, false, mx, my, ba);
+            capeButton(g, "del:" + id, Icons.TRASH, x + w - 3 - bs, y + 3, bs, confirming, mx, my, ba);
+        }
+    }
+
+    /** Small round button on an imported cape card (change the framing, delete). */
+    private void capeButton(GuiGraphics g, String action, String icon, float x, float y, float s, boolean danger, int mx, int my, float a) {
+        boolean hv = inside(mx, my, x, y, s, s) && my >= gy && my < gy + gh;
+        pointer |= hv;
+        int bg = danger ? 0xE5252A : hv ? 0x3A3D45 : 0x1C1E23;
+        Draw.rrect(g, x, y, s, s, s / 2, Draw.withAlpha(bg, (danger ? 0.95f : 0.85f) * a));
+        Draw.icon(g, icon, x + s / 2, y + s / 2, s * 0.6f, Draw.withAlpha(0xFFFFFF, a));
+        capeActRects.add(new float[]{x, y, s, s});
+        capeActIds.add(action);
     }
 
     /**
@@ -884,7 +914,23 @@ public class WardrobeScreen extends SubScreen {
         picker.render(g, px + 10, pkY, pw - 20, pkH, a);
         float ib = py + ph - 16;
         Draw.rect(g, px + 10, ib, 14, 14, Draw.withAlpha(cols[stop], a));
-        Draw.text(g, "Color " + (stop + 1) + "  " + picker.hex(), px + 30, ib + 3.5f, 0.85f, Draw.withAlpha(Theme.TEXT, a));
+        String lead = "Color " + (stop + 1) + "  ";
+        Draw.text(g, lead, px + 30, ib + 3.5f, 0.85f, Draw.withAlpha(Theme.TEXT, a));
+        // the code can be typed: click it, type #RRGGBB, Enter
+        String hx = hexDraft != null ? hexDraft : picker.hex();
+        float hxX = px + 30 + Draw.width(lead, 0.85f) - 3, hxW = Math.max(Draw.width("#DDDDDD", 0.85f), Draw.width(hx, 0.85f)) + 6;
+        hexRect[0] = hxX; hexRect[1] = ib; hexRect[2] = hxW; hexRect[3] = 14;
+        boolean hxHv = inside(mx, my, hxX, ib, hxW, 14);
+        if (hxHv) pointer = true;
+        if (hexDraft != null || hxHv) {
+            Draw.glass(g, hxX, ib, hxW, 14, 4, Draw.withAlpha(0x000000, 0.3f * a), Draw.withAlpha(0xFFFFFF, (hexDraft != null ? 0.7f : 0.25f) * a));
+        }
+        boolean bad = hexDraft != null && !hexDraft.isEmpty() && Rows.ColorRow.parseHex(hexDraft) == null;
+        if (hexDraft != null && hexDraft.isEmpty()) Draw.text(g, "#RRGGBB", hxX + 3, ib + 3.5f, 0.85f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        else Draw.text(g, hx, hxX + 3, ib + 3.5f, 0.85f, Draw.withAlpha(bad ? 0xFF8A80 : Theme.TEXT, a));
+        if (hexDraft != null && (System.currentTimeMillis() / 530) % 2 == 0) {
+            Draw.rect(g, hxX + 3.5f + Draw.width(hx, 0.85f), ib + 2.5f, 0.8f, 9, Draw.withAlpha(0xFFFFFF, a));
+        }
         if (inside(mx, my, px + 8, pkY - 2, pw - 16, pkH + 4)) pointer = true;
 
         // ---- centre : préréglages, couleurs, réglages
@@ -1093,6 +1139,7 @@ public class WardrobeScreen extends SubScreen {
 
     @Override
     protected boolean clickPage(double mx, double my) {
+        if (category != 1 || tab != 0) hexDraft = null;
         if (backRect[2] > 0 && inside(mx, my, backRect[0], backRect[1], backRect[2], backRect[3])) {
             leave();
             return true;
@@ -1160,6 +1207,11 @@ public class WardrobeScreen extends SubScreen {
             Capes.importDialog();
             return true;
         }
+        if (cosType() == Cosmetics.Type.SHIELD && importRect[2] > 0 && inside(mx, my, importRect[0], importRect[1], importRect[2], importRect[3])) {
+            click(1.05f);
+            gg.aurora.Shields.importDialog();
+            return true;
+        }
         for (int i = 0; i < filterRects.size(); i++) {
             float[] r = filterRects.get(i);
             if (inside(mx, my, r[0], r[1], r[2], r[3])) {
@@ -1178,6 +1230,26 @@ public class WardrobeScreen extends SubScreen {
             return true;
         }
         if (my >= gy && my < gy + gh) {
+            for (int i = 0; i < capeActRects.size(); i++) {
+                float[] r = capeActRects.get(i);
+                if (!inside(mx, my, r[0], r[1], r[2], r[3])) continue;
+                String act = capeActIds.get(i);
+                String id = act.substring(act.indexOf(':') + 1);
+                if (act.startsWith("crop:")) {
+                    click(1.1f);
+                    Capes.recrop(id);
+                } else if (id.equals(confirmDelete)) {
+                    confirmDelete = null;
+                    click(0.8f);
+                    Capes.delete(id);
+                } else {
+                    confirmDelete = id;
+                    confirmAt = System.currentTimeMillis();
+                    click(1.0f);
+                    Toasts.push(Icons.TRASH, "Delete this cape?", "Click the bin again to delete it", false);
+                }
+                return true;
+            }
             for (int i = 0; i < cardRects.size(); i++) {
                 float[] r = cardRects.get(i);
                 if (inside(mx, my, r[0], r[1], r[2], r[3])) {
@@ -1213,6 +1285,12 @@ public class WardrobeScreen extends SubScreen {
     }
 
     private boolean clickNametag(double mx, double my) {
+        if (inside(mx, my, hexRect[0], hexRect[1], hexRect[2], hexRect[3])) {
+            hexDraft = "";
+            click(1.1f);
+            return true;
+        }
+        hexDraft = null;
         if (picker.click(mx, my)) return true;
         for (int i = 0; i < presetRects.size(); i++) {
             float[] r = presetRects.get(i);
@@ -1253,12 +1331,27 @@ public class WardrobeScreen extends SubScreen {
 
     @Override
     public boolean typing() {
-        return searchFocused;
+        return searchFocused || hexDraft != null;
     }
 
     @Override
     public boolean consumesEscape() {
-        return searchFocused;
+        return searchFocused || hexDraft != null;
+    }
+
+    /** Typed hex code: applied to the selected nametag color as soon as it is valid. */
+    private void typeHex(String add) {
+        String v = (hexDraft == null ? "" : hexDraft) + add;
+        if (v.length() > 7) return;
+        hexDraft = v;
+        Integer rgb = Rows.ColorRow.parseHex(v);
+        if (rgb == null) return;
+        int[] cols = colors();
+        if (stop < cols.length) {
+            cols[stop] = rgb;
+            picker.setColor(rgb);
+            setColors(cols);
+        }
     }
 
     @Override
@@ -1296,6 +1389,10 @@ public class WardrobeScreen extends SubScreen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (hexDraft != null) {
+            if (event.isAllowedChatCharacter()) typeHex(event.codepointAsString());
+            return true;
+        }
         if (searchFocused && event.isAllowedChatCharacter() && query.length() < 24) {
             query += event.codepointAsString();
             scrollTarget = 0;
@@ -1306,9 +1403,28 @@ public class WardrobeScreen extends SubScreen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (hexDraft != null) {
+            int k = event.key();
+            if (k == GLFW.GLFW_KEY_BACKSPACE) {
+                if (!hexDraft.isEmpty()) hexDraft = (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0 ? "" : hexDraft.substring(0, hexDraft.length() - 1);
+            } else if (k == GLFW.GLFW_KEY_V && (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) {
+                String clip = minecraft.keyboardHandler.getClipboard();
+                if (clip != null) {
+                    hexDraft = "";
+                    typeHex(clip.replaceAll("\\s", ""));
+                }
+            } else if (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER || k == GLFW.GLFW_KEY_ESCAPE) {
+                hexDraft = null;
+            }
+            return true;
+        }
         // Ctrl+V on the capes page: cape from the copied link (Tenor, or a direct image link)
         if (!searchFocused && tab == 0 && category == 0 && event.key() == GLFW.GLFW_KEY_V && (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) {
             Capes.importLink(minecraft.keyboardHandler.getClipboard());
+            return true;
+        }
+        if (!searchFocused && tab == 0 && cosType() == Cosmetics.Type.SHIELD && event.key() == GLFW.GLFW_KEY_V && (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) {
+            gg.aurora.Shields.importLink(minecraft.keyboardHandler.getClipboard());
             return true;
         }
         if (searchFocused && event.key() == GLFW.GLFW_KEY_BACKSPACE) {

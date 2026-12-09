@@ -51,12 +51,37 @@ public final class ModSwap {
             }
         }
         if (!cmd.isEmpty()) {
-            ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
-            if (cwd != null) pb.directory(cwd.toFile());
-            pb.start();
-            out.append("Game started again\n");
+            try {
+                out.append(relaunch(cmd, cwd, plan.resolveSibling("relaunch.args"))).append('\n');
+            } catch (Exception e) {
+                out.append("Relaunch FAILED: ").append(e).append('\n');
+            }
         }
         Files.writeString(log, out.toString(), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Starts the game again. The launch line (hundreds of classpath entries) easily passes the 32767-character limit
+     * of a Windows command line, so everything after the java executable goes into a Java argument file
+     * ({@code java @file}), read by the JVM at startup and deleted right after (it holds the session token).
+     */
+    private static String relaunch(List<String> cmd, Path cwd, Path argFile) throws Exception {
+        StringBuilder b = new StringBuilder();
+        for (String arg : cmd.subList(1, cmd.size())) {
+            b.append('"').append(arg.replace("\\", "\\\\").replace("\"", "\\\"")).append("\"\n");
+        }
+        Files.writeString(argFile, b.toString(), StandardCharsets.UTF_8);
+        try {
+            ProcessBuilder pb = new ProcessBuilder(cmd.get(0), "@" + argFile.toAbsolutePath())
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            if (cwd != null) pb.directory(cwd.toFile());
+            Process game = pb.start();
+            // the JVM reads the file immediately; a game that dies this early failed to start
+            if (game.waitFor(8, TimeUnit.SECONDS)) return "Game exited right away, code " + game.exitValue();
+            return "Game started again";
+        } finally {
+            Files.deleteIfExists(argFile);
+        }
     }
 
     private static String move(Path from, Path to) throws InterruptedException {

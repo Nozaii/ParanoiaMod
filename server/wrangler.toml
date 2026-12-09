@@ -12,3 +12,11 @@ id = "5694821c6d1d4ecabd6f3de962a956b1"
 binding = "DB"
 database_name = "paranoia-social"
 database_id = "943b5683-9396-4b8d-b34d-43e16f622314"
+
+# Rôles du serveur Discord (src/discord_roles.js) : badge et couleur de pseudo pour les boosters et les rôles listés.
+# Le token du bot reste un secret, jamais ici : npx wrangler secret put DISCORD_BOT_TOKEN
+# Décommenter et remplir (rôles du plus important au moins important) :
+# [vars]
+# DISCORD_GUILD_ID = "000000000000000000"
+# DISCORD_ROLES = '[{"id":"000000000000000000","label":"Staff","color":"#FF5555"},{"id":"000000000000000001","label":"VIP","color":"#FFD34D"}]'
+# DISCORD_BOOSTER_COLOR = "#F47FFF"

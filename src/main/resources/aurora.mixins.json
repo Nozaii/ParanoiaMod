@@ -16,6 +16,7 @@
     "PlayerTabOverlayMixin",
     "ItemEntityRenderStateMixin",
     "MinecraftAccessor",
+    "BossHealthOverlayAccessor",
     "KeyBindsAccessor$All",
     "KeyBindsAccessor$Keys",
     "StuckInBodyLayerMixin",

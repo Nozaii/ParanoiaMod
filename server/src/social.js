@@ -422,7 +422,7 @@ export async function social(request, env, pathname) {
     const res = await pages(request, env, user, pathname);
     if (res) return res;
   }
-  if (pathname.startsWith("/v2/cape") || pathname.startsWith("/v2/media") || pathname.startsWith("/v2/gif")) {
+  if (pathname.startsWith("/v2/cape") || pathname.startsWith("/v2/shield") || pathname.startsWith("/v2/media") || pathname.startsWith("/v2/gif")) {
     const res = await media(request, env, user, pathname);
     if (res) return res;
   }
