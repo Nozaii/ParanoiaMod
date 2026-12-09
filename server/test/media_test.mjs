@@ -137,5 +137,15 @@ for (let i = 0; i < 40; i++) {
 check("limite horaire", limited > 0 && sent <= 30, { limited, sent });
 check("route inconnue -> null", (await media(req("GET", "/v2/cape"), env, A, "/v2/cape")) === null, "");
 
+// ---- boucliers importés (face avant 12:22)
+await expect("bouclier pas au bon format", A, "POST", "/v2/shield", png(64, 64), {}, 400);
+await expect("bouclier envoyé", A, "POST", "/v2/shield", png(96, 176), {}, 200);
+const sr = await expect("bouclier lu", B, "GET", "/v2/shield/" + A.uuid, undefined, {}, 200);
+check("bouclier en PNG", sr.headers.get("content-type") === "image/png", sr.headers.get("content-type"));
+await expect("pas de bouclier", A, "GET", "/v2/shield/" + C.uuid, undefined, {}, 404);
+for (const u of [B, C, D]) await expect("signalement bouclier", u, "POST", "/v2/shield/" + A.uuid + "/report", undefined, {}, 200);
+await expect("bouclier masqué après 3 signalements", B, "GET", "/v2/shield/" + A.uuid, undefined, {}, 404);
+await expect("bouclier supprimé", A, "POST", "/v2/shield/delete", undefined, {}, 200);
+
 console.log(`${ok} réussis, ${bad} échecs`);
 process.exit(bad ? 1 : 0);

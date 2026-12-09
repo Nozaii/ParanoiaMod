@@ -139,7 +139,8 @@ public final class NametagSync {
         body.addProperty("pet", Settings.pet.equals("mini_skin") && !Settings.petSkin.isBlank()
                 ? "skin_" + Settings.petSkin.toLowerCase(java.util.Locale.ROOT) : Settings.pet);
         body.addProperty("back", Settings.back);
-        body.addProperty("shield", Settings.shieldDesign);
+        // imported shields go through the server as « u_… », like the capes
+        body.addProperty("shield", gg.aurora.Shields.isImported(Settings.shieldDesign) ? gg.aurora.Media.sharedShieldCode(Settings.shieldDesign) : Settings.shieldDesign);
         body.addProperty("trail", gg.aurora.module.ClientModules.trailCode());
         if (Settings.pet.equals("mini_skin")) {
             JsonObject m = new JsonObject();

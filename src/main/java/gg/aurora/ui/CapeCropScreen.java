@@ -19,7 +19,8 @@ import java.util.function.Consumer;
  */
 public final class CapeCropScreen extends Screen {
     private static final Identifier PREVIEW = Identifier.fromNamespaceAndPath("aurora", "cape_crop_preview");
-    private static final float RATIO = 10f / 16f;
+    private final float RATIO;
+    private final String heading;
 
     private final Screen parent;
     private final CapeImport.Frames frames;
@@ -38,7 +39,14 @@ public final class CapeCropScreen extends Screen {
 
     /** @param done gets {x, y, w, h} of the crop in source pixels, or is not called on cancel */
     public CapeCropScreen(Screen parent, CapeImport.Frames frames, Consumer<int[]> done) {
-        super(Component.literal("Crop cape"));
+        this(parent, frames, 10f / 16f, "Crop your cape", done);
+    }
+
+    /** Same picker for another shape (width / height of the frame), e.g. the front of a shield. */
+    public CapeCropScreen(Screen parent, CapeImport.Frames frames, float ratio, String heading, Consumer<int[]> done) {
+        super(Component.literal(heading));
+        this.RATIO = ratio;
+        this.heading = heading;
         this.parent = parent;
         this.frames = frames;
         this.done = done;
@@ -72,7 +80,7 @@ public final class CapeCropScreen extends Screen {
         float pw = Math.min(width - 32, 420), ph = Math.min(height - 32, 270);
         float px = (width - pw) / 2, py = (height - ph) / 2;
         Draw.glass(g, px, py, pw, ph, 10, Draw.withAlpha(Theme.PANEL, 0.96f), Draw.withAlpha(0xFFFFFF, 0.08f));
-        Draw.text(g, "Crop your cape", px + 12, py + 10, 1f, Draw.withAlpha(Theme.TEXT, 1f));
+        Draw.text(g, heading, px + 12, py + 10, 1f, Draw.withAlpha(Theme.TEXT, 1f));
         String info = frames.w() + "x" + frames.h() + (frames.animated() ? " · " + frames.argb().size() + " frames" : "") + " · drag to move, scroll to zoom";
         Draw.text(g, info, px + 12, py + 22, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, 1f));
 

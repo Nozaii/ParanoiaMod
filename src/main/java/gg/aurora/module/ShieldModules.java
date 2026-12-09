@@ -60,7 +60,16 @@ public final class ShieldModules {
     public static net.minecraft.resources.Identifier designFor(LivingEntity e, ItemStack stack) {
         if (stack == null || !stack.has(DataComponents.BLOCKS_ATTACKS) || !(e instanceof Player p)) return null;
         var item = gg.aurora.cosmetic.Cosmetics.worn(p, gg.aurora.cosmetic.Cosmetics.Type.SHIELD);
-        return item == null ? null : net.minecraft.resources.Identifier.fromNamespaceAndPath("aurora", "textures/cosmetic/shield_model_" + item.id() + ".png");
+        if (item != null) return modelTexture(item);
+        // shield imported by another player: downloaded from the Paranoia server, per the « imported » setting
+        String code = gg.aurora.cosmetic.Cosmetics.remoteShield(p);
+        return code == null ? null : gg.aurora.Media.remoteShield(p.getUUID(), code);
+    }
+
+    /** Model texture of a shield design: built-in, or imported by this player (null while it loads). */
+    public static net.minecraft.resources.Identifier modelTexture(gg.aurora.cosmetic.Cosmetics.Item item) {
+        if (gg.aurora.Shields.isImported(item.id())) return gg.aurora.Shields.model(item.id());
+        return net.minecraft.resources.Identifier.fromNamespaceAndPath("aurora", "textures/cosmetic/shield_model_" + item.id() + ".png");
     }
 
     /** Teinte du bouclier en cours de rendu (ARGB), -1 = couleur normale. */

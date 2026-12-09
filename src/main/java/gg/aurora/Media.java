@@ -193,6 +193,7 @@ public final class Media {
 
     private static final class RemoteCape {
         ClientAsset.Texture asset;
+        Identifier id;
         NativeImage[] frames;
         int[] ends;
         DynamicTexture tex;
@@ -232,16 +233,20 @@ public final class Media {
             return null;
         }
         if (c.asset == null) return null;
-        if (c.frames != null && com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
-            int t = (int) (System.currentTimeMillis() % c.ends[c.ends.length - 1]), f = 0;
-            while (c.ends[f] <= t) f++;
-            if (f != c.shown) {
-                c.shown = f;
-                c.tex.getPixels().copyFrom(c.frames[f]);
-                c.tex.upload();
-            }
-        }
+        play(c);
         return c.asset;
+    }
+
+    /** Shows the frame of this instant (animated textures only, render thread only). */
+    private static void play(RemoteCape c) {
+        if (c.frames == null || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) return;
+        int t = (int) (System.currentTimeMillis() % c.ends[c.ends.length - 1]), f = 0;
+        while (c.ends[f] <= t) f++;
+        if (f != c.shown) {
+            c.shown = f;
+            c.tex.getPixels().copyFrom(c.frames[f]);
+            c.tex.upload();
+        }
     }
 
     private static void download(UUID owner, String key, RemoteCape c) {
@@ -323,7 +328,156 @@ public final class Media {
             c.tex = tex;
             c.frames = fr;
             c.ends = en;
+            c.id = id;
             c.asset = new ClientAsset.ResourceTexture(id, id);
+        });
+    }
+
+    // ===================================================================== boucliers importés
+
+    /** Bouclier déjà envoyé : « fichier|date de modification » -> code « u_empreinte ». */
+    private static final Map<String, String> SHARED_SHIELDS = new ConcurrentHashMap<>();
+    private static final int SHIELD_MAX = 1024 * 1024, SHIELD_SIDE = 352;
+
+    /**
+     * Code à publier dans le profil pour le bouclier importé porté (« u_… »), ou vide tant qu'il n'est pas sur le
+     * serveur. Le premier appel lance l'envoi (la face avant : PNG, ou GIF pour une animation) ; à la fin, le profil
+     * est republié.
+     */
+    public static String sharedShieldCode(String id) {
+        Path file = Shields.file(id);
+        if (file == null || !Settings.shareImportedCape) return "";
+        long stamp;
+        try {
+            stamp = Files.getLastModifiedTime(file).toMillis();
+        } catch (java.io.IOException e) {
+            return "";
+        }
+        String key = file.getFileName() + "|" + stamp;
+        String code = SHARED_SHIELDS.get(key);
+        if (code != null) return code;
+        if (UPLOADING.add("shield|" + key)) {
+            EXEC.execute(() -> {
+                try {
+                    String hash = uploadShield(file);
+                    if (hash != null) {
+                        SHARED_SHIELDS.put(key, "u_" + hash);
+                        gg.aurora.nametag.NametagSync.markDirty();
+                    }
+                } catch (Exception e) {
+                    AuroraClient.LOGGER.warn("Shield share failed: {}", e.toString());
+                }
+                if (!SHARED_SHIELDS.containsKey(key)) EXEC.execute(() -> {
+                    try {
+                        Thread.sleep(60_000);
+                    } catch (InterruptedException ignored) {
+                    }
+                    UPLOADING.remove("shield|" + key);
+                });
+            });
+        }
+        return "";
+    }
+
+    private static String uploadShield(Path file) throws Exception {
+        int[] px;
+        int w, fullH;
+        try (var in = Files.newInputStream(file); NativeImage img = NativeImage.read(in)) {
+            w = img.getWidth();
+            fullH = img.getHeight();
+            px = img.getPixels();
+        }
+        int[] delays = CapeImport.readDelays(Shields.folder(), file.getFileName().toString());
+        int n = delays == null ? 1 : delays.length;
+        if (w < 64 || fullH != w * n) return null;
+        CapeImport.Frames faces = ShieldImport.faces(px, w, delays == null ? new int[]{100} : delays);
+        byte[] body;
+        String type;
+        if (n > 1) {
+            body = GifEncoder.fit(faces, SHIELD_SIDE, SHIELD_MAX);
+            type = "image/gif";
+        } else {
+            // a still front: 192 x 352 at most, sharp (nearest) so the receiver gets the same pixels
+            int fw = Math.min(faces.w(), 192), fh = Math.round(fw * 22 / 12f);
+            int[] face = fw == faces.w() ? faces.argb().get(0) : CapeImport.sample(faces.argb().get(0), faces.w(), faces.h(), 0, 0, faces.w(), faces.h(), fw, fh);
+            body = png(fw, fh, face);
+            type = "image/png";
+        }
+        if (body == null || body.length > SHIELD_MAX) return null;
+        HttpResponse<String> r = HTTP.send(req("/v2/shield").header("content-type", type)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(), HttpResponse.BodyHandlers.ofString());
+        if (r.statusCode() != 200) {
+            AuroraClient.LOGGER.warn("Shield share refused ({})", r.statusCode());
+            return null;
+        }
+        var o = new com.google.gson.Gson().fromJson(r.body(), com.google.gson.JsonObject.class);
+        return o != null && o.has("hash") ? o.get("hash").getAsString() : null;
+    }
+
+    /**
+     * Model texture of the shield another player imported (code « u_… » of their profile), or null (setting,
+     * download in progress, reported). Called every frame for every shield in view: a map read after the first time.
+     */
+    public static Identifier remoteShield(UUID owner, String code) {
+        if (!allowed(owner)) return null;
+        String key = "shield|" + owner + "|" + code;
+        RemoteCape c = REMOTE.get(key);
+        if (c == null) {
+            if (REMOTE.size() > 256) return null;
+            c = new RemoteCape();
+            REMOTE.put(key, c);
+            downloadShield(owner, key, c);
+            return null;
+        }
+        if (c.failed) {
+            if (System.currentTimeMillis() > c.retryAt) {
+                c.failed = false;
+                downloadShield(owner, key, c);
+            }
+            return null;
+        }
+        if (c.id == null) return null;
+        play(c);
+        return c.id;
+    }
+
+    private static void downloadShield(UUID owner, String key, RemoteCape c) {
+        EXEC.execute(() -> {
+            try {
+                String raw = owner.toString().replace("-", "");
+                HttpResponse<byte[]> r = HTTP.send(req("/v2/shield/" + raw).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+                byte[] b = r.body();
+                if (r.statusCode() != 200 || b.length > SHIELD_MAX || b.length < 8) throw new java.io.IOException("status " + r.statusCode());
+                CapeImport.Frames face;
+                if (b[0] == 'G' && b[1] == 'I' && b[2] == 'F') {
+                    face = CapeImport.decodeGif(b);
+                } else {
+                    try (NativeImage img = NativeImage.read(b)) {
+                        face = new CapeImport.Frames(img.getWidth(), img.getHeight(), List.of(img.getPixels()), new int[]{100});
+                    }
+                }
+                int n = face.argb().size();
+                CapeImport.Frames built = ShieldImport.fromFaces(face, n <= 1 ? 16 : n <= 48 ? 4 : 3);
+                int w = built.w();
+                NativeImage[] frames = new NativeImage[n];
+                int[] ends = new int[n];
+                int t = 0;
+                for (int f = 0; f < n; f++) {
+                    frames[f] = Shields.image(w, w, built.argb().get(f), 0);
+                    ends[f] = t += Math.max(20, built.delays()[f]);
+                }
+                NativeImage first = new NativeImage(w, w, false);
+                first.copyFrom(frames[0]);
+                if (n == 1) {
+                    frames[0].close();
+                    show(raw, key, c, first, null, null);
+                } else {
+                    show(raw, key, c, first, frames, ends);
+                }
+            } catch (Exception e) {
+                c.failed = true;
+                c.retryAt = System.currentTimeMillis() + 120_000;
+            }
         });
     }
 
