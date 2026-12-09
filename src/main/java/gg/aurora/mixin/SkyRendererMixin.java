@@ -37,6 +37,7 @@ public class SkyRendererMixin {
         mv.pushMatrix();
         mv.identity();
         mv.rotate(new org.joml.Quaternionf(mc.gameRenderer.getMainCamera().rotation()).conjugate());
+        mv.rotateY(WorldModules.skySpin());
         float alpha = WorldModules.ambienceAlpha();
         boolean anim = gg.aurora.Settings.anim();
         // temps en secondes (modulo une heure pour garder la précision des flottants), figé sans animations
@@ -77,6 +78,22 @@ public class SkyRendererMixin {
         vc.addVertex(x, y, z).setColor(255, 255, 255, a).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(0, 1, 0);
     }
 
+    /** Custom Sky : soleil, lune et lueur du lever/coucher masquables. */
+    @Inject(method = "renderSun", at = @At("HEAD"), cancellable = true)
+    private void aurora$sun(CallbackInfo ci) {
+        if (WorldModules.skyHides("sun")) ci.cancel();
+    }
+
+    @Inject(method = "renderMoon", at = @At("HEAD"), cancellable = true)
+    private void aurora$moon(CallbackInfo ci) {
+        if (WorldModules.skyHides("moon")) ci.cancel();
+    }
+
+    @Inject(method = "renderSunriseAndSunset", at = @At("HEAD"), cancellable = true)
+    private void aurora$sunrise(CallbackInfo ci) {
+        if (WorldModules.skyHides("sunrise")) ci.cancel();
+    }
+
     /** Ambiance active : pas de soleil, de lune ni d'étoiles vanilla par-dessus le panorama. */
     @Inject(method = "renderSunMoonAndStars", at = @At("HEAD"), cancellable = true)
     private void aurora$hideCelestial(CallbackInfo ci) {
@@ -96,6 +113,8 @@ public class SkyRendererMixin {
         state.skyColor = WorldModules.skyColor(state.skyColor);
         //?}
         if (WorldModules.starsAlways()) state.starBrightness = Math.max(state.starBrightness, 0.8f);
+        state.starBrightness = WorldModules.starBrightness(state.starBrightness);
+        state.starAngle += WorldModules.skySpin();
         // ciels avec leurs propres étoiles : pas d'étoiles vanilla
         if (WorldModules.ambience() >= 1) state.starBrightness = 0;
     }

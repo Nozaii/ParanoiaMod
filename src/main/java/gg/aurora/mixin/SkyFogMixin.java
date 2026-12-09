@@ -45,7 +45,7 @@ public class SkyFogMixin {
             return;
         }
         int packed = (Math.round(c.x * 255) << 16) | (Math.round(c.y * 255) << 8) | Math.round(c.z * 255);
-        int t = WorldModules.skyColor(0xFF000000 | packed);
+        int t = WorldModules.horizonColor(0xFF000000 | packed);
         if ((t & 0xFFFFFF) != packed) c.set((t >> 16 & 255) / 255f, (t >> 8 & 255) / 255f, (t & 255) / 255f, c.w);
     }
 }

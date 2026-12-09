@@ -41,6 +41,11 @@ public final class ClarityMixins {
                 target = "Lnet/minecraft/client/renderer/fog/environment/FogEnvironment;setupFog(Lnet/minecraft/client/renderer/fog/FogData;Lnet/minecraft/client/Camera;Lnet/minecraft/client/multiplayer/ClientLevel;FLnet/minecraft/client/DeltaTracker;)V"))
         private void aurora$fog(FogEnvironment env, FogData data, Camera cam, ClientLevel level, float dist, DeltaTracker delta, Operation<Void> original) {
             original.call(env, data, cam, level, dist, delta);
+            float far = gg.aurora.module.WorldModules.fogDistance();
+            if (far != 1f && env instanceof net.minecraft.client.renderer.fog.environment.AtmosphericFogEnvironment) {
+                data.environmentalStart *= far; // Custom Sky : distance de la brume
+                data.environmentalEnd *= far;
+            }
             if (ClarityModules.fogRemoved(env)) {
                 data.environmentalStart = dist * 4;
                 data.environmentalEnd = dist * 4 + 1;

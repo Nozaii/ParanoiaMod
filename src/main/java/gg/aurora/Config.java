@@ -86,7 +86,7 @@ public final class Config {
                 if (m instanceof HudModule h) {
                     if (o.has("x")) h.x = clamp(o.get("x").getAsFloat());
                     if (o.has("y")) h.y = clamp(o.get("y").getAsFloat());
-                    if (o.has("scale")) h.scale = Math.max(0.5f, Math.min(2f, o.get("scale").getAsFloat()));
+                    if (o.has("scale")) h.scale = Math.max(0.5f, Math.min(3f, o.get("scale").getAsFloat()));
                     if (o.has("icon")) h.showIcon = o.get("icon").getAsBoolean();
                     if (o.has("label")) h.showLabel = o.get("label").getAsBoolean();
                     if (o.has("bg")) h.showBg = o.get("bg").getAsBoolean();
