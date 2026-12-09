@@ -66,12 +66,16 @@ public class ItemEntityRendererMixin {
         float s = scale(state);
         AABB box = state.item.getModelBoundingBox();
         if (!WorldModules.ITEM_PHYSIC.enabled) {
-            // garde l'objet au-dessus du sol quand il est agrandi
-            original.call(pose, x, y + (s - 1) * (float) -box.minY, z);
+            // garde l'objet au-dessus du sol quand il est agrandi ; sans flottement, il reste au point le plus bas
+            float sy = s * WorldModules.groundAxes()[1];
+            if (WorldModules.groundMotion() && !WorldModules.ITEM_SIZE.flag("bob", true)) {
+                y -= net.minecraft.util.Mth.sin(state.ageInTicks / 10f + state.bobOffset) * 0.1f;
+            }
+            original.call(pose, x, y + (sy - 1) * (float) -box.minY + WorldModules.groundLift(), z);
             return;
         }
         boolean grounded = ((ScaledItemState) state).aurora$grounded();
-        original.call(pose, 0f, grounded ? (flat(state) ? 0.03f * s : (float) -box.minY * s) : 0.25f * s, 0f);
+        original.call(pose, 0f, (grounded ? (flat(state) ? 0.03f * s : (float) -box.minY * s) : 0.25f * s) + WorldModules.groundLift(), 0f);
     }
 
     //? if >=26.3 {
@@ -80,13 +84,15 @@ public class ItemEntityRendererMixin {
     private void aurora$rotation(PoseStack pose, Axis spinAxis, float spinAngle, Operation<Void> original, ItemEntityRenderState state, PoseStack p2,
                                  SubmitNodeCollector collector, CameraRenderState camera) {
         if (!WorldModules.ITEM_PHYSIC.enabled) {
-            original.call(pose, spinAxis, spinAngle);
+            if (WorldModules.groundMotion()) aurora$turn(pose, spinAngle);
+            else original.call(pose, spinAxis, spinAngle);
     *///?} else {
     @WrapOperation(method = SUBMIT, at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;mulPose(Lorg/joml/Quaternionfc;)V"))
     private void aurora$rotation(PoseStack pose, Quaternionfc spin, Operation<Void> original, ItemEntityRenderState state, PoseStack p2,
                                  SubmitNodeCollector collector, CameraRenderState camera) {
         if (!WorldModules.ITEM_PHYSIC.enabled) {
-            original.call(pose, spin);
+            if (WorldModules.groundMotion()) aurora$turn(pose, net.minecraft.world.entity.item.ItemEntity.getSpin(state.ageInTicks, state.bobOffset));
+            else original.call(pose, spin);
     //?}
         } else {
             float yaw = Math.floorMod(state.seed * 37, 360);
@@ -108,6 +114,15 @@ public class ItemEntityRendererMixin {
             }
         }
         float s = scale(state);
-        if (s != 1f) pose.scale(s, s, s);
+        float[] ax = WorldModules.groundAxes();
+        if (s != 1f || ax[0] != 1f || ax[1] != 1f || ax[2] != 1f) pose.scale(s * ax[0], s * ax[1], s * ax[2]);
+    }
+
+    /** Vanilla spin scaled by Spin speed, plus the fixed Rotation and Tilt of Item Size. */
+    private static void aurora$turn(PoseStack pose, float spinAngle) {
+        var m = WorldModules.ITEM_SIZE;
+        pose.mulPose(Axis.YP.rotation(spinAngle * (float) m.opt("spin", 1) + (float) Math.toRadians(m.opt("yaw", 0))));
+        float tilt = (float) m.opt("tilt", 0);
+        if (tilt != 0) pose.mulPose(Axis.XP.rotationDegrees(tilt));
     }
 }

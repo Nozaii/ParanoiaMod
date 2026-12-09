@@ -701,6 +701,7 @@ public class ItemPacksScreen extends SubScreen {
             if (live && entity(g, key, null, null, null, x, y, s)) return;
             if (isArmor(key) ? mannequin(g, name, r, first, x, y, s, a) : crystal(g, name, r, first, x, y, s, a)) return;
         }
+        if (first != null && r != null && blockFaces(g, key, name, r, x + s / 2, y + s / 2, s * 0.5f, a)) return;
         Identifier tex = r == null || first == null ? null : ItemPacks.previewTexture(name, r, first);
         if (tex == null) {
             g.pose().pushMatrix();
@@ -861,33 +862,110 @@ public class ItemPacksScreen extends SubScreen {
         int[] i = ItemPacks.info(tex);
         float q = i == null ? 1 : i[0] / 64f;
         int tw = i == null ? 64 : i[0], th = i == null ? 32 : i[1];
-        float[][] faces = {{1, 0.5f, -1, 0.5f, 0, -c, 1f}, {1, 0.5f, 0, 1, -c, -c / 2, 0.62f}, {1, -0.5f, 0, 1, 0, 0, 0.8f}};
-        for (float[] fc : faces) {
-            g.pose().pushMatrix();
-            g.pose().translate(cx + fc[4], cy + fc[5]);
-            g.pose().mul(new org.joml.Matrix3x2f(fc[0], fc[1], fc[2], fc[3], 0, 0));
-            int v = Math.round(255 * fc[6]);
-            Draw.image(g, tex, 0, 0, c, c, tw, th, 8 * q, 8 * q, 8 * q, 8 * q, Draw.withAlpha((v << 16) | (v << 8) | v, a));
-            Draw.image(g, tex, c * 0.2f, c * 0.2f, c * 0.6f, c * 0.6f, tw, th, 40 * q, 8 * q, 8 * q, 8 * q, Draw.withAlpha((v << 16) | (v << 8) | v, a));
+        // each face its own square of the box layout: glass frame (u 0) around the rune core (u 32)
+        float[][] uv = {{8, 0}, {0, 8}, {8, 8}};
+        for (int k = 0; k < 3; k++) {
+            float[] fc = FACES[k];
+            face(g, cx, cy, c, fc);
+            int v = shade(fc, a);
+            Draw.image(g, tex, c * 0.2f, c * 0.2f, c * 0.6f, c * 0.6f, tw, th, (uv[k][0] + 32) * q, uv[k][1] * q, 8 * q, 8 * q, v);
+            Draw.image(g, tex, 0, 0, c, c, tw, th, uv[k][0] * q, uv[k][1] * q, 8 * q, 8 * q, v);
             g.pose().popMatrix();
         }
         return true;
     }
 
+    /** Isometric faces: shear matrix, offset from the centre (in radii) and shading. Top, left, right. */
+    private static final float[][] FACES = {{1, 0.5f, -1, 0.5f, 0, -1, 1f}, {1, 0.5f, 0, 1, -1, -0.5f, 0.62f}, {1, -0.5f, 0, 1, 0, 0, 0.8f}};
+
+    /** Pushes the pose of one cube face; draw in 0..r then pop. */
+    private static void face(GuiGraphics g, float cx, float cy, float r, float[] f) {
+        g.pose().pushMatrix();
+        g.pose().translate(cx + f[4] * r, cy + f[5] * r);
+        g.pose().mul(new org.joml.Matrix3x2f(f[0], f[1], f[2], f[3], 0, 0));
+    }
+
+    private static int shade(float[] f, float a) {
+        int c = Math.round(255 * f[6]);
+        return Draw.withAlpha((c << 16) | (c << 8) | c, a);
+    }
+
+    /** Current frame of a loaded texture: {width, frame height, v offset}. */
+    private static int[] frame(Identifier tex) {
+        int[] i = ItemPacks.info(tex);
+        if (i == null) return new int[]{16, 16, 0, 16};
+        int f = i[2] <= 1 ? 0 : (int) (System.currentTimeMillis() / (50L * i[3]) % i[2]);
+        return new int[]{i[0], i[1], f * i[1], i[1] * i[2]};
+    }
+
+    /** Whole texture (current frame) on a face. */
+    private static void full(GuiGraphics g, Identifier tex, float r, int argb) {
+        int[] f = frame(tex);
+        Draw.image(g, tex, 0, 0, r, r, f[0], f[3], 0, f[2], f[0], f[1], argb);
+    }
+
     /** Isometric cube from one texture: three sheared faces with simple shading. */
     private void cube(GuiGraphics g, Identifier tex, float cx, float cy, float r, float a) {
-        int[] i = ItemPacks.info(tex);
-        int w = i == null ? 1 : i[0], h = i == null ? 1 : i[1], total = i == null ? 1 : i[1] * i[2];
-        int frame = i == null || i[2] <= 1 ? 0 : (int) (System.currentTimeMillis() / (50L * i[3]) % i[2]);
-        float[][] faces = {{1, 0.5f, -1, 0.5f, 0, -r, 1f}, {1, 0.5f, 0, 1, -r, -r / 2, 0.62f}, {1, -0.5f, 0, 1, 0, 0, 0.8f}};
-        for (float[] f : faces) {
-            g.pose().pushMatrix();
-            g.pose().translate(cx + f[4], cy + f[5]);
-            g.pose().mul(new org.joml.Matrix3x2f(f[0], f[1], f[2], f[3], 0, 0));
-            int c = Math.round(255 * f[6]);
-            Draw.image(g, tex, 0, 0, r, r, w, total, 0, frame * h, w, h, Draw.withAlpha((c << 16) | (c << 8) | c, a));
+        cube(g, tex, tex, tex, cx, cy, r, a);
+    }
+
+    private void cube(GuiGraphics g, Identifier top, Identifier left, Identifier right, float cx, float cy, float r, float a) {
+        Identifier[] t = {top, left, right};
+        for (int k = 0; k < 3; k++) {
+            face(g, cx, cy, r, FACES[k]);
+            full(g, t[k], r, shade(FACES[k], a));
             g.pose().popMatrix();
         }
+    }
+
+    /** Pack texture, or the game's own when the pack doesn't have it. */
+    private Identifier tex(String name, PackResources r, String path) {
+        Identifier id = Identifier.withDefaultNamespace(path);
+        Identifier out = ItemPacks.load(name, r, id);
+        return out != null ? out : ItemPacks.load(ItemPacks.VANILLA, pack(ItemPacks.VANILLA), id);
+    }
+
+    /**
+     * Blocks whose faces differ: the charged respawn anchor (glowing top, level 4 side) and the ender chest
+     * (entity texture: lid, latch side with the eye). False if the textures can't be found.
+     */
+    private boolean blockFaces(GuiGraphics g, String key, String name, PackResources r, float cx, float cy, float rad, float a) {
+        if (key.equals("cat:anchor")) {
+            Identifier top = tex(name, r, "textures/block/respawn_anchor_top.png"), side = tex(name, r, "textures/block/respawn_anchor_side4.png");
+            if (top == null || side == null) return false;
+            cube(g, top, side, side, cx, cy, rad, a);
+            return true;
+        }
+        if (!key.equals("cat:ender_chest")) return false;
+        Identifier t = tex(name, r, "textures/entity/chest/ender.png");
+        if (t == null) return false;
+        int[] i = ItemPacks.info(t);
+        int tw = i == null ? 64 : i[0], th = i == null ? 64 : i[1];
+        float q = tw / 64f, c = rad * 0.9f;
+        cy += rad * 0.08f;
+        // chest model is drawn upside down: every part of its texture is flipped vertically
+        for (int k = 0; k < 3; k++) {
+            face(g, cx, cy, c, FACES[k]);
+            int col = shade(FACES[k], a);
+            if (k == 0) {
+                flipped(g, t, 0, 0, c, c, tw, th, 28 * q, 0, 14 * q, 14 * q, col);
+            } else {
+                float u = (k == 1 ? 0 : 42) * q; // left: side, right: front with the eye
+                flipped(g, t, 0, 0, c, c / 3f, tw, th, u, 14 * q, 14 * q, 5 * q, col);
+                flipped(g, t, 0, c / 3f, c, c * 2 / 3f, tw, th, u, 33 * q, 14 * q, 10 * q, col);
+                if (k == 2) flipped(g, t, c * 6 / 14f, c * 2 / 15f, c * 2 / 14f, c * 4 / 15f, tw, th, 1 * q, 1 * q, 2 * q, 4 * q, col);
+            }
+            g.pose().popMatrix();
+        }
+        return true;
+    }
+
+    private static void flipped(GuiGraphics g, Identifier tex, float x, float y, float w, float h, int tw, int th, float u, float v, float uw, float vh, int argb) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y + h);
+        g.pose().scale(1, -1);
+        Draw.image(g, tex, 0, 0, w, h, tw, th, u, v, uw, vh, argb);
+        g.pose().popMatrix();
     }
 
     /** Applies the current choices now (same reload as the vanilla pack screen). */
