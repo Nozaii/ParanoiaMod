@@ -425,6 +425,15 @@ public final class Modules {
         }
     }
 
+    /** Main à la 1re personne pendant le zoom : 0 = normale, 1 = sortie de l'écran (par le bas). */
+    private static float handAway;
+    private static long zoomAt = System.nanoTime();
+
+    /**
+     * Facteur de champ de vision du zoom. Animé dans le temps (et non par appel) : la vitesse ne dépend ni des FPS
+     * ni du nombre d'appels par image ; l'interpolation se fait sur le logarithme pour qu'entrer et sortir du zoom
+     * aient la même allure. Fait aussi glisser la main hors de l'écran.
+     */
     public static float zoomFactor() {
         boolean on = ZOOM.enabled && AuroraClient.zoomKey != null && AuroraClient.zoomKey.isDown() && mc().screen == null;
         if (!on) zoomScroll = 1;
@@ -434,9 +443,27 @@ public final class Modules {
             zoomCinematic = cine;
             mc().options.smoothCamera = cine;
         }
-        zoomAnim += (targetZoom - zoomAnim) * (ZOOM.flag("smooth", true) ? 0.25f : 1f);
-        if (Math.abs(zoomAnim - targetZoom) < 0.002f) zoomAnim = targetZoom;
+        long now = System.nanoTime();
+        float dt = Math.min(0.1f, (now - zoomAt) / 1e9f);
+        zoomAt = now;
+        if (ZOOM.flag("smooth", true)) {
+            float k = 1f - (float) Math.exp(-dt / 0.055f);
+            float l = (float) Math.log(zoomAnim), lt = (float) Math.log(targetZoom);
+            zoomAnim = (float) Math.exp(l + (lt - l) * k);
+            if (Math.abs(zoomAnim - targetZoom) < 0.001f) zoomAnim = targetZoom;
+            handAway += ((on ? 1f : 0f) - handAway) * (1f - (float) Math.exp(-dt / 0.045f));
+            if (Math.abs(handAway - (on ? 1f : 0f)) < 0.002f) handAway = on ? 1f : 0f;
+        } else {
+            zoomAnim = targetZoom;
+            handAway = on ? 1f : 0f;
+        }
         return zoomAnim;
+    }
+
+    /** 0..1 : à quel point la main est sortie de l'écran pendant le zoom (adouci). */
+    public static float zoomHandAway() {
+        float e = Math.max(0, Math.min(1, handAway));
+        return e * e * (3 - 2 * e);
     }
 
     /** Fullbright lives in the lightmap (see FullbrightMixin): the gamma option stays untouched. */
