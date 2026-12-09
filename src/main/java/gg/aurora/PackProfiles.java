@@ -134,7 +134,99 @@ public final class PackProfiles {
         profiles.removeIf(p -> p.name().equalsIgnoreCase(fn));
         profiles.add(new Profile(n, current()));
         save();
-        Toasts.push(Icons.CHECK, "Pack profile saved", n, false);
+        Toasts.push(Icons.CHECK, "Folder saved", n, false);
+    }
+
+    /** New folder from the packs enabled now, named « Folder N » (first free number). */
+    public static synchronized Profile createFromCurrent() {
+        if (profiles == null) load();
+        int n = profiles.size() + 1;
+        while (find("Folder " + n) != null) n++;
+        Profile p = new Profile("Folder " + n, current());
+        profiles.add(p);
+        save();
+        return p;
+    }
+
+    public static synchronized Profile find(String name) {
+        if (profiles == null) load();
+        for (Profile p : profiles) if (p.name().equalsIgnoreCase(name)) return p;
+        return null;
+    }
+
+    /** Replaces a folder (same place in the list). Returns the stored one, or the old one when the new name is taken. */
+    public static synchronized Profile update(Profile old, Profile now) {
+        if (profiles == null) load();
+        int i = profiles.indexOf(old);
+        if (i < 0) return old;
+        String name = now.name().trim();
+        if (name.isEmpty() || !name.equalsIgnoreCase(old.name()) && find(name) != null) name = old.name();
+        Profile p = new Profile(name.length() > 32 ? name.substring(0, 32) : name, List.copyOf(now.packs()));
+        profiles.set(i, p);
+        save();
+        return p;
+    }
+
+    /** Packs a folder can hold: the ones of the pack screen, minus the always-on ones (vanilla, Fabric mods). */
+    public static List<String> choices() {
+        List<String> out = new ArrayList<>();
+        PackRepository repo = Minecraft.getInstance().getResourcePackRepository();
+        for (String id : repo.getAvailableIds()) {
+            var pack = repo.getPack(id);
+            if (pack != null && !pack.isRequired() && !pack.isFixedPosition()) out.add(id);
+        }
+        return out;
+    }
+
+    /** True for packs shown in a folder (not the always-on ones). */
+    public static boolean listed(String id) {
+        var pack = Minecraft.getInstance().getResourcePackRepository().getPack(id);
+        if (pack == null) return id.startsWith("file/");
+        return !pack.isRequired() && !pack.isFixedPosition();
+    }
+
+    /** Name shown for a pack: its title, or the file name when it is missing. */
+    public static String title(String id) {
+        var pack = Minecraft.getInstance().getResourcePackRepository().getPack(id);
+        String t = pack == null ? null : pack.getTitle().getString();
+        if (t == null || t.isBlank()) t = id.startsWith("file/") ? id.substring(5) : id;
+        return t.replaceAll("§.", "").replaceAll("(?i)[.]zip$", "");
+    }
+
+    public static boolean present(String id) {
+        return Minecraft.getInstance().getResourcePackRepository().getPack(id) != null;
+    }
+
+    private static final Map<String, net.minecraft.resources.Identifier> ICONS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<String> NO_ICON = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static int iconSeq;
+
+    /** pack.png of a pack as a texture (render thread, read once), or null. */
+    public static net.minecraft.resources.Identifier icon(String id) {
+        var tex = ICONS.get(id);
+        if (tex != null || NO_ICON.contains(id) || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) return tex;
+        NO_ICON.add(id);
+        var pack = Minecraft.getInstance().getResourcePackRepository().getPack(id);
+        if (pack == null) return null;
+        //? if >=26.3 {
+        /*try (var res = pack.openMetadata()) {
+        *///?} else {
+        try (var res = pack.open()) {
+        //?}
+            var in = res.getRootResource("pack.png");
+            if (in == null) return null;
+            com.mojang.blaze3d.platform.NativeImage img;
+            try (var stream = in.get()) {
+                img = com.mojang.blaze3d.platform.NativeImage.read(stream);
+            }
+            tex = net.minecraft.resources.Identifier.fromNamespaceAndPath("aurora", "dynamic/pack_icon_" + (iconSeq++));
+            Minecraft.getInstance().getTextureManager().register(tex, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "Paranoia pack icon", img));
+            ICONS.put(id, tex);
+            NO_ICON.remove(id);
+            return tex;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public static synchronized void delete(Profile p) {
@@ -157,7 +249,7 @@ public final class PackProfiles {
         }
         repo.setSelected(keep);
         mc.options.updateResourcePacks(repo);
-        if (missing > 0) Toasts.push(Icons.INFO, "Pack profile", missing + (missing == 1 ? " pack is missing" : " packs are missing") + ", skipped", false);
+        if (missing > 0) Toasts.push(Icons.INFO, "Pack folder", missing + (missing == 1 ? " pack is missing" : " packs are missing") + ", skipped", false);
     }
 
     // ------------------------------------------------------------------ community
@@ -207,7 +299,7 @@ public final class PackProfiles {
             try {
                 HttpResponse<String> r = HTTP.send(request("/v2/packs/profiles?sort=" + (newest ? "new" : "popular")).GET().build(), HttpResponse.BodyHandlers.ofString());
                 if (r.statusCode() != 200) {
-                    error = r.statusCode() == 404 ? "Shared profiles are not online yet" : message(r);
+                    error = r.statusCode() == 404 ? "Shared folders are not online yet" : message(r);
                     return;
                 }
                 List<Shared> out = new ArrayList<>();
@@ -247,18 +339,18 @@ public final class PackProfiles {
                 HttpResponse<String> r = HTTP.send(request("/v2/packs/profiles").header("content-type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body))).build(), HttpResponse.BodyHandlers.ofString());
                 if (r.statusCode() != 200) {
-                    toast("Profile not shared", r.statusCode() == 404 ? "Shared profiles are not online yet" : message(r));
+                    toast("Folder not shared", r.statusCode() == 404 ? "Shared folders are not online yet" : message(r));
                     return;
                 }
                 Minecraft.getInstance().execute(() -> {
-                    Toasts.push(Icons.CHECK, "Profile shared", onlyHere == 0 ? p.name()
+                    Toasts.push(Icons.CHECK, "Folder shared", onlyHere == 0 ? p.name()
                             : onlyHere + (onlyHere == 1 ? " pack is" : " packs are") + " not in Community: others need them already", false);
                     done.run();
                 });
             } catch (IllegalStateException e) {
-                toast("Profile not shared", "Sign in with your Minecraft account first");
+                toast("Folder not shared", "Sign in with your Minecraft account first");
             } catch (Exception e) {
-                toast("Profile not shared", "Could not reach the community server");
+                toast("Folder not shared", "Could not reach the community server");
             } finally {
                 busy = false;
             }
@@ -300,7 +392,7 @@ public final class PackProfiles {
                 List<String> ids = new ArrayList<>();
                 for (String[] p : s.packs) ids.add(p[0]);
                 apply(ids);
-                Toasts.push(Icons.CHECK, "Profile enabled", f == 0 ? s.name : s.name + " (" + f + " pack" + (f == 1 ? "" : "s") + " could not be downloaded)", false);
+                Toasts.push(Icons.CHECK, "Folder turned on", f == 0 ? s.name : s.name + " (" + f + " pack" + (f == 1 ? "" : "s") + " could not be downloaded)", false);
                 done.run();
             });
         });
@@ -317,7 +409,7 @@ public final class PackProfiles {
     }
 
     public static void report(Shared s) {
-        post(s, "report", () -> toast("Community", "Thanks, this profile will be reviewed"));
+        post(s, "report", () -> toast("Community", "Thanks, this folder will be reviewed"));
     }
 
     public static void delete(Shared s, Runnable done) {
