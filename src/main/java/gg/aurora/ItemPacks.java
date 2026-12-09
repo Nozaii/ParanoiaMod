@@ -469,6 +469,7 @@ public final class ItemPacks {
                 out.add(it.withPath("textures/entity/shield/base_nopattern.png"));
             }
             case "trident" -> out.add(it.withPath("textures/entity/trident/trident.png"));
+            case "ender_chest" -> out.add(it.withPath("textures/entity/chest/ender.png"));
             default -> {
             }
         }
