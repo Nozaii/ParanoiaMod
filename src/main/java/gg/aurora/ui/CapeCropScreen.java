@@ -26,6 +26,11 @@ public final class CapeCropScreen extends Screen {
     private final CapeImport.Frames frames;
     private final Consumer<int[]> done;
     private final int texW, texH;
+    private final DynamicTexture tex;
+    /** End time (ms) of each frame of the animation, and the frame in the preview texture. */
+    private final int[] ends;
+    private int shown = -1;
+    private final long startedAt = System.currentTimeMillis();
     /** Crop in source pixels. */
     private double cx, cy, cw, ch;
     private boolean dragging;
@@ -50,22 +55,38 @@ public final class CapeCropScreen extends Screen {
         this.parent = parent;
         this.frames = frames;
         this.done = done;
-        // preview texture: the first frame, at most 512 px on its long side
+        // preview texture, at most 512 px on its long side; a GIF plays in it (see showFrame)
         float s = Math.min(1f, 512f / Math.max(frames.w(), frames.h()));
         texW = Math.max(1, Math.round(frames.w() * s));
         texH = Math.max(1, Math.round(frames.h() * s));
-        NativeImage img = new NativeImage(texW, texH, false);
-        int[] px = frames.argb().get(0);
-        for (int y = 0; y < texH; y++) {
-            for (int x = 0; x < texW; x++) img.setPixel(x, y, px[Math.min(frames.h() - 1, (int) ((y + 0.5) / s)) * frames.w() + Math.min(frames.w() - 1, (int) ((x + 0.5) / s))]);
-        }
-        net.minecraft.client.Minecraft.getInstance().getTextureManager().register(PREVIEW, new DynamicTexture(() -> "Paranoia cape crop", img));
+        tex = new DynamicTexture(() -> "Paranoia cape crop", new NativeImage(texW, texH, false));
+        net.minecraft.client.Minecraft.getInstance().getTextureManager().register(PREVIEW, tex);
+        int[] d = frames.delays();
+        ends = new int[frames.argb().size()];
+        int t = 0;
+        for (int i = 0; i < ends.length; i++) ends[i] = t += Math.max(20, i < d.length ? d[i] : 100);
+        showFrame(0);
         // start with the largest centred frame
         double fit = Math.min(frames.w(), frames.h() * RATIO);
         cw = fit;
         ch = fit / RATIO;
         cx = (frames.w() - cw) / 2;
         cy = (frames.h() - ch) / 2;
+    }
+
+    /** Copies this frame, scaled down, into the preview texture. */
+    private void showFrame(int f) {
+        if (f == shown) return;
+        shown = f;
+        NativeImage img = tex.getPixels();
+        if (img == null) return;
+        int[] px = frames.argb().get(f);
+        float sx = (float) frames.w() / texW, sy = (float) frames.h() / texH;
+        for (int y = 0; y < texH; y++) {
+            int row = Math.min(frames.h() - 1, (int) ((y + 0.5f) * sy)) * frames.w();
+            for (int x = 0; x < texW; x++) img.setPixel(x, y, px[row + Math.min(frames.w() - 1, (int) ((x + 0.5f) * sx))]);
+        }
+        tex.upload();
     }
 
     @Override
@@ -77,6 +98,11 @@ public final class CapeCropScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float pt) {
         super.render(g, mx, my, pt);
         pointer = false;
+        if (ends.length > 1) {
+            int t = (int) ((System.currentTimeMillis() - startedAt) % ends[ends.length - 1]), f = 0;
+            while (ends[f] <= t) f++;
+            showFrame(f);
+        }
         float pw = Math.min(width - 32, 420), ph = Math.min(height - 32, 270);
         float px = (width - pw) / 2, py = (height - ph) / 2;
         Draw.glass(g, px, py, pw, ph, 10, Draw.withAlpha(Theme.PANEL, 0.96f), Draw.withAlpha(0xFFFFFF, 0.08f));
@@ -180,7 +206,8 @@ public final class CapeCropScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
         if (sy == 0) return false;
-        double max = Math.min(frames.w(), frames.h() * RATIO), min = Math.min(max, 8);
+        // down to a tenth of the widest frame: a small picture (e.g. the 10x16 front of an old cape) can still be zoomed
+        double max = Math.min(frames.w(), frames.h() * RATIO), min = Math.min(max, Math.max(1, max / 10));
         double w = Math.max(min, Math.min(max, cw * (sy > 0 ? 1 / 1.1 : 1.1)));
         // zoom around the frame centre
         cx += (cw - w) / 2;

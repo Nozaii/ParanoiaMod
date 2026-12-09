@@ -606,12 +606,16 @@ public class WardrobeScreen extends SubScreen {
             }
         }
         cardEnd(g, cape == null ? "None" : cape.name(), selected, x, y, w, h, a);
-        boolean confirming = id.equals(confirmDelete);
-        if (cape != null && cape.imported() && (hvv > 0.02f || confirming)) {
-            float ba = a * (confirming ? 1 : hvv), bs = 13;
-            capeButton(g, "crop:" + id, Icons.CROP, x + 3, y + 3, bs, false, mx, my, ba);
-            capeButton(g, "del:" + id, Icons.TRASH, x + w - 3 - bs, y + 3, bs, confirming, mx, my, ba);
-        }
+        if (cape != null && cape.imported()) importedButtons(g, "", id, x, y, w, hvv, mx, my, a);
+    }
+
+    /** Framing and delete buttons of an imported cape (kind "") or shield (kind "s"), shown on hover. */
+    private void importedButtons(GuiGraphics g, String kind, String id, float x, float y, float w, float hvv, int mx, int my, float a) {
+        boolean confirming = (kind + "del:" + id).equals(confirmDelete);
+        if (hvv <= 0.02f && !confirming) return;
+        float ba = a * (confirming ? 1 : hvv), bs = 13;
+        capeButton(g, kind + "crop:" + id, Icons.CROP, x + 3, y + 3, bs, false, mx, my, ba);
+        capeButton(g, kind + "del:" + id, Icons.TRASH, x + w - 3 - bs, y + 3, bs, confirming, mx, my, ba);
     }
 
     /** Small round button on an imported cape card (change the framing, delete). */
@@ -703,6 +707,7 @@ public class WardrobeScreen extends SubScreen {
             }
         }
         cardEnd(g, item == null ? "None" : item.name(), selected, x, y, w, h, a);
+        if (item != null && type == Cosmetics.Type.SHIELD && gg.aurora.Shields.isImported(id)) importedButtons(g, "s", id, x, y, w, hvv, mx, my, a);
     }
 
     // ===================================================================== aperçu
@@ -1235,18 +1240,21 @@ public class WardrobeScreen extends SubScreen {
                 if (!inside(mx, my, r[0], r[1], r[2], r[3])) continue;
                 String act = capeActIds.get(i);
                 String id = act.substring(act.indexOf(':') + 1);
-                if (act.startsWith("crop:")) {
+                boolean shield = act.startsWith("s");
+                if (act.contains("crop:")) {
                     click(1.1f);
-                    Capes.recrop(id);
-                } else if (id.equals(confirmDelete)) {
+                    if (shield) gg.aurora.Shields.recrop(id);
+                    else Capes.recrop(id);
+                } else if (act.equals(confirmDelete)) {
                     confirmDelete = null;
                     click(0.8f);
-                    Capes.delete(id);
+                    if (shield) gg.aurora.Shields.delete(id);
+                    else Capes.delete(id);
                 } else {
-                    confirmDelete = id;
+                    confirmDelete = act;
                     confirmAt = System.currentTimeMillis();
                     click(1.0f);
-                    Toasts.push(Icons.TRASH, "Delete this cape?", "Click the bin again to delete it", false);
+                    Toasts.push(Icons.TRASH, shield ? "Delete this shield?" : "Delete this cape?", "Click the bin again to delete it", false);
                 }
                 return true;
             }

@@ -28,7 +28,17 @@ public final class ModSwap {
         // trace immédiate : si le processus meurt plus tard, on sait au moins qu'il a démarré
         Files.writeString(log, LocalDateTime.now() + " started\n", StandardCharsets.UTF_8);
         StringBuilder out = new StringBuilder(LocalDateTime.now() + "\n");
+        try {
+            run(lines, plan, out);
+        } catch (Throwable t) {
+            // javaw n'a pas de console : sans ça, une erreur ici disparaît sans laisser de trace
+            out.append("FAILED: ").append(t).append('\n');
+            for (StackTraceElement e : t.getStackTrace()) out.append("  at ").append(e).append('\n');
+        }
+        Files.writeString(log, out.toString(), StandardCharsets.UTF_8);
+    }
 
+    private static void run(List<String> lines, Path plan, StringBuilder out) throws Exception {
         long pid = Long.parseLong(lines.get(0).trim());
         ProcessHandle.of(pid).ifPresent(p -> {
             try {
@@ -42,11 +52,13 @@ public final class ModSwap {
         List<String> cmd = new ArrayList<>();
         Path cwd = null;
         for (String line : lines.subList(1, lines.size())) {
-            String[] p = line.split("\t");
+            // -1 : garde les champs vides. Le launcher passe des arguments vides (--clientId "", --xuid "") :
+            // « ARG\t » sans ce -1 n'avait qu'un champ et faisait planter la relance.
+            String[] p = line.split("\t", -1);
             switch (p[0]) {
                 case "MOVE" -> out.append(move(Path.of(p[1]), Path.of(p[2]))).append('\n');
                 case "CWD" -> cwd = Path.of(p[1]);
-                case "ARG" -> cmd.add(new String(Base64.getDecoder().decode(p[1]), StandardCharsets.UTF_8));
+                case "ARG" -> cmd.add(new String(Base64.getDecoder().decode(p.length > 1 ? p[1] : ""), StandardCharsets.UTF_8));
                 default -> { }
             }
         }
@@ -57,30 +69,34 @@ public final class ModSwap {
                 out.append("Relaunch FAILED: ").append(e).append('\n');
             }
         }
-        Files.writeString(log, out.toString(), StandardCharsets.UTF_8);
     }
 
     /**
-     * Starts the game again. The launch line (hundreds of classpath entries) easily passes the 32767-character limit
-     * of a Windows command line, so everything after the java executable goes into a Java argument file
-     * ({@code java @file}), read by the JVM at startup and deleted right after (it holds the session token).
+     * Starts the game again with its own command line. Only a line too long for Windows (32767 characters) goes
+     * through a Java argument file ({@code java @file}), deleted right after start since it holds the session token.
      */
     private static String relaunch(List<String> cmd, Path cwd, Path argFile) throws Exception {
-        StringBuilder b = new StringBuilder();
-        for (String arg : cmd.subList(1, cmd.size())) {
-            b.append('"').append(arg.replace("\\", "\\\\").replace("\"", "\\\"")).append("\"\n");
+        int length = 0;
+        for (String arg : cmd) length += arg.length() + 3;
+        boolean viaFile = length > 30000;
+        List<String> line = cmd;
+        if (viaFile) {
+            StringBuilder b = new StringBuilder();
+            for (String arg : cmd.subList(1, cmd.size())) {
+                b.append('"').append(arg.replace("\\", "\\\\").replace("\"", "\\\"")).append("\"\n");
+            }
+            Files.writeString(argFile, b.toString(), StandardCharsets.UTF_8);
+            line = List.of(cmd.get(0), "@" + argFile.toAbsolutePath());
         }
-        Files.writeString(argFile, b.toString(), StandardCharsets.UTF_8);
         try {
-            ProcessBuilder pb = new ProcessBuilder(cmd.get(0), "@" + argFile.toAbsolutePath())
-                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            ProcessBuilder pb = new ProcessBuilder(line).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
             if (cwd != null) pb.directory(cwd.toFile());
             Process game = pb.start();
-            // the JVM reads the file immediately; a game that dies this early failed to start
+            // a game that dies within seconds failed to start
             if (game.waitFor(8, TimeUnit.SECONDS)) return "Game exited right away, code " + game.exitValue();
-            return "Game started again";
+            return "Game started again" + (viaFile ? " (argument file)" : "");
         } finally {
-            Files.deleteIfExists(argFile);
+            if (viaFile) Files.deleteIfExists(argFile);
         }
     }
 
