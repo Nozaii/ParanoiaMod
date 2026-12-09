@@ -87,7 +87,58 @@ public final class DevWorld {
             if (tick == 108) ((gg.aurora.waypoint.WaypointsScreen) mc.screen).debugMulti(gg.aurora.waypoint.Waypoints.LIST.stream()
                     .filter(w -> w.name.equals("Dev Home") || w.name.equals("Dev Diamonds") || w.name.equals("Dev Portal")).toList());
             if (tick == 122) shot(mc, "wpui_multi");
-            if (tick == 126) { mc.setScreen(null); gg.aurora.waypoint.Waypoints.LIST.removeIf(w -> w.name.startsWith("Dev "));
+            if (tick == 124) mc.setScreen(new gg.aurora.waypoint.WaypointsScreen(null, gg.aurora.waypoint.Waypoints.create(mc)));
+            if (tick == 138) shot(mc, "wpui_new");
+            if (tick == 140) ((gg.aurora.waypoint.WaypointsScreen) mc.screen).debugStyleMenu();
+            if (tick == 150) shot(mc, "wpui_style");
+            if (tick == 152) { var sc = new gg.aurora.waypoint.WaypointsScreen(null, null); mc.setScreen(sc);
+                sc.debugSelect(gg.aurora.waypoint.Waypoints.LIST.stream().filter(w -> w.name.equals("Dev Home")).findFirst().orElse(null)); sc.debugShare(); }
+            if (tick == 166) shot(mc, "wpui_share");
+            if (tick == 168) { // zone bloc par bloc en L : copier le code puis l'importer, le relire doit redonner les mêmes blocs
+                var z = new gg.aurora.waypoint.Waypoint(); z.name = "Dev Shape"; z.dim = mc.level.dimension().identifier().toString(); z.preset = 3; z.icon = "minecraft:emerald_block";
+                java.util.List<Long> cells = new java.util.ArrayList<>(); int bx = (int) p.getX() + 4, by = (int) p.getY() - 1, bz = (int) p.getZ() + 6;
+                for (int i = 0; i < 9; i++) cells.add(net.minecraft.core.BlockPos.asLong(bx + i, by, bz));
+                for (int i = 1; i < 6; i++) cells.add(net.minecraft.core.BlockPos.asLong(bx, by, bz + i));
+                for (int i = 1; i < 3; i++) cells.add(net.minecraft.core.BlockPos.asLong(bx + 8, by + i, bz));
+                gg.aurora.waypoint.Waypoints.setBlocks(z, cells);
+                String code = gg.aurora.waypoint.WaypointShare.encode(z, true);
+                var back = gg.aurora.waypoint.WaypointShare.decode(code);
+                AuroraClient.LOGGER.info("[devwpui] code {} chars, blocks {} -> {}, preset {} icon {}", code.length(), z.blocks.size(),
+                        back == null ? -1 : back.blocks.size(), back == null ? -1 : back.preset, back == null ? "?" : back.icon);
+                try { // code annonçant une zone 1024³ sans les octets : doit être refusé sans allouer
+                    var raw = new java.io.ByteArrayOutputStream(); var o = new java.io.DataOutputStream(raw);
+                    o.writeByte(2); o.writeUTF("x"); o.writeUTF("o"); o.write(new byte[3]); o.writeByte(0); o.writeByte(1); o.writeUTF("stone");
+                    o.writeByte(2); o.writeInt(0); o.writeInt(0); o.writeInt(0); o.writeShort(1023); o.writeShort(1023); o.writeShort(1023);
+                    var d = new java.util.zip.Deflater(9, true); d.setInput(raw.toByteArray()); d.finish(); byte[] buf = new byte[256]; int n = d.deflate(buf); d.end();
+                    var bomb = gg.aurora.waypoint.WaypointShare.decode("pwp2:" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(java.util.Arrays.copyOf(buf, n)));
+                    AuroraClient.LOGGER.info("[devwpui] oversized code rejected: {}", bomb == null);
+                } catch (java.io.IOException e) { throw new RuntimeException(e); }
+                gg.aurora.waypoint.WaypointShare.copy(z);
+                gg.aurora.waypoint.WaypointShare.importClipboard(null); }
+            if (tick == 182) shot(mc, "wpui_import");
+            if (tick == 184) { mc.setScreen(null);
+                var shape = gg.aurora.waypoint.WaypointShare.decode(mc.keyboardHandler.getClipboard()); shape.block = true; gg.aurora.waypoint.Waypoints.LIST.add(shape);
+                var w = gg.aurora.waypoint.Waypoints.LIST.stream().filter(q -> q.name.equals("Dev Farm")).findFirst().orElse(null);
+                var c = w.copy(); c.name = "Dev Cave"; c.x += 40;
+                gg.aurora.waypoint.WaypointShare.onMessage(net.minecraft.network.chat.Component.literal("<Steve> Dev Cave " + c.x + " " + c.y + " " + c.z + " " + gg.aurora.waypoint.WaypointShare.encode(c, true)));
+                gg.aurora.waypoint.WaypointShare.onMessage(net.minecraft.network.chat.Component.literal("<Alex> Dev Farm " + w.x + " " + w.y + " " + w.z + " " + gg.aurora.waypoint.WaypointShare.encode(w, true)));
+                mc.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false)); }
+            if (tick == 194) shot(mc, "wpui_chat");
+            if (tick == 196) { // fusion : 2 boîtes côte à côte → boîte ; boîte + bloc qui touche → bloc par bloc ; zones éloignées → refus
+                java.util.function.BiFunction<int[], String, gg.aurora.waypoint.Waypoint> box = (c, n) -> { var w = new gg.aurora.waypoint.Waypoint(); w.name = n; w.area = true;
+                    w.dim = mc.level.dimension().identifier().toString(); w.x = c[0]; w.y = c[1]; w.z = c[2]; w.x2 = c[3]; w.y2 = c[4]; w.z2 = c[5]; gg.aurora.waypoint.Waypoints.LIST.add(w); return w; };
+                var a1 = box.apply(new int[]{0, 200, 0, 2, 201, 1}, "Dev M1"); var a2 = box.apply(new int[]{3, 200, 0, 5, 201, 1}, "Dev M2");
+                String r1 = gg.aurora.waypoint.Waypoints.merge(java.util.List.of(a1, a2));
+                var b1 = box.apply(new int[]{20, 200, 0, 22, 200, 0}, "Dev M3"); var b2 = box.apply(new int[]{22, 200, 1, 22, 200, 3}, "Dev M4");
+                String r2 = gg.aurora.waypoint.Waypoints.merge(java.util.List.of(b1, b2));
+                var c1 = box.apply(new int[]{40, 200, 0, 40, 200, 0}, "Dev M5"); var c2 = box.apply(new int[]{43, 200, 0, 43, 200, 0}, "Dev M6");
+                String r3 = gg.aurora.waypoint.Waypoints.merge(java.util.List.of(c1, c2));
+                AuroraClient.LOGGER.info("[devwpui] merge boxes: err={} box={} size={} | L: err={} blocks={} | apart: err={} | M2 removed={}", r1, a1.blocks == null,
+                        a1.sizeText(), r2, b1.blocks == null ? -1 : b1.blocks.size(), r3, !gg.aurora.waypoint.Waypoints.LIST.contains(a2));
+                var sc = new gg.aurora.waypoint.WaypointsScreen(null, null); mc.setScreen(sc);
+                sc.debugMulti(gg.aurora.waypoint.Waypoints.LIST.stream().filter(w -> w.name.equals("Dev Zone") || w.name.equals("Dev Shape")).toList()); }
+            if (tick == 208) shot(mc, "wpui_merge");
+            if (tick == 212) { mc.setScreen(null); gg.aurora.waypoint.Waypoints.LIST.removeIf(w -> w.name.startsWith("Dev "));
                 gg.aurora.waypoint.Waypoints.FOLDERS.removeIf(f -> f.name.startsWith("Dev ")); gg.aurora.waypoint.Waypoints.save(); mc.stop(); }
             return;
         }
@@ -809,6 +860,8 @@ public final class DevWorld {
         if (Boolean.getBoolean("aurora.devvkfx")) { // effets d'écran un par un (capture externe, voir tools/vk_capture.ps1)
             final int P = 140;
             if (tick == 20) { scene(mc, false); animals(mc); cmd(mc, "weather rain"); }
+            if (tick == 30) mc.pauseGame(false); // pause menu must open (it crashed on 26.2+)
+            if (tick == 34) { shot(mc, "fx_pause"); mc.setScreen(null); }
             int stage = tick < 40 ? -1 : (tick - 40) / P, at = (tick - 40) % P;
             String[] names = {"fx_mirror", "fx_blur", "fx_shock", "fx_filters", "fx_fsr", "fx_menu3d", "fx_after"};
             if (stage >= names.length) { if (at == 0) mc.stop(); return; }
@@ -833,6 +886,7 @@ public final class DevWorld {
             int shootAt = stage == 5 ? 3 : 50;
             if (stage >= 0 && at == shootAt) {
                 try { java.nio.file.Files.writeString(mc.gameDirectory.toPath().resolve("vk-stage.txt"), names[stage]); } catch (Exception ignored) {}
+                shot(mc, names[stage]);
             }
             return;
         }

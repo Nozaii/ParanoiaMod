@@ -156,7 +156,9 @@ public class ClickGuiScreen extends Screen {
             realW = width;
             realH = height;
         }
-        zoom = Math.max(1, Math.min(1.5f, Math.min((realW - 24) / 600f, (realH - 24) / 340f) * 0.94f));
+        // mise en page calculée sur le canevas de référence, puis ramenée à l'échelle GUI réelle
+        float k = Draw.menuScale(realW, realH), vw = realW / k, vh = realH / k;
+        zoom = k * Math.max(1, Math.min(1.5f, Math.min((vw - 24) / 600f, (vh - 24) / 340f) * 0.94f));
         width = zoomedW = Math.round(realW / zoom);
         height = zoomedH = Math.round(realH / zoom);
     }
@@ -500,7 +502,7 @@ public class ClickGuiScreen extends Screen {
         for (Tab t : Tab.values()) {
             if (t == Tab.GARDE_ROBE) out.add(null);
             Runnable r = switch (t) {
-                case GARDE_ROBE, AMIS, PICTURES, MODS, PROFIL -> () -> openPage(t);
+                case GARDE_ROBE, AMIS, PICTURES, MODS, PROFIL -> () -> openFull(t);
                 case REGLAGES -> () -> {
                     closePage();
                     settingsView = true;
@@ -792,6 +794,17 @@ public class ClickGuiScreen extends Screen {
     }
 
     // ---------------------------------------------------------------- vue réglages
+
+    /** Category from the sidebar: its own full-size window, Back returns to this menu (setScreen also goes through the in-world panel). */
+    private void openFull(Tab t) {
+        minecraft.setScreen(switch (t) {
+            case GARDE_ROBE -> new WardrobeScreen(this);
+            case AMIS -> new FriendsScreen(this);
+            case MODS -> new ModsScreen(this);
+            case PROFIL -> new ProfileScreen(this);
+            default -> new PicturesScreen(this);
+        });
+    }
 
     private void openPage(Tab t) {
         if (page != null && pageTab == t) return;

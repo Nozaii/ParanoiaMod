@@ -74,7 +74,7 @@ public final class PerfModules {
     }
 
     private static String adaptiveStatus() {
-        if (!ADAPTIVE.enabled) return "Off";
+        if (!ADAPTIVE.enabled) return step > 0 ? "Held by Boost" : "Off";
         return switch (step) {
             case 0 -> "Everything is on";
             case 1 -> "Light cosmetics";
@@ -83,8 +83,12 @@ public final class PerfModules {
     }
 
     public static void tick(Minecraft mc) {
+        // Boost Fort ou plus : cosmétiques légers et effets lourds en pause, même sans le mode adaptatif
+        int floor = mc.level != null && gg.aurora.Boost.active && gg.aurora.Boost.appliedLevel >= 1 ? 2 : 0;
+        while (step < floor) stepUp();
         if (!ADAPTIVE.enabled || mc.level == null) {
-            if (step != 0) restoreAll();
+            while (step > floor) stepDown();
+            lowSince = highSince = 0;
             return;
         }
         long now = System.currentTimeMillis();
@@ -102,7 +106,7 @@ public final class PerfModules {
         } else if (fps > target * 1.3f) {
             lowSince = 0;
             if (highSince == 0) highSince = now;
-            else if (now - highSince > 6000 && step > 0) {
+            else if (now - highSince > 6000 && step > floor) {
                 highSince = now;
                 stepDown();
             }

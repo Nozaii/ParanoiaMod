@@ -1,4 +1,10 @@
 #version 330
+#ifdef VULKAN // 26.3+ compiles to SPIR-V, which needs explicit locations (matching vanilla's)
+#extension GL_ARB_separate_shader_objects : require
+#define LOC(n) layout(location = n)
+#else
+#define LOC(n)
+#endif
 
 // GENERE par tools/gen_sky_equirect.py depuis sky_fx.fsh : ne pas modifier a la main.
 // Ciel procedural rendu dans une texture equirectangulaire (u = longitude, v = colatitude).
@@ -7,8 +13,8 @@ layout(std140) uniform SkyInfo {
     vec4 SkyParams;
 };
 
-in vec2 texCoord;
-out vec4 fragColor;
+LOC(0) in vec2 texCoord;
+LOC(0) out vec4 fragColor;
 
 float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);

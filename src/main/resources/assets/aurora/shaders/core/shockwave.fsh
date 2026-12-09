@@ -1,4 +1,15 @@
 #version 330
+#ifdef VULKAN // 26.3+ compiles to SPIR-V, which needs explicit locations (matching vanilla's)
+#extension GL_ARB_separate_shader_objects : require
+#define LOC(n) layout(location = n)
+#else
+#define LOC(n)
+#endif
+#ifdef RENDERPEARL_DEPTH_IS_ZERO_TO_ONE // 26.3 OpenGL: glClipControl, depth already 0..1
+#define NDC_Z(d) (d)
+#else
+#define NDC_Z(d) ((d) * 2.0 - 1.0)
+#endif
 
 // Shockwaves: rings that sweep across the terrain. The depth buffer gives each pixel its world position,
 // so the wave follows blocks exactly. Waves: xyz = origin relative to the camera, w = radius.
@@ -17,8 +28,8 @@ layout(std140) uniform ShockInfo {
     vec4 Strength;
 };
 
-in vec2 texCoord;
-out vec4 fragColor;
+LOC(0) in vec2 texCoord;
+LOC(0) out vec4 fragColor;
 
 float band(vec3 w, vec4 wave, float s) {
     if (s <= 0.0) return 0.0;
@@ -39,7 +50,7 @@ void main() {
     }
     // Color.a = 1 sous VulkanMod : textures rangees de haut en bas
     vec2 nuv = Color.a > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv;
-    vec4 v = InvProj * vec4(nuv * 2.0 - 1.0, Color.a > 0.5 ? depth : depth * 2.0 - 1.0, 1.0);
+    vec4 v = InvProj * vec4(nuv * 2.0 - 1.0, Color.a > 0.5 ? depth : NDC_Z(depth), 1.0);
     vec3 w = (ViewToWorld * vec4(v.xyz / v.w, 0.0)).xyz;
     float k = band(w, Wave0, Strength.x) + band(w, Wave1, Strength.y) + band(w, Wave2, Strength.z) + band(w, Wave3, Strength.w);
     k = clamp(k, 0.0, 1.0);

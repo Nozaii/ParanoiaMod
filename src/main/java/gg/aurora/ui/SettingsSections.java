@@ -51,11 +51,11 @@ public final class SettingsSections {
                         v -> Math.round(v * 100) + " %"))));
         sections.add(new Section("Rendering", Icons.GAUGE, List.of(
                 group("Performance"),
-                new Rows.Choice("Performance profile", gg.aurora.render.PerfProfiles.NAMES, () -> Settings.perfProfile, i -> {
-                    Settings.perfProfile = i;
-                    gg.aurora.render.PerfProfiles.apply(i);
+                new Rows.Choice("Performance profile", gg.aurora.Boost.PROFILES, gg.aurora.Boost::currentProfile, gg.aurora.Boost::applyProfile),
+                new Rows.Choice("Boost level", gg.aurora.Boost.LEVELS, () -> Settings.boostLevel, i -> {
+                    Settings.boostLevel = i;
+                    gg.aurora.Boost.relevel();
                 }),
-                new Rows.Choice("Boost level", gg.aurora.Boost.LEVELS, () -> Settings.boostLevel, i -> Settings.boostLevel = i),
                 new Rows.Toggle("Automatic Boost", "Turns on when FPS stays under the threshold for 8 s", () -> Settings.boostAuto, v -> Settings.boostAuto = v),
                 new Rows.Slider("Auto Boost threshold", null, 20, 144, 2, () -> Settings.boostThreshold, v -> Settings.boostThreshold = (int) Math.round(v),
                         v -> Math.round(v) + " FPS"),
@@ -240,7 +240,8 @@ public final class SettingsSections {
                 {"Zoom", gg.aurora.AuroraClient.zoomKey},
                 {"Waypoints menu", gg.aurora.waypoint.Waypoints.openKey},
                 {"New waypoint", gg.aurora.waypoint.Waypoints.addKey},
-                {"Zone waypoint", gg.aurora.waypoint.Waypoints.zoneKey},
+                {"Zone waypoint (2 corners)", gg.aurora.waypoint.Waypoints.zoneKey},
+                {"Zone waypoint (block by block)", gg.aurora.waypoint.Waypoints.blockKey},
                 {"Show / hide waypoints", gg.aurora.waypoint.Waypoints.toggleKey},
                 {"Ping", gg.aurora.waypoint.Pings.key},
         };

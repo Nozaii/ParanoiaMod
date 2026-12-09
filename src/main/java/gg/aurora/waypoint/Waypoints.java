@@ -61,7 +61,7 @@ public final class Waypoints {
     private static String key;
     private static boolean wasDead;
 
-    public static KeyMapping openKey, addKey, toggleKey, zoneKey;
+    public static KeyMapping openKey, addKey, toggleKey, zoneKey, blockKey;
     /** Sélection de zone en cours : premier coin choisi (null = pas de sélection). */
     public static BlockPos zoneStart;
     /** Second coin figé : la zone attend une confirmation (null = on vise encore). */
@@ -74,6 +74,7 @@ public final class Waypoints {
     public static boolean hidden;
 
     private static class Data {
+        int version = 2;
         List<Waypoint.Folder> folders = new ArrayList<>();
         List<Waypoint> waypoints = new ArrayList<>();
     }
@@ -83,6 +84,7 @@ public final class Waypoints {
         addKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.aurora.waypoint_add", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, category));
         toggleKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.aurora.waypoint_toggle", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), category));
         zoneKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.aurora.waypoint_zone", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_U, category));
+        blockKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.aurora.waypoint_zone_blocks", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, category));
         Pings.init(category);
     }
 
@@ -100,6 +102,7 @@ public final class Waypoints {
 
     /** Resélection des coins d'une zone : la zone n'est modifiée qu'à la confirmation. */
     public static void startZone(Waypoint edit) {
+        cancelBlocks();
         zoneEdit = edit;
         zonePicking = true;
         zoneStart = null;
@@ -116,8 +119,9 @@ public final class Waypoints {
 
     /** Échap pendant la sélection : annule la zone au lieu d'ouvrir le menu pause (appelé par le mixin setScreen). */
     public static boolean escapeCancelsZone(Minecraft mc) {
-        if (!zonePicking || !InputConstants.isKeyDown(mc.getWindow(), GLFW.GLFW_KEY_ESCAPE)) return false;
+        if (!zonePicking && !blockPicking || !InputConstants.isKeyDown(mc.getWindow(), GLFW.GLFW_KEY_ESCAPE)) return false;
         cancelZone();
+        cancelBlocks();
         Toasts.push(gg.aurora.ui.Icons.PIN, "Zone", "Selection cancelled", false);
         return true;
     }
@@ -184,6 +188,345 @@ public final class Waypoints {
         mc.setScreen(new WaypointsScreen(null, w));
     }
 
+    // ===================================================================== zone bloc par bloc
+
+    /** Sélection bloc par bloc en cours : blocs choisis, dans l'ordre (Retour arrière retire le dernier). */
+    private static boolean blockPicking;
+    private static final java.util.LinkedHashSet<Long> PICKED = new java.util.LinkedHashSet<>();
+    private static Waypoint blockEdit;
+    /** Touche maintenue : on « peint » en ajoutant (true) ou en retirant (false) ; null = pas de geste en cours. */
+    private static Boolean paintAdd;
+    private static BlockPos lastPaint;
+    private static Mesh pickMesh;
+    private static final int MAX_BLOCKS = 4096;
+
+    /** Démarre (ou reprend, pour une zone existante) la sélection bloc par bloc. */
+    public static void startBlocks(Waypoint edit) {
+        cancelZone();
+        blockPicking = true;
+        blockEdit = edit;
+        PICKED.clear();
+        if (edit != null && edit.blocks != null) for (int[] b : edit.blocks) PICKED.add(BlockPos.asLong(b[0], b[1], b[2]));
+        pickMesh = null;
+        Toasts.push(gg.aurora.ui.Icons.PIN, "Zone", "Aim at a block and press " + blockKeyName() + " to add or remove it", false);
+    }
+
+    public static void cancelBlocks() {
+        blockPicking = false;
+        blockEdit = null;
+        PICKED.clear();
+        pickMesh = null;
+        paintAdd = null;
+    }
+
+    private static String blockKeyName() {
+        return blockKey.getTranslatedKeyMessage().getString();
+    }
+
+    private static boolean touches(java.util.Set<Long> set, long p) {
+        BlockPos b = BlockPos.of(p);
+        for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) if (set.contains(b.relative(d).asLong())) return true;
+        return false;
+    }
+
+    /** Vrai si tous les blocs sont reliés par une face (parcours en largeur). */
+    private static boolean connected(java.util.Set<Long> set) {
+        if (set.size() < 2) return true;
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        java.util.ArrayDeque<Long> todo = new java.util.ArrayDeque<>();
+        long first = set.iterator().next();
+        seen.add(first);
+        todo.add(first);
+        while (!todo.isEmpty()) {
+            BlockPos b = BlockPos.of(todo.poll());
+            for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                long n = b.relative(d).asLong();
+                if (set.contains(n) && seen.add(n)) todo.add(n);
+            }
+        }
+        return seen.size() == set.size();
+    }
+
+    /** loud = appui franc sur la touche : explique pourquoi le bloc est refusé (pas pendant qu'on peint). */
+    private static boolean addBlock(long p, boolean loud) {
+        if (PICKED.contains(p)) return false;
+        if (PICKED.size() >= MAX_BLOCKS) {
+            if (loud) Toasts.push(gg.aurora.ui.Icons.INFO, "Zone", "Limit reached (" + MAX_BLOCKS + " blocks)", false);
+            return false;
+        }
+        if (!PICKED.isEmpty() && !touches(PICKED, p)) {
+            if (loud) Toasts.push(gg.aurora.ui.Icons.INFO, "Zone", "The block must touch the selection", false);
+            return false;
+        }
+        PICKED.add(p);
+        pickMesh = null;
+        return true;
+    }
+
+    private static boolean removeBlock(long p, boolean loud) {
+        if (!PICKED.contains(p)) return false;
+        java.util.Set<Long> rest = new java.util.HashSet<>(PICKED);
+        rest.remove(p);
+        if (!connected(rest)) {
+            if (loud) Toasts.push(gg.aurora.ui.Icons.INFO, "Zone", "Removing this block would split the zone", false);
+            return false;
+        }
+        PICKED.remove(p);
+        pickMesh = null;
+        return true;
+    }
+
+    private static void blockKeyPressed(Minecraft mc) {
+        if (!blockPicking) startBlocks(null);
+        BlockPos aim = target(mc);
+        long p = aim.asLong();
+        paintAdd = !PICKED.contains(p);
+        lastPaint = aim;
+        if (paintAdd) addBlock(p, true);
+        else removeBlock(p, true);
+    }
+
+    /** Touche maintenue : chaque nouveau bloc visé est ajouté (ou retiré) comme au premier appui. */
+    private static void paint(Minecraft mc) {
+        BlockPos aim = target(mc);
+        if (aim.equals(lastPaint)) return;
+        lastPaint = aim;
+        if (paintAdd) addBlock(aim.asLong(), false);
+        else removeBlock(aim.asLong(), false);
+    }
+
+    private static void blocksUndo() {
+        if (PICKED.isEmpty()) {
+            cancelBlocks();
+            return;
+        }
+        long last = PICKED.getLast();
+        if (!removeBlock(last, false)) {
+            // le dernier bloc relie d'autres blocs : on retire le plus récent qui peut partir
+            java.util.List<Long> order = new java.util.ArrayList<>(PICKED);
+            for (int i = order.size() - 1; i >= 0; i--) if (removeBlock(order.get(i), false)) return;
+        }
+    }
+
+    public static void setBlocks(Waypoint w, java.util.Collection<Long> cells) {
+        w.area = true;
+        w.blocks = new ArrayList<>();
+        int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE;
+        int x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
+        for (long c : cells) {
+            BlockPos b = BlockPos.of(c);
+            w.blocks.add(new int[]{b.getX(), b.getY(), b.getZ()});
+            x0 = Math.min(x0, b.getX());
+            y0 = Math.min(y0, b.getY());
+            z0 = Math.min(z0, b.getZ());
+            x1 = Math.max(x1, b.getX());
+            y1 = Math.max(y1, b.getY());
+            z1 = Math.max(z1, b.getZ());
+        }
+        // boîte englobante : sert à l'étiquette, à la distance et à la liste
+        w.x = x0;
+        w.y = y0;
+        w.z = z0;
+        w.x2 = x1;
+        w.y2 = y1;
+        w.z2 = z1;
+        w.mesh = null;
+    }
+
+    private static void confirmBlocks(Minecraft mc) {
+        if (PICKED.isEmpty()) {
+            cancelBlocks();
+            return;
+        }
+        java.util.List<Long> cells = new ArrayList<>(PICKED);
+        Waypoint edit = blockEdit;
+        if (edit != null) {
+            setBlocks(edit, cells);
+            boolean saved = LIST.contains(edit);
+            cancelBlocks();
+            if (saved) {
+                save();
+                mc.setScreen(WaypointsScreen.editing(edit));
+            } else mc.setScreen(new WaypointsScreen(null, edit));
+            return;
+        }
+        Waypoint w = create(mc);
+        setBlocks(w, cells);
+        w.name = "Zone " + (LIST.size() + 1);
+        w.fill = Math.min(w.fill, 0.12f);
+        cancelBlocks();
+        mc.setScreen(new WaypointsScreen(null, w));
+    }
+
+    /**
+     * Fusionne des zones (coins ou bloc par bloc) dans la première : les autres sont supprimées.
+     * Résultat en boîte si l'union remplit exactement sa boîte englobante, sinon en zone bloc par bloc.
+     * Renvoie la raison du refus, ou null si c'est fait.
+     */
+    public static String merge(List<Waypoint> ws) {
+        if (ws.size() < 2) return "Select at least 2 zones";
+        Waypoint first = ws.get(0);
+        long volume = 0;
+        for (Waypoint w : ws) {
+            if (!w.area) return "Only zones can be merged";
+            if (!w.dim.equals(first.dim)) return "The zones are in different dimensions";
+            Waypoint.Folder f = folder(w.folder);
+            if (w != first && f != null && f.locked) return "« " + w.name + " » is in a locked folder";
+            volume += w.blocks != null ? w.blocks.size() : (long) (w.maxX() - w.minX() + 1) * (w.maxY() - w.minY() + 1) * (w.maxZ() - w.minZ() + 1);
+        }
+        if (volume > 1_000_000) return "These zones are too big to merge";
+        java.util.LinkedHashSet<Long> cells = new java.util.LinkedHashSet<>();
+        for (Waypoint w : ws) {
+            if (w.blocks != null) for (int[] b : w.blocks) cells.add(BlockPos.asLong(b[0], b[1], b[2]));
+            else for (int y = w.minY(); y <= w.maxY(); y++) for (int z = w.minZ(); z <= w.maxZ(); z++)
+                for (int x = w.minX(); x <= w.maxX(); x++) cells.add(BlockPos.asLong(x, y, z));
+        }
+        int x0 = Integer.MAX_VALUE, y0 = x0, z0 = x0, x1 = Integer.MIN_VALUE, y1 = x1, z1 = x1;
+        for (long c : cells) {
+            BlockPos b = BlockPos.of(c);
+            x0 = Math.min(x0, b.getX());
+            y0 = Math.min(y0, b.getY());
+            z0 = Math.min(z0, b.getZ());
+            x1 = Math.max(x1, b.getX());
+            y1 = Math.max(y1, b.getY());
+            z1 = Math.max(z1, b.getZ());
+        }
+        if (cells.size() == (long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1)) {
+            // l'union est une boîte pleine : on garde une zone à coins (pas de limite de blocs)
+            first.blocks = null;
+            first.mesh = null;
+            first.x = x0;
+            first.y = y0;
+            first.z = z0;
+            first.x2 = x1;
+            first.y2 = y1;
+            first.z2 = z1;
+        } else {
+            if (cells.size() > MAX_BLOCKS) return "Too many blocks for a block-by-block zone (" + cells.size() + " / " + MAX_BLOCKS + ")";
+            if (!connected(cells)) return "The zones do not touch";
+            setBlocks(first, cells);
+        }
+        for (Waypoint w : ws) if (w != first) LIST.remove(w);
+        save();
+        return null;
+    }
+
+    /** Point de téléportation « pile au-dessus » : sur le bloc, le haut de la boîte, ou le bloc le plus haut de la zone près de son centre. */
+    public static double[] topOf(Waypoint w) {
+        if (w.blocks != null && !w.blocks.isEmpty()) {
+            double cx = 0, cz = 0;
+            for (int[] b : w.blocks) {
+                cx += b[0] + 0.5;
+                cz += b[2] + 0.5;
+            }
+            cx /= w.blocks.size();
+            cz /= w.blocks.size();
+            int[] best = w.blocks.get(0);
+            double bd = Double.MAX_VALUE;
+            for (int[] b : w.blocks) {
+                double dx = b[0] + 0.5 - cx, dz = b[2] + 0.5 - cz, d = dx * dx + dz * dz;
+                if (d < bd - 1e-9 || Math.abs(d - bd) < 1e-9 && b[1] > best[1]) {
+                    bd = d;
+                    best = b;
+                }
+            }
+            int top = best[1];
+            for (int[] b : w.blocks) if (b[0] == best[0] && b[2] == best[2]) top = Math.max(top, b[1]);
+            return new double[]{best[0] + 0.5, top + 1, best[2] + 0.5};
+        }
+        if (w.area) return new double[]{(w.minX() + w.maxX() + 1) / 2.0, w.maxY() + 1, (w.minZ() + w.maxZ() + 1) / 2.0};
+        return new double[]{w.x + 0.5, w.y + 1, w.z + 0.5};
+    }
+
+    // ---- maillage : seules les faces extérieures et les vraies arêtes, pas la grille entre deux blocs voisins
+
+    /** Coordinates relative to origin (a block of the zone): floats stay precise far from 0 0 0. */
+    private record Mesh(BlockPos origin, float[] faces, float[] edges) {}
+
+    private static final net.minecraft.core.Direction[] DIRS = net.minecraft.core.Direction.values();
+
+    private static Mesh buildMesh(java.util.Collection<Long> cells) {
+        java.util.Set<Long> set = cells instanceof java.util.Set<Long> st ? st : new java.util.HashSet<>(cells);
+        it.unimi.dsi.fastutil.floats.FloatArrayList faces = new it.unimi.dsi.fastutil.floats.FloatArrayList();
+        it.unimi.dsi.fastutil.floats.FloatArrayList edges = new it.unimi.dsi.fastutil.floats.FloatArrayList();
+        java.util.Set<Long> seenEdges = new java.util.HashSet<>();
+        final float eps = 0.004f;
+        BlockPos origin = BlockPos.of(set.iterator().next());
+        for (long c : set) {
+            BlockPos p = BlockPos.of(c);
+            int[] o = {p.getX() - origin.getX(), p.getY() - origin.getY(), p.getZ() - origin.getZ()};
+            for (net.minecraft.core.Direction d : DIRS) {
+                if (set.contains(p.relative(d).asLong())) continue;
+                int a = d.getAxis().ordinal(), u = (a + 1) % 3, v = (a + 2) % 3;
+                int sa = d.getAxisDirection().getStep();
+                float pa = o[a] + (sa > 0 ? 1 + eps : -eps);
+                float[][] q = new float[4][3];
+                int[][] uv = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+                for (int i = 0; i < 4; i++) {
+                    q[i][a] = pa;
+                    q[i][u] = o[u] + uv[i][0];
+                    q[i][v] = o[v] + uv[i][1];
+                    faces.add(q[i][0]);
+                    faces.add(q[i][1]);
+                    faces.add(q[i][2]);
+                }
+                for (net.minecraft.core.Direction e : DIRS) {
+                    if (e.getAxis() == d.getAxis()) continue;
+                    BlockPos pe = p.relative(e);
+                    boolean side = set.contains(pe.asLong()), diag = set.contains(pe.relative(d).asLong());
+                    if (side && !diag) continue; // la face continue à plat sur le voisin : pas d'arête
+                    int b = e.getAxis().ordinal(), w = 3 - a - b;
+                    int se = e.getAxisDirection().getStep();
+                    int[] min = o.clone();
+                    if (sa > 0) min[a] += 1;
+                    if (se > 0) min[b] += 1;
+                    long key = BlockPos.asLong(min[0] + origin.getX(), min[1] + origin.getY(), min[2] + origin.getZ()) * 3 + w;
+                    if (!seenEdges.add(key)) continue;
+                    // décalée vers l'extérieur ; dans un creux (bloc en diagonale) on recule du côté e
+                    float[] s0 = {min[0], min[1], min[2]};
+                    s0[a] += sa * eps;
+                    s0[b] += (diag ? -se : se) * eps;
+                    float[] s1 = s0.clone();
+                    s1[w] += 1;
+                    for (float f : s0) edges.add(f);
+                    for (float f : s1) edges.add(f);
+                }
+            }
+        }
+        return new Mesh(origin, faces.toFloatArray(), edges.toFloatArray());
+    }
+
+    private static Mesh mesh(Waypoint w) {
+        if (w.mesh instanceof Mesh m && w.meshSize == w.blocks.size()) return m;
+        java.util.List<Long> cells = new ArrayList<>(w.blocks.size());
+        for (int[] b : w.blocks) cells.add(BlockPos.asLong(b[0], b[1], b[2]));
+        Mesh m = buildMesh(cells);
+        w.mesh = m;
+        w.meshSize = w.blocks.size();
+        return m;
+    }
+
+    private static final float[] EA = new float[3], EB = new float[3];
+
+    private static void drawMesh(VertexConsumer vc, Matrix4f mat, Vec3 cam, Mesh m, int fill, int line) {
+        // camera → origin in double, then small float offsets
+        float cx = (float) (cam.x - m.origin().getX()), cy = (float) (cam.y - m.origin().getY()), cz = (float) (cam.z - m.origin().getZ());
+        float[] f = m.faces();
+        if ((fill >>> 24) > 0) for (int i = 0; i < f.length; i += 12)
+            face(vc, mat, f[i] - cx, f[i + 1] - cy, f[i + 2] - cz, f[i + 3] - cx, f[i + 4] - cy, f[i + 5] - cz,
+                    f[i + 6] - cx, f[i + 7] - cy, f[i + 8] - cz, f[i + 9] - cx, f[i + 10] - cy, f[i + 11] - cz, fill);
+        float[] e = m.edges();
+        if ((line >>> 24) > 0) for (int i = 0; i < e.length; i += 6) {
+            EA[0] = e[i] - cx;
+            EA[1] = e[i + 1] - cy;
+            EA[2] = e[i + 2] - cz;
+            EB[0] = e[i + 3] - cx;
+            EB[1] = e[i + 4] - cy;
+            EB[2] = e[i + 5] - cz;
+            edge(vc, mat, EA, EB, line);
+        }
+    }
+
     // ===================================================================== stockage
 
     /** Identifiant du monde courant : adresse du serveur ou nom de la sauvegarde solo. */
@@ -203,41 +546,111 @@ public final class Waypoints {
 
     private static String computeKey(Minecraft mc) {
         String k;
-        if (mc.getSingleplayerServer() != null) k = "solo_" + mc.getSingleplayerServer().getWorldData().getLevelName();
-        else if (mc.getCurrentServer() != null) k = "srv_" + mc.getCurrentServer().ip;
-        else k = "autre";
+        if (mc.getSingleplayerServer() != null) {
+            // dossier de la sauvegarde (unique) plutôt que son nom affiché (deux mondes peuvent avoir le même)
+            Path root = mc.getSingleplayerServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize();
+            k = "solo_" + root.getFileName();
+        } else if (mc.getCurrentServer() != null) {
+            String ip = mc.getCurrentServer().ip.trim().toLowerCase(java.util.Locale.ROOT);
+            if (ip.endsWith(":25565")) ip = ip.substring(0, ip.length() - 6);
+            k = "srv_" + ip;
+        } else k = "autre";
+        return sanitize(k);
+    }
+
+    private static String sanitize(String k) {
         return k.replaceAll("[^A-Za-z0-9._-]", "_");
     }
 
-    private static void load(String k) {
+    /** Ancienne clé (avant la v2 : nom affiché du monde, adresse brute) : ses waypoints sont repris une fois. */
+    private static String legacyKey(Minecraft mc) {
+        if (mc.getSingleplayerServer() != null) return sanitize("solo_" + mc.getSingleplayerServer().getWorldData().getLevelName());
+        if (mc.getCurrentServer() != null) return sanitize("srv_" + mc.getCurrentServer().ip);
+        return null;
+    }
+
+    private static Path file(String k) {
+        return DIR.resolve(k + ".json");
+    }
+
+    private static void load(Minecraft mc, String k) {
         LIST.clear();
         FOLDERS.clear();
-        Path f = DIR.resolve(k + ".json");
-        if (!Files.exists(f)) return;
+        dirty = false;
+        Path f = file(k);
+        if (!Files.exists(f)) {
+            String old = legacyKey(mc);
+            if (old == null || old.equals(k) || !Files.exists(file(old))) return;
+            f = file(old);
+            dirty = true; // réécrit sous la nouvelle clé au prochain enregistrement
+        }
         try (Reader r = Files.newBufferedReader(f)) {
             Data d = GSON.fromJson(r, Data.class);
             if (d != null) {
                 if (d.folders != null) FOLDERS.addAll(d.folders);
-                if (d.waypoints != null) LIST.addAll(d.waypoints);
+                if (d.waypoints != null) for (Waypoint w : d.waypoints) if (w != null) LIST.add(w);
             }
         } catch (Exception e) {
+            // fichier abîmé : mis de côté au lieu d'être écrasé par une liste vide
             AuroraClient.LOGGER.warn("Waypoints illisibles ({}): {}", f, e.toString());
+            try {
+                Path aside = f.resolveSibling(f.getFileName().toString().replace(".json", ".broken-" + System.currentTimeMillis() + ".json"));
+                Files.move(f, aside);
+                Toasts.push(gg.aurora.ui.Icons.INFO, "Waypoints", "Unreadable file kept aside: " + aside.getFileName(), false);
+            } catch (Exception ignored) {
+                // pas de déplacement possible : on n'écrira pas par-dessus
+                blocked = k;
+            }
+            LIST.clear();
+            FOLDERS.clear();
+            dirty = false;
         }
     }
 
+    /** Sauvegarde différée : regroupe les modifications rapprochées (frappe au clavier, curseurs) en une écriture. */
+    private static boolean dirty;
+    private static long dirtyAt;
+    /** Clé dont le fichier illisible n'a pas pu être mis de côté : jamais réécrite pendant la session. */
+    private static String blocked;
+
     public static void save() {
         if (key == null) return;
+        dirty = true;
+        dirtyAt = System.currentTimeMillis();
+    }
+
+    /** Écrit tout de suite si quelque chose a changé (fermeture du menu, changement de monde, arrêt du jeu). */
+    public static void flush() {
+        if (!dirty || key == null || key.equals(blocked)) return;
+        dirty = false;
         try {
             Files.createDirectories(DIR);
             Data d = new Data();
             d.folders = FOLDERS;
             for (Waypoint w : LIST) if (!w.temp || Settings.wpDeath) d.waypoints.add(w);
-            try (Writer w = Files.newBufferedWriter(DIR.resolve(key + ".json"))) {
+            Path target = file(key), tmp = DIR.resolve(key + ".json.tmp");
+            try (Writer w = Files.newBufferedWriter(tmp)) {
                 GSON.toJson(d, w);
+            }
+            // écriture atomique : un arrêt brutal laisse l'ancien fichier intact, jamais un fichier à moitié écrit
+            try {
+                Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (Exception e) {
             AuroraClient.LOGGER.warn("Sauvegarde des waypoints impossible: {}", e.toString());
         }
+    }
+
+    /** Même position (et même zone) dans la même dimension. */
+    public static Waypoint duplicateOf(Waypoint w) {
+        for (Waypoint o : LIST) {
+            if (o.temp || !o.dim.equals(w.dim) || o.area != w.area) continue;
+            if (o.minX() == w.minX() && o.minY() == w.minY() && o.minZ() == w.minZ()
+                    && o.maxX() == w.maxX() && o.maxY() == w.maxY() && o.maxZ() == w.maxZ()) return o;
+        }
+        return null;
     }
 
     public static Waypoint.Folder folder(String id) {
@@ -292,18 +705,22 @@ public final class Waypoints {
         Pings.tick(mc);
         String k = currentKey(mc);
         if (k == null) {
-            if (key != null) save();
+            flush();
             key = null;
             return;
         }
         if (!k.equals(key)) {
-            if (key != null) save();
+            flush();
             key = k;
-            load(k);
+            load(mc, k);
         }
+        if (dirty && System.currentTimeMillis() - dirtyAt > 1500) flush();
         while (openKey.consumeClick()) if (mc.screen == null) mc.setScreen(new WaypointsScreen(null, null));
         while (addKey.consumeClick()) if (mc.screen == null && mc.player != null) mc.setScreen(new WaypointsScreen(null, create(mc)));
         while (zoneKey.consumeClick()) if (mc.screen == null && mc.player != null) zoneKeyPressed(mc);
+        while (blockKey.consumeClick()) if (mc.screen == null && mc.player != null) blockKeyPressed(mc);
+        if (blockPicking && paintAdd != null && blockKey.isDown() && mc.screen == null && mc.player != null) paint(mc);
+        if (!blockKey.isDown()) paintAdd = null;
         // Entrée = même effet que la touche zone, Retour arrière = annule le dernier coin (fronts montants)
         boolean enter = mc.screen == null && (InputConstants.isKeyDown(mc.getWindow(), GLFW.GLFW_KEY_ENTER)
                 || InputConstants.isKeyDown(mc.getWindow(), GLFW.GLFW_KEY_KP_ENTER));
@@ -311,11 +728,15 @@ public final class Waypoints {
         if (zonePicking && mc.player != null) {
             if (enter && !enterWas) zoneKeyPressed(mc);
             else if (back && !backWas) zoneUndo();
+        } else if (blockPicking && mc.player != null) {
+            if (enter && !enterWas) confirmBlocks(mc);
+            else if (back && !backWas) blocksUndo();
         }
         enterWas = enter;
         backWas = back;
-        if (zonePicking && mc.player != null && mc.player.isShiftKeyDown() && mc.options.keyAttack.isDown()) {
+        if ((zonePicking || blockPicking) && mc.player != null && mc.player.isShiftKeyDown() && mc.options.keyAttack.isDown()) {
             cancelZone();
+            cancelBlocks();
             Toasts.push(gg.aurora.ui.Icons.PIN, "Zone", "Selection cancelled", false);
         }
         while (toggleKey.consumeClick()) {
@@ -357,7 +778,7 @@ public final class Waypoints {
 
     public static void renderWorld(PoseStack pose, MultiBufferSource consumers, Vec3 cam) {
         Minecraft mc = Minecraft.getInstance();
-        if (!Settings.wpEnabled || hidden || consumers == null || mc.level == null || (LIST.isEmpty() && !zonePicking)) return;
+        if (!Settings.wpEnabled || hidden || consumers == null || mc.level == null || (LIST.isEmpty() && !zonePicking && !blockPicking)) return;
         if (fillType == null) {
             fillType = RenderTypes.debugQuads();
             wallType = RenderTypes.textBackgroundSeeThrough();
@@ -383,6 +804,19 @@ public final class Waypoints {
             // bloc visé : contour qui épouse sa forme (dalle, escalier…), tant qu'on choisit un coin
             else blockOutline(pv, mat, cam, mc, aim, argbA(0xFFFFFF, 0.10f + 0.08f * pulse), 0xFFFFFFFF);
         }
+        if (blockPicking && mc.player != null) {
+            BlockPos aim = target(mc);
+            float pulse = 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 180.0);
+            VertexConsumer pv = consumers.getBuffer(wallType);
+            if (!PICKED.isEmpty()) {
+                if (pickMesh == null) pickMesh = buildMesh(PICKED);
+                drawMesh(pv, mat, cam, pickMesh, argbA(0x4DA3FF, 0.16f + 0.06f * pulse), argbA(0xFFFFFF, 0.9f));
+            }
+            // bloc visé : vert = sera ajouté, orange = sera retiré, rouge = ne touche pas la sélection
+            long ap = aim.asLong();
+            int tint = PICKED.contains(ap) ? 0xFF9A2E : PICKED.isEmpty() || touches(PICKED, ap) ? 0x34C759 : 0xE8473E;
+            blockOutline(pv, mat, cam, mc, aim, argbA(tint, 0.14f + 0.08f * pulse), argbA(tint, 1f));
+        }
         for (int pass = 0; pass < 2; pass++) {
             VertexConsumer vc = null;
             for (Waypoint w : LIST) {
@@ -390,6 +824,10 @@ public final class Waypoints {
                 double dx = w.x + 0.5 - cam.x, dy = w.y + 0.5 - cam.y, dz = w.z + 0.5 - cam.z;
                 if (!w.area && dx * dx + dy * dy + dz * dz > max * max) continue;
                 if (vc == null) vc = consumers.getBuffer(pass == 1 ? wallType : fillType);
+                if (w.area && w.blocks != null && !w.blocks.isEmpty()) {
+                    drawMesh(vc, mat, cam, mesh(w), argbA(w.color, w.fill), argbA(w.color, w.outline));
+                    continue;
+                }
                 if (w.area) {
                     box(vc, mat, (float) (w.minX() - cam.x) - 0.004f, (float) (w.minY() - cam.y) - 0.004f, (float) (w.minZ() - cam.z) - 0.004f,
                             (float) (w.maxX() + 1 - cam.x) + 0.004f, (float) (w.maxY() + 1 - cam.y) + 0.004f, (float) (w.maxZ() + 1 - cam.z) + 0.004f,
@@ -497,7 +935,7 @@ public final class Waypoints {
 
     public static void renderHud(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
-        if (!Settings.wpEnabled || hidden || mc.level == null || mc.player == null || (LIST.isEmpty() && !zonePicking) || mc.options.hideGui) return;
+        if (!Settings.wpEnabled || hidden || mc.level == null || mc.player == null || (LIST.isEmpty() && !zonePicking && !blockPicking) || mc.options.hideGui) return;
         int gw = g.guiWidth(), gh = g.guiHeight();
         if (!Projector.begin(delta, gw, gh)) return;
         String dim = mc.level.dimension().identifier().toString();
@@ -564,6 +1002,28 @@ public final class Waypoints {
                 String blk = mc.level.getBlockState(aim).getBlock().getName().getString()
                         + "  " + aim.getX() + " " + aim.getY() + " " + aim.getZ();
                 Draw.centered(g, blk, gw / 2f, y + 17, 0.8f, 0xFFFFFFFF);
+                y += 11;
+            }
+            Draw.centered(g, hint, gw / 2f, y + 17, 0.8f, 0xFFA0A4AC);
+        }
+        if (blockPicking) {
+            BlockPos aim = target(mc);
+            long ap = aim.asLong();
+            String key = blockKeyName();
+            int n = PICKED.size();
+            String msg = n == 0 ? "Zone: aim at a block · " + key + " to add it"
+                    : "Zone · " + n + (n == 1 ? " block" : " blocks") + " · " + key + (PICKED.contains(ap) ? " to remove" : " to add") + " (hold to paint)";
+            String warn = !PICKED.isEmpty() && !PICKED.contains(ap) && !touches(PICKED, ap) ? "Must touch the selection" : null;
+            String hint = (n > 0 ? "Enter: confirm · Backspace: undo · " : "") + "Esc or sneak + left click: cancel";
+            float tw = Draw.width(msg, 1f);
+            float x = gw / 2f - tw / 2, y = gh / 2f + 16;
+            Draw.rrect(g, x - 7, y - 4, tw + 14, 16, 8, 0xD0101014);
+            Draw.text(g, msg, x, y, 1f, 0xFFFFFFFF);
+            String blk = mc.level.getBlockState(aim).getBlock().getName().getString() + "  " + aim.getX() + " " + aim.getY() + " " + aim.getZ();
+            Draw.centered(g, blk, gw / 2f, y + 17, 0.8f, 0xFFFFFFFF);
+            y += 11;
+            if (warn != null) {
+                Draw.centered(g, warn, gw / 2f, y + 17, 0.8f, 0xFFE8473E);
                 y += 11;
             }
             Draw.centered(g, hint, gw / 2f, y + 17, 0.8f, 0xFFA0A4AC);

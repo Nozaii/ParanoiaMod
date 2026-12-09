@@ -1,4 +1,10 @@
 #version 330
+#ifdef VULKAN // 26.3+ compiles to SPIR-V, which needs explicit locations (matching vanilla's)
+#extension GL_ARB_separate_shader_objects : require
+#define LOC(n) layout(location = n)
+#else
+#define LOC(n)
+#endif
 
 // Filtres Paranoia : etalonnage couleur (prereglages), lueur douce des zones claires, vignette, nettete.
 // PRESET : 0 Vivid, 1 Cinema, 2 Chaud, 3 Froid, 4 Noir & blanc, 5 Reve, 6 Nuit violette
@@ -6,7 +12,7 @@
 
 uniform sampler2D InSampler;
 
-out vec4 fragColor;
+LOC(0) out vec4 fragColor;
 
 vec3 fetchC(ivec2 p) {
     ivec2 s = textureSize(InSampler, 0);

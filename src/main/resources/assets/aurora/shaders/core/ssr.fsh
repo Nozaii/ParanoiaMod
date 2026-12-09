@@ -1,4 +1,15 @@
 #version 330
+#ifdef VULKAN // 26.3+ compiles to SPIR-V, which needs explicit locations (matching vanilla's)
+#extension GL_ARB_separate_shader_objects : require
+#define LOC(n) layout(location = n)
+#else
+#define LOC(n)
+#endif
+#ifdef RENDERPEARL_DEPTH_IS_ZERO_TO_ONE // 26.3 OpenGL: glClipControl, depth already 0..1
+#define NDC_Z(d) (d)
+#else
+#define NDC_Z(d) ((d) * 2.0 - 1.0)
+#endif
 
 // Sol miroir : reflets dans l ecran (screen-space reflections) sur les surfaces horizontales,
 // comme un carrelage mouille. Lit la couleur et la profondeur du monde (avant la main).
@@ -17,8 +28,8 @@ layout(std140) uniform SsrInfo {
     vec4 Puddle;
 };
 
-in vec2 texCoord;
-out vec4 fragColor;
+LOC(0) in vec2 texCoord;
+LOC(0) out vec4 fragColor;
 
 // Puddle.w = 1 sous VulkanMod : les textures y sont rangees de haut en bas (OpenGL : de bas en haut)
 vec2 flipY(vec2 uv) {
@@ -27,7 +38,7 @@ vec2 flipY(vec2 uv) {
 
 vec3 viewPos(vec2 uv, float d) {
     // VulkanMod garde la projection OpenGL : la profondeur stockee est directement z (et non (z + 1) / 2)
-    vec4 v = InvProj * vec4(flipY(uv) * 2.0 - 1.0, Puddle.w > 0.5 ? d : d * 2.0 - 1.0, 1.0);
+    vec4 v = InvProj * vec4(flipY(uv) * 2.0 - 1.0, Puddle.w > 0.5 ? d : NDC_Z(d), 1.0);
     return v.xyz / v.w;
 }
 

@@ -71,6 +71,7 @@ public final class SkyFx {
                         .withVertexShader("core/screenquad")
                         .withFragmentShader(Identifier.fromNamespaceAndPath("aurora", "core/sky_fx_equirect"))
                         .withUniform("SkyInfo", com.mojang.blaze3d.shaders.UniformType.UNIFORM_BUFFER)
+                        .withoutBlend() // 26.3: declares the color target, else the render pass is rejected
                         .withDepthWrite(false)
                         .withDepthTestFunction(com.mojang.blaze3d.platform.DepthTestFunction.NO_DEPTH_TEST)
                         .withVertexFormat(DefaultVertexFormat.EMPTY, VertexFormat.Mode.TRIANGLES)

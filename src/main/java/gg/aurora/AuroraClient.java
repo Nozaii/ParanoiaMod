@@ -66,6 +66,7 @@ public class AuroraClient implements ClientModInitializer {
         Config.save();
         if (!dup.isEmpty()) gg.aurora.ui.Toasts.push(gg.aurora.ui.Icons.INFO, "Duplicates turned off",
                 String.join(", ", dup) + " : another mod already does this", true);
+        gg.aurora.module.ModuleExport.write();
         Updater.checkAsync(false);
 
         KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
@@ -168,6 +169,7 @@ public class AuroraClient implements ClientModInitializer {
             Config.save();
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
+            gg.aurora.waypoint.Waypoints.flush();
             Modules.restoreGamma();
             gg.aurora.media.MediaBridge.stop();
             Config.save();

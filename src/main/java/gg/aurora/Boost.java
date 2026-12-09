@@ -28,6 +28,9 @@ import java.util.Map;
  *
  * Trois niveaux (Léger, Fort, Extrême), mesure du gain de FPS, et Boost automatique quand les FPS
  * restent sous un seuil.
+ *
+ * Profils (Quality / Balanced / Max perf) : réglages de qualité durables, posés de la même façon (sans gel).
+ * Ils ne touchent ni aux distances ni à la VSync (c'est le rôle du Boost).
  */
 public final class Boost {
     private Boost() {}
@@ -83,6 +86,62 @@ public final class Boost {
         return new ArrayList<>(last.values());
     }
 
+    // ---------- profils ----------
+
+    public static final String[] PROFILES = {"Quality", "Balanced", "Max perf"};
+
+    /** Valeurs d'un profil ; null = le profil laisse le choix du joueur. Mêmes options pour les trois. */
+    private static List<Entry> profile(Options o, int p) {
+        List<Entry> e = new ArrayList<>();
+        e.add(new Entry("cloudStatus", o.cloudStatus(), p == 0 ? CloudStatus.FANCY : p == 1 ? CloudStatus.FAST : CloudStatus.OFF));
+        e.add(new Entry("entityShadows", o.entityShadows(), p < 2));
+        e.add(new Entry("biomeBlendRadius", o.biomeBlendRadius(), p == 0 ? 5 : p == 1 ? 2 : 0));
+        e.add(new Entry("particles", o.particles(), p < 2 ? ParticleStatus.ALL : ParticleStatus.DECREASED));
+        e.add(new Entry("cutoutLeaves", o.cutoutLeaves(), p < 2));
+        e.add(new Entry("improvedTransparency", o.improvedTransparency(), p == 0 ? null : false));
+        e.add(new Entry("vignette", o.vignette(), p < 2));
+        e.add(new Entry("entityDistanceScaling", o.entityDistanceScaling(), p < 2 ? 1.0 : 0.75));
+        e.add(new Entry("chunkSectionFadeInTime", o.chunkSectionFadeInTime(), p == 0 ? 0.75 : p == 1 ? 0.5 : 0.0));
+        return e;
+    }
+
+    /** Pose un profil ; pendant un Boost, le Boost est d'abord coupé (sinon il écraserait le profil en se coupant). */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static void applyProfile(int p) {
+        ensureLoaded();
+        if (active) restore();
+        Minecraft mc = Minecraft.getInstance();
+        boolean rebuild = false;
+        for (Entry e : profile(mc.options, p)) {
+            if (e.value() == null || e.option().get().equals(e.value())) continue;
+            if (withCallback(e.name())) set((OptionInstance) e.option(), e.value());
+            else raw(e.option(), e.value());
+            rebuild |= needsRebuild(e.name());
+        }
+        raw(mc.options.graphicsPreset(), GraphicsPreset.CUSTOM);
+        finish(mc, rebuild);
+    }
+
+    /** Profil qui correspond aux options actuelles, -1 si aucun (réglées à la main, ou Boost actif). */
+    public static int currentProfile() {
+        Options o = Minecraft.getInstance().options;
+        if (active || o == null) return -1;
+        for (int p = 0; p < PROFILES.length; p++) {
+            boolean match = true;
+            for (Entry e : profile(o, p)) match &= e.value() == null || e.option().get().equals(e.value());
+            if (match) return p;
+        }
+        return -1;
+    }
+
+    /** Niveau changé pendant un Boost : appliqué tout de suite. */
+    public static void relevel() {
+        ensureLoaded();
+        if (!active || appliedLevel == Settings.boostLevel) return;
+        restore();
+        apply(Settings.boostLevel);
+    }
+
     public static void toggle() {
         ensureLoaded();
         if (active) restore();
@@ -112,6 +171,7 @@ public final class Boost {
             }
         }
         rebuild |= SodiumBoost.apply(backup);
+        ModBoost.apply(backup, level);
         // étiquette « personnalisé » (les valeurs ne correspondent plus à un préréglage)
         raw(o.graphicsPreset(), GraphicsPreset.CUSTOM);
         appliedLevel = level;
@@ -135,6 +195,7 @@ public final class Boost {
             }
         }
         rebuild |= SodiumBoost.restore(backup);
+        ModBoost.restore(backup);
         // anciennes versions du Boost : mipmaps et filtrage étaient aussi modifiés
         if (backup.get("mipmapLevels") instanceof Integer mip) set((OptionInstance) o.mipmapLevels(), mip);
         if (backup.get("textureFiltering") instanceof TextureFilteringMethod tf) set((OptionInstance) o.textureFiltering(), tf);
@@ -190,7 +251,7 @@ public final class Boost {
 
     private static final float[] fpsHistory = new float[8];
     private static int histPos;
-    private static long lastSample, measureAt, lowSince;
+    private static long lastSample, measureAt, lowSince, playingSince;
     private static float fpsBefore;
 
     /** Appelé à chaque tick : historique des FPS, mesure du gain, Boost automatique. */
@@ -199,13 +260,19 @@ public final class Boost {
         if (now - lastSample < 500) return;
         lastSample = now;
         int fps = mc.getFps();
-        fpsHistory[histPos++ % fpsHistory.length] = fps;
-        if (measureAt > 0 && now >= measureAt) {
+        // FPS en jeu seulement : un menu ouvert (flou, limite de FPS des menus) fausserait la mesure
+        boolean playing = mc.level != null && mc.screen == null;
+        if (!playing) playingSince = 0;
+        else if (playingSince == 0) playingSince = now;
+        if (playing) fpsHistory[histPos++ % fpsHistory.length] = fps;
+        if (measureAt > 0 && (!active || mc.level == null)) measureAt = 0;
+        // mesure après la reconstruction de la carte et 2 s de jeu sans menu
+        if (measureAt > 0 && now >= measureAt && playingSince > 0 && now - playingSince >= 2000) {
             measureAt = 0;
             int after = fps;
             int gain = fpsBefore > 0 ? Math.round((after - fpsBefore) * 100 / fpsBefore) : 0;
             gg.aurora.ui.Toasts.push(gg.aurora.ui.Icons.BOLT, "Boost " + LEVELS[appliedLevel],
-                    Math.round(fpsBefore) + " → " + after + " FPS" + (gain > 0 ? " (+" + gain + " %)" : ""), false);
+                    (fpsBefore > 0 ? Math.round(fpsBefore) + " → " : "") + after + " FPS" + (gain > 0 ? " (+" + gain + " %)" : ""), false);
         }
         // Boost automatique : FPS sous le seuil pendant 8 s en jeu
         if (Settings.boostAuto && !active && mc.level != null && mc.screen == null) {
@@ -232,7 +299,7 @@ public final class Boost {
                 n++;
             }
         }
-        fpsBefore = n > 0 ? sum / n : mc.getFps();
+        fpsBefore = n > 0 ? sum / n : 0; // pas de mesure en jeu : pas de « avant » inventé
         // laisse la carte se reconstruire avant de mesurer
         measureAt = System.currentTimeMillis() + 4500;
     }
@@ -292,6 +359,11 @@ public final class Boost {
                 }
                 continue;
             }
+            if (ModBoost.owns(k)) {
+                var v = b.get(k);
+                if (v.isJsonPrimitive()) backup.put(k, v.getAsJsonPrimitive().isBoolean() ? (Object) v.getAsBoolean() : v.getAsNumber());
+                continue;
+            }
             Object cur = current.get(k);
             var v = b.get(k);
             try {
@@ -300,6 +372,88 @@ public final class Boost {
                 else if (cur instanceof Double) backup.put(k, v.getAsDouble());
                 else if (cur instanceof Enum<?> en) backup.put(k, Enum.valueOf((Class) en.getDeclaringClass(), v.getAsString()));
             } catch (Exception ignored) {
+            }
+        }
+    }
+
+    /**
+     * Réglages d'autres mods (si installés), par réflexion sur leurs champs de config publics :
+     * VulkanMod (culling avancé agressif dès Fort, textures animées figées en Extrême) et Voxy
+     * (distance des LOD divisée par deux en Extrême). Anciennes valeurs dans la sauvegarde du Boost.
+     */
+    static final class ModBoost {
+        private ModBoost() {}
+
+        /** mod, classe, champ statique de la config, champ, niveau mini, valeur visée, méthode d'enregistrement */
+        private record T(String mod, String cls, String inst, String field, int level,
+                         java.util.function.UnaryOperator<Object> target, String save) {}
+
+        private static final T[] TARGETS = {
+                // 1 = agressif (2 normal, 3 prudent, 10 coupé) : moins de sections dessinées
+                new T("vulkanmod", "net.vulkanmod.Initializer", "CONFIG", "advCulling", 1, v -> 1, "write"),
+                new T("vulkanmod", "net.vulkanmod.Initializer", "CONFIG", "textureAnimations", 2, v -> false, "write"),
+                new T("voxy", "me.cortex.voxy.client.config.VoxyConfig", "CONFIG", "sectionRenderDistance", 2,
+                        v -> Math.max(2f, ((Number) v).floatValue() / 2), "save")};
+
+        static boolean owns(String key) {
+            for (T t : TARGETS) if (key.equals(t.mod() + "." + t.field())) return true;
+            return false;
+        }
+
+        private static Object config(T t) throws Exception {
+            if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded(t.mod())) return null;
+            return Class.forName(t.cls()).getField(t.inst()).get(null);
+        }
+
+        private static void set(java.lang.reflect.Field f, Object cfg, Object v) throws Exception {
+            if (f.getType() == int.class) f.setInt(cfg, ((Number) v).intValue());
+            else if (f.getType() == float.class) f.setFloat(cfg, ((Number) v).floatValue());
+            else if (f.getType() == boolean.class) f.setBoolean(cfg, (Boolean) v);
+        }
+
+        static void apply(Map<String, Object> backup, int level) {
+            Map<Object, String> dirty = new java.util.IdentityHashMap<>();
+            for (T t : TARGETS) {
+                if (level < t.level()) continue;
+                try {
+                    Object cfg = config(t);
+                    if (cfg == null) continue;
+                    var f = cfg.getClass().getField(t.field());
+                    Object before = f.get(cfg);
+                    Object after = t.target().apply(before);
+                    backup.put(t.mod() + "." + t.field(), before);
+                    if (!before.equals(after)) {
+                        set(f, cfg, after);
+                        dirty.put(cfg, t.save());
+                    }
+                } catch (Throwable ignored) {
+                    // champ absent dans cette version du mod
+                }
+            }
+            dirty.forEach(ModBoost::save);
+        }
+
+        static void restore(Map<String, Object> backup) {
+            Map<Object, String> dirty = new java.util.IdentityHashMap<>();
+            for (T t : TARGETS) {
+                Object v = backup.get(t.mod() + "." + t.field());
+                if (v == null) continue;
+                try {
+                    Object cfg = config(t);
+                    if (cfg == null) continue;
+                    set(cfg.getClass().getField(t.field()), cfg, v);
+                    dirty.put(cfg, t.save());
+                } catch (Throwable ignored) {
+                }
+            }
+            dirty.forEach(ModBoost::save);
+        }
+
+        private static void save(Object cfg, String method) {
+            try {
+                cfg.getClass().getMethod(method).invoke(cfg);
+            } catch (Throwable t) {
+                AuroraClient.LOGGER.warn("Boost : config de mod non enregistrée ({})", t.toString());
             }
         }
     }

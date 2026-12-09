@@ -31,12 +31,14 @@ public final class ClientTools {
 
     private static final Path PROFILES = FabricLoader.getInstance().getConfigDir().resolve("aurora").resolve("profiles");
     private static String newName = "";
+    /** Same list as the one shown (RowPanel keeps the reference): a saved profile shows up at once. */
+    private static List<Rows.Row> rows;
 
     // =========================================================================== Profiles
 
     /** Profiles live in Settings › Profiles and in the preset menu: they are not a module to switch on. */
     public static List<Rows.Row> profileRows() {
-        List<Rows.Row> rows = new ArrayList<>();
+        rows = new ArrayList<>();
         rows.add(new Rows.TextField("New profile", "Name", 32, () -> newName, v -> newName = v));
         rows.add(new Rows.Button("Save current settings", "Stores modules, HUD and settings under that name", Icons.CHECK, () -> {
             String n = newName.replaceAll("[^A-Za-z0-9 _-]", "").trim();
@@ -44,15 +46,19 @@ public final class ClientTools {
                 Toasts.push(Icons.INFO, "Profiles", "Type a name first", false);
                 return;
             }
+            boolean known = list().contains(n);
             save(n);
             newName = "";
+            if (!known) rows.add(rows.size() - 2, loadRow(n));
         }));
-        for (String p : list()) {
-            rows.add(new Rows.Button("Load: " + p, null, Icons.ARROW_DOWN, () -> load(p)));
-        }
+        for (String p : list()) rows.add(loadRow(p));
         rows.add(new Rows.Button("Copy share code", "Your current settings, ready to paste to a friend", Icons.GIFT, ClientTools::export));
         rows.add(new Rows.Button("Import from clipboard", "Replaces your settings with the copied code", Icons.ARROW_DOWN, ClientTools::importCode));
         return rows;
+    }
+
+    private static Rows.Row loadRow(String p) {
+        return new Rows.Button("Load: " + p, null, Icons.ARROW_DOWN, () -> load(p));
     }
 
     private static List<String> list() {
@@ -83,10 +89,10 @@ public final class ClientTools {
     private static void load(String name) {
         try {
             Config.save();
-            Files.copy(PROFILES.resolve(name + ".json"), Config.file(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            Config.load();
+            var incoming = com.google.gson.JsonParser.parseString(Files.readString(PROFILES.resolve(name + ".json"), StandardCharsets.UTF_8)).getAsJsonObject();
+            replaceKeeping(incoming);
             Toasts.push(Icons.CHECK, "Profiles", "Loaded " + name, false);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             Toasts.push(Icons.INFO, "Profiles", "Could not load " + name, true);
         }
     }
@@ -121,16 +127,26 @@ public final class ClientTools {
         }
         try (GZIPInputStream z = new GZIPInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(code.substring(10))))) {
             var incoming = com.google.gson.JsonParser.parseString(new String(z.readNBytes(4_000_000), StandardCharsets.UTF_8)).getAsJsonObject();
-            var current = com.google.gson.JsonParser.parseString(Files.readString(Config.file(), StandardCharsets.UTF_8)).getAsJsonObject();
-            // friends stay yours, whatever the code contains
-            incoming.remove("friends");
-            if (current.has("friends")) incoming.add("friends", current.get("friends"));
-            Files.writeString(Config.file(), incoming.toString(), StandardCharsets.UTF_8);
-            Config.load();
+            replaceKeeping(incoming);
             Toasts.push(Icons.CHECK, "Profiles", "Settings imported", false);
         } catch (IOException | RuntimeException e) {
             Toasts.push(Icons.INFO, "Profiles", "This code is not valid", true);
         }
+    }
+
+    /**
+     * Replaces the config with a profile or a share code, but keeps what belongs to this game right now: the friends
+     * session, and the Boost state with its backup of the real video settings (an older Boost state would restore
+     * stale settings, or lose the current backup).
+     */
+    private static void replaceKeeping(com.google.gson.JsonObject incoming) throws IOException {
+        var current = com.google.gson.JsonParser.parseString(Files.readString(Config.file(), StandardCharsets.UTF_8)).getAsJsonObject();
+        for (String k : new String[]{"friends", "boost"}) {
+            incoming.remove(k);
+            if (current.has(k)) incoming.add(k, current.get(k));
+        }
+        Files.writeString(Config.file(), incoming.toString(), StandardCharsets.UTF_8);
+        Config.load();
     }
 
     // =========================================================================== Screenshots

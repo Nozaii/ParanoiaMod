@@ -83,6 +83,11 @@ export default {
       if (request.method === "GET" && pathname === "/v1/health") return json({ ok: true });
       // mises à jour du mod : publiées avec tools/publish_update.sh, un jar par version de Minecraft (?mc=26.3).
       // Sans ?mc : anciennes clés figées (clients <= 1.9.22, qui ne disent pas leur version de Minecraft).
+      // versions de Minecraft qui ont un jar publié (le launcher installe le mod sur ces instances)
+      if (request.method === "GET" && pathname === "/v1/update/versions") {
+        const { keys } = await env.PROFILES.list({ prefix: "update:manifest:" });
+        return json({ minecraft: keys.map((k) => k.name.slice("update:manifest:".length)) });
+      }
       if (request.method === "GET" && (pathname === "/v1/update" || pathname === "/v1/update/jar")) {
         const mc = new URL(request.url).searchParams.get("mc");
         if (mc !== null && !/^[0-9][0-9.]{0,15}$/.test(mc)) return json({ error: "version invalide" }, 400);

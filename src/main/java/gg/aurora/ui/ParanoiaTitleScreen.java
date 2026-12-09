@@ -118,8 +118,16 @@ public class ParanoiaTitleScreen extends Screen {
         }
     }
 
+    /** Zoom de l'écran : même image à toute échelle GUI (voir Draw.menuScale) ; width et height sont celles du canevas. */
+    private float zoom = 1;
+
     @Override
     protected void init() {
+        // taille GUI réelle lue sur la fenêtre : l'écran est réutilisé d'une échelle GUI à l'autre
+        var win = minecraft.getWindow();
+        zoom = Draw.menuScale(win.getGuiScaledWidth(), win.getGuiScaledHeight());
+        width = Math.round(win.getGuiScaledWidth() / zoom);
+        height = Math.round(win.getGuiScaledHeight() / zoom);
         gg.aurora.Host.cancelHostNext(); // retour au titre sans avoir lancé de monde
         if (start == 0) start = last = System.nanoTime();
         // style « Aucune » : pas d'écran d'accueil, tout est déjà en place
@@ -267,6 +275,13 @@ public class ParanoiaTitleScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
+        g.pose().pushMatrix();
+        g.pose().scale(zoom, zoom);
+        renderZoomed(g, Math.round(mx / zoom), Math.round(my / zoom), pt);
+        g.pose().popMatrix();
+    }
+
+    private void renderZoomed(GuiGraphics g, int mx, int my, float pt) {
         super.render(g, mx, my, pt);
         if (debugMx >= 0) {
             mx = Math.round(debugMx * width);
@@ -304,7 +319,7 @@ public class ParanoiaTitleScreen extends Screen {
         String headline = last != null ? last.name() : Theme.NAME;
         float textMaxW = heroW * 0.55f;
         // titre aussi grand que la carte le permet, ramené à la largeur disponible
-        float hs = Math.min(Math.min(heroH * 0.27f / CAP, Draw.maxTitleScale()), textMaxW / Math.max(1, Draw.width(Draw.title(headline), 1f)));
+        float hs = Math.min(Math.min(heroH * 0.27f / CAP, Draw.maxTitleScale() / zoom), textMaxW / Math.max(1, Draw.width(Draw.title(headline), 1f)));
         float blockH = CAP * hs + 14 + 9 + 3 + 9 + 14 + 22;
         float py = heroY + (heroH - blockH) / 2 + (1 - a1) * 6;
         title(g, headline, px, py, hs, Draw.withAlpha(Theme.TEXT, a1));
@@ -347,9 +362,9 @@ public class ParanoiaTitleScreen extends Screen {
         if (arrived) {
             float na = Draw.clamp01((walkClock - 0.2f) * 2) * a1;
             // bouton Wardrobe au-dessus de la tête (et d'un halo éventuel), il monte avec le saut
-            float bh = 18, bw = Draw.width("Wardrobe", 0.9f) + bh * 1.3f;
+            float bh = 22;
             float by2 = Math.max(heroY + 6, feet - 2.3f * skinScale - bh) - lift;
-            pill(g, "wardrobe", "Wardrobe", endX - bw / 2, by2, bh, false, false, mx, my, na, this::openWardrobe);
+            iconButton(g, "wardrobe", Icons.ARMOR, endX - bh / 2, by2, bh, mx, my, na, this::openWardrobe);
             addHit("player", endX - pHalf, pTop, pHalf * 2, feet - pTop, this::hopToWardrobe);
             pointer |= overPlayer;
             String nick = minecraft.getGameProfile().name();
@@ -594,6 +609,16 @@ public class ParanoiaTitleScreen extends Screen {
         focusRing(g, key, x, y, w, h, h / 2, a);
         addHit(key, x, y, w, h, action);
         return w;
+    }
+
+    /** Carré blanc avec une icône noire, il grisaille au survol. */
+    private void iconButton(GuiGraphics g, String key, String icon, float x, float y, float s, int mx, int my, float a, Runnable action) {
+        boolean on = entered && enterT >= 1 && mx >= x && mx <= x + s && my >= y && my <= y + s;
+        float e = hv(key, on);
+        Draw.rrect(g, x, y, s, s, s * 0.27f, Draw.withAlpha(Draw.lerpColor(0xFFFFFF, 0xDADADA, e), a));
+        Draw.icon(g, icon, x + s / 2, y + s / 2, s * 0.55f, Draw.withAlpha(0x000000, a));
+        focusRing(g, key, x, y, s, s, s * 0.27f, a);
+        addHit(key, x, y, s, s, action);
     }
 
     /**
@@ -914,6 +939,7 @@ public class ParanoiaTitleScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean dbl) {
+        if (zoom != 1) event = new MouseButtonEvent(event.x() / zoom, event.y() / zoom, event.buttonInfo());
         if (!entered) {
             enter();
             return true;

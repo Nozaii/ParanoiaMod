@@ -240,8 +240,8 @@ public final class Rows {
                 if (hl || hr) h.pointer();
                 Draw.centered(g, "‹", cx + 7, oy + 3.2f, 0.95f, Draw.withAlpha(hl ? 0xFFFFFF : Theme.TEXT_DIM, a));
                 Draw.centered(g, "›", cx + cw - 7, oy + 3.2f, 0.95f, Draw.withAlpha(hr ? 0xFFFFFF : Theme.TEXT_DIM, a));
-                int cur = Math.max(0, Math.min(options.length - 1, get.getAsInt()));
-                String o = options[cur];
+                int cur = get.getAsInt();
+                String o = cur < 0 ? "Custom" : options[Math.min(options.length - 1, cur)];
                 float s = Math.min(0.82f, (cw - 32) / Math.max(1, Draw.width(o, 1f)));
                 Draw.centered(g, o, cx + cw / 2, oy + 3.7f, s, Draw.withAlpha(0x000000, a));
                 return;
@@ -258,7 +258,8 @@ public final class Rows {
             int hi = Math.min(options.length - 1, lo + 1);
             float f = Draw.clamp01(slide.value - lo);
             float sx = Draw.lerp(xs[lo], xs[hi], f), sw = Draw.lerp(ws[lo], ws[hi], f);
-            Draw.rrect(g, sx, oy, sw, oh, 7, Draw.withAlpha(0xFFFFFF, a));
+            // -1 : aucune option ne correspond (valeur réglée ailleurs), pas de pastille
+            if (get.getAsInt() >= 0) Draw.rrect(g, sx, oy, sw, oh, 7, Draw.withAlpha(0xFFFFFF, a));
             for (int i = 0; i < options.length; i++) {
                 boolean hv = inside(mx, my, xs[i], oy, ws[i], oh);
                 if (hv && i != get.getAsInt()) h.pointer();
