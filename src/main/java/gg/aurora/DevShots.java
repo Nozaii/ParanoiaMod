@@ -112,7 +112,11 @@ final class DevShots {
             case 290 -> shot(mc, "f_s2_chat");
             case 292 -> scale(mc, 4);
             case 320 -> shot(mc, "f_s4_chat");
-            case 322 -> mc.stop();
+            case 322 -> mc.setScreen(new gg.aurora.ui.FriendsScreen(title));
+            case 346 -> shot(mc, "f_s4_settings");
+            case 348 -> scale(mc, 2);
+            case 372 -> shot(mc, "f_s2_settings");
+            case 374 -> mc.stop();
             default -> {}
         }
     }
