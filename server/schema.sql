@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS pack_profiles (
   author TEXT NOT NULL,
   name TEXT NOT NULL,
   packs TEXT NOT NULL,             -- JSON [{ name, id? }] bottom to top
+  items TEXT NOT NULL DEFAULT '',  -- JSON { map, packs } item styles, '' when none
   created INTEGER NOT NULL,
   uses INTEGER NOT NULL DEFAULT 0,
   reports INTEGER NOT NULL DEFAULT 0,

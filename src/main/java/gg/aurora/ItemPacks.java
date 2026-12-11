@@ -362,7 +362,16 @@ public final class ItemPacks {
 
     /** Any texture of a pack as a GUI texture (cached), or null. */
     public static Identifier load(String packName, PackResources pack, Identifier src) {
-        String key = packName + "|" + src;
+        return load(packName, pack, src, false);
+    }
+
+    /** Same texture upside down: models drawn flipped (chests) read it upright, the GUI culls a mirrored quad. */
+    public static Identifier loadFlipped(String packName, PackResources pack, Identifier src) {
+        return load(packName, pack, src, true);
+    }
+
+    private static Identifier load(String packName, PackResources pack, Identifier src, boolean flip) {
+        String key = packName + "|" + src + (flip ? "|flip" : "");
         if (PREVIEWS.containsKey(key)) return PREVIEWS.get(key);
         Identifier out = null;
         IoSupplier<InputStream> sup = pack.getResource(PackType.CLIENT_RESOURCES, src);
@@ -370,6 +379,13 @@ public final class ItemPacks {
             try (InputStream in = sup.get()) {
                 var img = com.mojang.blaze3d.platform.NativeImage.read(in);
                 int w = img.getWidth(), h = img.getHeight(), frames = 1, ticks = 1;
+                for (int y = 0; flip && y < h / 2; y++) {
+                    for (int x = 0; x < w; x++) {
+                        int top = img.getPixel(x, y);
+                        img.setPixel(x, y, img.getPixel(x, h - 1 - y));
+                        img.setPixel(x, h - 1 - y, top);
+                    }
+                }
                 IoSupplier<InputStream> meta = pack.getResource(PackType.CLIENT_RESOURCES, src.withSuffix(".mcmeta"));
                 if (meta != null && h > w && h % w == 0) {
                     frames = h / w;
@@ -512,10 +528,8 @@ public final class ItemPacks {
         }
         models.add(item.withPath("item/" + item.getPath()));
         for (Identifier f : entityFiles(item)) {
-            for (Identifier x : new Identifier[]{f, f.withSuffix(".mcmeta")}) {
-                IoSupplier<InputStream> sup = src.getResource(PackType.CLIENT_RESOURCES, x);
-                if (sup != null) files.put(x, sup);
-            }
+            IoSupplier<InputStream> sup = src.getResource(PackType.CLIENT_RESOURCES, f);
+            if (sup != null) texture(src, f, sup, files);
         }
         // bloc posé : le blockstate et tous ses modèles (ancre chargée 0-4, faces…), sinon seule la face du modèle d'item suivait le pack
         Identifier bs = item.withPath("blockstates/" + item.getPath() + ".json");
@@ -533,7 +547,9 @@ public final class ItemPacks {
                 int dot = name.indexOf('.');
                 String stem = dot < 0 ? name : name.substring(0, dot);
                 if (!stem.equals(base) && !stem.startsWith(base + "_")) return;
-                files.put(id, sup);
+                if (id.getPath().endsWith(".mcmeta")) return;
+                if (id.getPath().endsWith(".png")) texture(src, id, sup, files);
+                else files.put(id, sup);
                 if (dir.equals("models/item")) models.add(item.withPath("item/" + stem));
                 if (dir.equals("models/block")) models.add(item.withPath("block/" + stem));
             });
@@ -559,14 +575,21 @@ public final class ItemPacks {
                     if (t.startsWith("#")) continue;
                     Identifier tex = Identifier.tryParse(t);
                     if (tex == null) continue;
-                    for (String ext : new String[]{".png", ".png.mcmeta"}) {
-                        Identifier tf = tex.withPath("textures/" + tex.getPath() + ext);
-                        IoSupplier<InputStream> ts = src.getResource(PackType.CLIENT_RESOURCES, tf);
-                        if (ts != null) files.put(tf, ts);
-                    }
+                    Identifier tf = tex.withPath("textures/" + tex.getPath() + ".png");
+                    IoSupplier<InputStream> ts = src.getResource(PackType.CLIENT_RESOURCES, tf);
+                    if (ts != null) texture(src, tf, ts, files);
                 }
             }
         }
+    }
+
+    /** A texture and its animation always come from the same pack: a frame list from another pack breaks the animation. */
+    private static void texture(PackResources src, Identifier png, IoSupplier<InputStream> sup, Map<Identifier, IoSupplier<InputStream>> files) {
+        files.put(png, sup);
+        Identifier meta = png.withSuffix(".mcmeta");
+        IoSupplier<InputStream> m = src.getResource(PackType.CLIENT_RESOURCES, meta);
+        if (m != null) files.put(meta, m);
+        else files.remove(meta);
     }
 
     private static void findModels(JsonElement j, ArrayDeque<Identifier> out) {

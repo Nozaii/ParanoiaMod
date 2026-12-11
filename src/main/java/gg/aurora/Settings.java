@@ -77,6 +77,8 @@ public final class Settings {
     public static String favorites = "";
     /** Packs par objet : "cat:swords=Pack.zip;item:minecraft:cobweb=Autre.zip". */
     public static String itemPacks = "";
+    /** Name of the one folder turned on (« » = none). */
+    public static String activeFolder = "";
     /** Le bouton « Packs de ressources » ouvre l'écran par objet. */
     public static boolean itemPackMenu = true;
     /** Options › Key Binds opens the visual keyboard. */

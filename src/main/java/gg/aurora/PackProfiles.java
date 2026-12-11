@@ -44,6 +44,9 @@ public final class PackProfiles {
     public static final class Shared {
         public final String id, name, author;
         public final List<String[]> packs = new ArrayList<>();
+        /** Item styles (« cat:x=Pack.zip;… ») and the packs they use, as { file name, community id? }. */
+        public final String items;
+        public final List<String[]> itemPacks = new ArrayList<>();
         public final int uses;
         public final boolean mine;
 
@@ -56,6 +59,12 @@ public final class PackProfiles {
             for (JsonElement e : o.getAsJsonArray("packs")) {
                 JsonObject p = e.getAsJsonObject();
                 packs.add(new String[]{p.get("name").getAsString(), p.has("id") ? p.get("id").getAsString() : null});
+            }
+            JsonObject it = o.has("items") && o.get("items").isJsonObject() ? o.getAsJsonObject("items") : null;
+            items = it != null && it.has("map") ? it.get("map").getAsString() : "";
+            if (it != null && it.has("packs")) for (JsonElement e : it.getAsJsonArray("packs")) {
+                JsonObject p = e.getAsJsonObject();
+                itemPacks.add(new String[]{p.get("name").getAsString(), p.has("id") ? p.get("id").getAsString() : null});
             }
         }
     }
@@ -128,16 +137,15 @@ public final class PackProfiles {
     }
 
     public static boolean isActive(Profile p) {
-        return p.packs().equals(current()) && (p.items().isEmpty() || p.items().equals(Settings.itemPacks));
+        return p.name().equalsIgnoreCase(Settings.activeFolder);
     }
 
-    /** Turns a folder on: its packs in its order, and its item choices when it has some. */
+    /** Turns a folder on in place of the one before: its packs in its order and its item styles (none when it has none). */
     public static void turnOn(Profile p) {
-        boolean items = !p.items().isEmpty() && !p.items().equals(Settings.itemPacks);
-        if (items) {
-            Settings.itemPacks = p.items();
-            Config.save();
-        }
+        boolean items = !p.items().equals(Settings.itemPacks);
+        Settings.itemPacks = p.items();
+        Settings.activeFolder = p.name();
+        Config.save();
         List<String> before = current();
         apply(p.packs());
         if (items && current().equals(before)) Minecraft.getInstance().reloadResourcePacks(); // apply() only reloads when the pack list changed
@@ -163,6 +171,9 @@ public final class PackProfiles {
         Profile p = new Profile("Folder " + n, current(), Settings.itemPacks);
         profiles.add(p);
         save();
+        // it is the setup on now
+        Settings.activeFolder = p.name();
+        Config.save();
         return p;
     }
 
@@ -182,6 +193,10 @@ public final class PackProfiles {
         Profile p = new Profile(name.length() > 32 ? name.substring(0, 32) : name, List.copyOf(now.packs()), now.items());
         profiles.set(i, p);
         save();
+        if (old.name().equalsIgnoreCase(Settings.activeFolder)) {
+            Settings.activeFolder = p.name();
+            Config.save();
+        }
         return p;
     }
 
@@ -251,6 +266,10 @@ public final class PackProfiles {
         if (profiles == null) load();
         profiles.remove(p);
         save();
+        if (isActive(p)) {
+            Settings.activeFolder = "";
+            Config.save();
+        }
     }
 
     /** Enables these packs in this order and reloads the resources (only when something changed). Missing packs are skipped. */
@@ -280,11 +299,10 @@ public final class PackProfiles {
 
     /** Turns a folder off: its packs leave the enabled list, the other enabled packs stay as they are. */
     public static void turnOff(Profile p) {
-        boolean items = !p.items().isEmpty() && p.items().equals(Settings.itemPacks);
-        if (items) {
-            Settings.itemPacks = "";
-            Config.save();
-        }
+        boolean items = !Settings.itemPacks.isEmpty();
+        Settings.itemPacks = "";
+        Settings.activeFolder = "";
+        Config.save();
         List<String> next = new ArrayList<>(current());
         for (String id : p.packs()) if (listed(id)) next.remove(id);
         if (items && next.equals(current())) Minecraft.getInstance().reloadResourcePacks();
@@ -308,6 +326,7 @@ public final class PackProfiles {
     }
 
     private static void toast(String title, String text) {
+        AuroraClient.LOGGER.warn("{}: {}", title, text);
         Minecraft.getInstance().execute(() -> Toasts.push(Icons.INFO, title, text, false));
     }
 
@@ -357,12 +376,17 @@ public final class PackProfiles {
 
     /** Shares a local profile; packs that are community packs carry their id so others can download them. */
     public static void publish(Profile p, Runnable done) {
-        if (busy) return;
+        if (busy) {
+            toast("Folder not shared", "Still sending the last one, try again in a moment");
+            return;
+        }
         JsonObject body = new JsonObject();
         body.addProperty("name", p.name());
         JsonArray packs = new JsonArray();
         int local = 0;
+        // vanilla and the mods' packs are on for everyone: only the chosen ones travel
         for (String id : p.packs()) {
+            if (!listed(id)) continue;
             JsonObject j = new JsonObject();
             j.addProperty("name", id);
             String cid = communityId(id);
@@ -371,6 +395,25 @@ public final class PackProfiles {
             packs.add(j);
         }
         body.add("packs", packs);
+        if (!p.items().isEmpty()) {
+            JsonObject items = new JsonObject();
+            items.addProperty("map", p.items());
+            JsonArray used = new JsonArray();
+            for (String file : new java.util.LinkedHashSet<>(ItemPacks.mapping(p.items()).values())) {
+                JsonObject j = new JsonObject();
+                j.addProperty("name", file);
+                String cid = communityId("file/" + file);
+                if (cid != null) j.addProperty("id", cid);
+                else if (!p.packs().contains("file/" + file)) local++;
+                used.add(j);
+            }
+            items.add("packs", used);
+            body.add("items", items);
+        }
+        if (packs.isEmpty() && p.items().isEmpty()) {
+            toast("Folder not shared", "It is empty: add packs or item styles first");
+            return;
+        }
         int onlyHere = local;
         busy = true;
         CompletableFuture.runAsync(() -> {
@@ -403,23 +446,9 @@ public final class PackProfiles {
         CompletableFuture.runAsync(() -> {
             int failed = 0;
             try {
-                for (String[] p : s.packs) {
-                    String name = p[0], cid = p[1];
-                    if (cid == null || !name.startsWith("file/")) continue;
-                    String file = name.substring(5);
-                    // a plain file name in the resourcepacks folder, nothing else
-                    if (file.isEmpty() || file.contains("/") || file.contains("\\") || file.contains("..") || !file.toLowerCase(Locale.ROOT).endsWith(".zip")) continue;
-                    Path dest = ItemPacks.packDir().resolve(file);
-                    if (Files.exists(dest)) continue;
-                    HttpResponse<byte[]> r = HTTP.send(request("/v2/packs/" + cid + "/file").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
-                    byte[] b = r.body();
-                    if (r.statusCode() != 200 || b.length < 4 || b.length > MAX_BYTES || b[0] != 'P' || b[1] != 'K') {
-                        failed++;
-                        continue;
-                    }
-                    Files.write(dest, b);
-                    remember(file, cid);
-                }
+                List<String[]> need = new ArrayList<>(s.packs);
+                for (String[] p : s.itemPacks) need.add(new String[]{"file/" + p[0], p[1]});
+                failed = fetch(need);
                 HTTP.send(request("/v2/packs/profiles/" + s.id + "/use").POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
             } catch (Exception e) {
                 failed++;
@@ -428,23 +457,78 @@ public final class PackProfiles {
             }
             int f = failed;
             Minecraft.getInstance().execute(() -> {
-                List<String> ids = new ArrayList<>();
-                for (String[] p : s.packs) ids.add(p[0]);
-                apply(ids);
+                turnOn(keep(s));
                 Toasts.push(Icons.CHECK, "Folder turned on", f == 0 ? s.name : s.name + " (" + f + " pack" + (f == 1 ? "" : "s") + " could not be downloaded)", false);
                 done.run();
             });
         });
     }
 
-    /** Copies a community profile into the local list without enabling it. */
-    public static synchronized void keep(Shared s) {
+    /** Downloads only the packs its item styles use, so the folder's gallery shows their real textures. Nothing is turned on. */
+    public static void preview(Shared s, Runnable done) {
+        if (busy) return;
+        busy = true;
+        CompletableFuture.runAsync(() -> {
+            int failed;
+            try {
+                List<String[]> need = new ArrayList<>();
+                for (String[] p : s.itemPacks) need.add(new String[]{"file/" + p[0], p[1]});
+                failed = fetch(need);
+            } catch (Exception e) {
+                failed = -1;
+            } finally {
+                busy = false;
+            }
+            int f = failed;
+            Minecraft.getInstance().execute(() -> {
+                if (f != 0) toast("Preview", f < 0 ? "Download failed, try again" : f + (f == 1 ? " pack" : " packs") + " could not be downloaded");
+                done.run();
+            });
+        });
+    }
+
+    /** True when this pack file is in the resourcepacks folder. */
+    public static boolean here(String file) {
+        return safeFile(file) && Files.exists(ItemPacks.packDir().resolve(file));
+    }
+
+    /** A plain file name in the resourcepacks folder, nothing else. */
+    private static boolean safeFile(String file) {
+        return !file.isEmpty() && !file.contains("/") && !file.contains("\\") && !file.contains("..") && file.toLowerCase(Locale.ROOT).endsWith(".zip");
+    }
+
+    /** Downloads the community packs ({ "file/name", id }) missing here; returns how many failed. */
+    private static int fetch(List<String[]> need) throws Exception {
+        int failed = 0;
+        for (String[] p : need) {
+            String name = p[0], cid = p[1];
+            if (cid == null || !name.startsWith("file/")) continue;
+            String file = name.substring(5);
+            if (!safeFile(file)) continue;
+            Path dest = ItemPacks.packDir().resolve(file);
+            if (Files.exists(dest)) continue;
+            HttpResponse<byte[]> r = HTTP.send(request("/v2/packs/" + cid + "/file").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            byte[] b = r.body();
+            if (r.statusCode() != 200 || b.length < 4 || b.length > MAX_BYTES || b[0] != 'P' || b[1] != 'K') {
+                failed++;
+                continue;
+            }
+            Files.write(dest, b);
+            remember(file, cid);
+        }
+        return failed;
+    }
+
+    /** Copies a community profile into the local list (packs and item styles) without enabling it. */
+    public static synchronized Profile keep(Shared s) {
         if (profiles == null) load();
         List<String> ids = new ArrayList<>();
         for (String[] p : s.packs) ids.add(p[0]);
         profiles.removeIf(p -> p.name().equalsIgnoreCase(s.name));
-        profiles.add(new Profile(s.name, List.copyOf(ids), ""));
+        Profile out = new Profile(s.name, List.copyOf(ids), s.items);
+        profiles.add(out);
         save();
+        return out;
     }
 
     public static void report(Shared s) {

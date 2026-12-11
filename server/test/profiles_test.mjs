@@ -53,5 +53,26 @@ r = await call(A, "POST", `/v2/packs/profiles/${id}/delete`);
 check("supprimé par l'auteur", r.status === 200, r.body);
 check("route inconnue -> null", (await call(A, "GET", "/v2/packs/profiles/zz")) === null);
 
+// item styles travel with the profile, and a profile can hold only them
+const map = "cat:crystal=Potato.zip;item:minecraft:cobweb=Blue_cobs.zip";
+r = await call(A, "POST", "/v2/packs/profiles", { name: "Styles only", packs: [], items: { map, packs: [{ name: "Potato.zip", id: "0123456789abcdef" }] } });
+check("styles seuls publiés", r.status === 200, r.body);
+r = await call(B, "GET", "/v2/packs/profiles?sort=new");
+const it = r.body.profiles.find((x) => x.name === "Styles only");
+check("styles renvoyés", it && it.items.map === map && it.items.packs[0].id === "0123456789abcdef" && it.packs.length === 0, it);
+r = await call(A, "POST", "/v2/packs/profiles", { name: "Bad styles", packs: [], items: { map: "cat:crystal=../evil.zip" } });
+check("style avec chemin refusé", r.status === 400, r.body);
+r = await call(A, "POST", "/v2/packs/profiles", { name: "Bad key", packs: [{ name: "a.zip" }], items: { map: "drop table=x.zip" } });
+check("clé de style refusée", r.status === 400, r.body);
+const colored = "cat:steak=\u00a7aReimagined\u00a70_\u00a78[v1.47.1]\u00a70.zip";
+r = await call(A, "POST", "/v2/packs/profiles", { name: "Colored", packs: [{ name: "file/\u00a7aReimagined.zip" }], items: { map: colored, packs: [{ name: "\u00a7aReimagined\u00a70_\u00a78[v1.47.1]\u00a70.zip" }] } });
+check("nom de pack avec \u00a7 accepté", r.status === 200, r.body);
+r = await call(B, "GET", "/v2/packs/profiles?sort=new");
+const col = r.body.profiles.find((x) => x.name === "Colored");
+check("\u00a7 gardé tel quel", col && col.items.map === colored && col.packs[0].name === "file/\u00a7aReimagined.zip", col);
+r = await call(A, "POST", "/v2/packs/profiles", { name: "Plain packs", packs: [{ name: "file/a.zip" }] });
+r = await call(B, "GET", "/v2/packs/profiles?sort=new");
+check("sans styles -> items null", r.body.profiles.find((x) => x.name === "Plain packs").items === null, r.body);
+
 console.log(`${ok} réussis, ${bad} échecs`);
 process.exit(bad ? 1 : 0);
