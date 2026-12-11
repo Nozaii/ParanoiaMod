@@ -913,8 +913,8 @@ public final class DevWorld {
                     case "check_live" -> { gg.aurora.module.VisualModules.HAND_POSE.set("mroll", 35);
                         var gui = new gg.aurora.ui.ClickGuiScreen(); mc.setScreen(gui); gui.openLive(gg.aurora.module.VisualModules.HAND_POSE); }
                     case "check_community" -> { var cat = new gg.aurora.ui.ItemPacksScreen(null, null); cat.debugCommunity(); mc.setScreen(cat); }
-                    case "check_folder" -> { var f = gg.aurora.PackProfiles.createFromCurrent();
-                        var cat = new gg.aurora.ui.ItemPacksScreen(null, null); cat.debugFolder(f.name()); mc.setScreen(cat); }
+                    case "check_folder" -> { gg.aurora.PackProfiles.createFromCurrent();
+                        var cat = new gg.aurora.ui.ItemPacksScreen(null, null); cat.debugFolders(); mc.setScreen(cat); }
                     default -> p.setXRot(0);
                 }
             }
@@ -922,19 +922,86 @@ public final class DevWorld {
             if (stage >= 0 && at == P - 10) shot(mc, names[stage]);
             return;
         }
-        if (Boolean.getBoolean("aurora.devitempack")) { // per-item styles: grid, picker, folder holding the choices
-            final int P = 120;
-            String[] names = {"ui_grid", "ui_picker", "ui_folder"};
-            if (tick == 20) { scene(mc, false); cmd(mc, "time set 6000");
+        if (Boolean.getBoolean("aurora.devanim")) { // animated per-item textures (menu + atlas) and the ender chest card
+            if (tick == 20) {
+                scene(mc, false);
+                Settings.itemPacks = "cat:totem=SwightV3.zip;cat:swords=animated-items 1.21.x - v1.5.5.zip;cat:ender_chest=PotatoCraft 26.1.zip;cat:pearl=DiamondSMP Pack FIXED!.zip";
+                cmd(mc, "item replace entity @p hotbar.0 with totem_of_undying");
+                cmd(mc, "item replace entity @p hotbar.1 with netherite_sword");
+                cmd(mc, "item replace entity @p hotbar.2 with diamond_sword");
+                cmd(mc, "item replace entity @p hotbar.3 with ender_pearl");
+                mc.reloadResourcePacks();
+            }
+            if (tick == 200) {
+                for (String atlas : new String[]{"items", "blocks"}) {
+                    try {
+                        var t = mc.getTextureManager().getTexture(net.minecraft.resources.Identifier.withDefaultNamespace("textures/atlas/" + atlas + ".png"));
+                        if (!(t instanceof net.minecraft.client.renderer.texture.TextureAtlas a)) continue;
+                        for (String it : new String[]{"totem_of_undying", "netherite_sword", "diamond_sword"}) {
+                            var sp = a.getSprite(net.minecraft.resources.Identifier.withDefaultNamespace("item/" + it));
+                            AuroraClient.LOGGER.info("[devanim] {} {} animated={} size={}x{}", atlas, it, sp.contents().isAnimated(), sp.contents().width(), sp.contents().height());
+                        }
+                    } catch (Exception e) {
+                        AuroraClient.LOGGER.info("[devanim] {} atlas: {}", atlas, e.toString());
+                    }
+                }
+            }
+            for (int k = 0; k < 8; k++) {
+                for (String[] at : new String[][]{{"210", "anim_hud_"}, {"270", "anim_menu_"}}) {
+                    if (tick != Integer.parseInt(at[0]) + 4 * k) continue;
+                    shot(mc, at[1] + k);
+                    try { java.nio.file.Files.writeString(mc.gameDirectory.toPath().resolve("vk-stage.txt"), at[1] + k); } catch (Exception ignored) {}
+                }
+            }
+            if (tick == 250) mc.setScreen(new gg.aurora.ui.ItemPacksScreen(null, null));
+            if (tick == 310) mc.stop();
+            return;
+        }
+        if (Boolean.getBoolean("aurora.devitempack")) { // folders: one on, edit in By item, share then turn on from Community
+            // -Daurora.devapi=http://127.0.0.1:8787 : a local worker (wrangler dev), never the real server
+            String api = System.getProperty("aurora.devapi", "");
+            final int P = 120, T = 260;
+            String[] names = {"ui_folders", "ui_edit", "ui_comm_folders", "ui_comm_share"};
+            if (tick == 20) {
+                scene(mc, false);
+                if (!api.isEmpty()) { Settings.apiUrl = api; Settings.socialToken = ""; }
                 Settings.itemPacks = "cat:obsidian=PotatoCraft 26.1.zip;cat:crystal=PotatoCraft 26.1.zip;cat:anchor=PotatoCraft 26.1.zip";
-                mc.reloadResourcePacks(); }
-            int stage = tick < 60 ? -1 : (tick - 60) / P, at = (tick - 60) % P;
-            if (stage >= names.length) { if (at == 0) mc.stop(); return; }
+                PackProfiles.apply(java.util.List.of("vanilla", "file/PotatoCraft 26.1.zip"));
+            }
+            if (tick == 70) {
+                String items = Settings.itemPacks;
+                var f = PackProfiles.createFromCurrent();
+                PackProfiles.update(f, new PackProfiles.Profile("Crystal PvP", f.packs(), items));
+                PackProfiles.update(PackProfiles.createFromCurrent(), new PackProfiles.Profile("Only item styles", java.util.List.of("vanilla"), "cat:crystal=PotatoCraft 26.1.zip"));
+                PackProfiles.update(PackProfiles.createFromCurrent(), new PackProfiles.Profile("Plain", java.util.List.of("vanilla"), ""));
+                PackProfiles.turnOn(PackProfiles.find("Crystal PvP"));
+                AuroraClient.LOGGER.info("[devitempack] active={} (one on)", Settings.activeFolder);
+                if (!api.isEmpty()) PackProfiles.publish(PackProfiles.find("Crystal PvP"), () -> AuroraClient.LOGGER.info("[devitempack] shared"));
+            }
+            if (tick == 120 && !api.isEmpty()) PackProfiles.refresh(true);
+            if (tick == 160 && !api.isEmpty()) {
+                PackProfiles.turnOn(PackProfiles.find("Plain"));
+                var list = PackProfiles.shared;
+                AuroraClient.LOGGER.info("[devitempack] shared={} error={} items={}", list.size(), PackProfiles.error,
+                        list.isEmpty() ? "" : list.get(0).items);
+                if (!list.isEmpty()) PackProfiles.use(list.get(0), () -> AuroraClient.LOGGER.info("[devitempack] used: active={} itemsBack={}",
+                        Settings.activeFolder, Settings.itemPacks.contains("cat:crystal=PotatoCraft")));
+            }
+            int stage = tick < T ? -1 : (tick - T) / P, at = (tick - T) % P;
+            if (stage >= names.length) {
+                if (at == 0) {
+                    if (!api.isEmpty()) { Settings.apiUrl = ""; Settings.socialToken = ""; Config.save(); }
+                    mc.stop();
+                }
+                return;
+            }
             if (stage >= 0 && at == 0) {
                 var scr = new gg.aurora.ui.ItemPacksScreen(null, null);
-                if (stage == 1) scr.debugPick("cat:crystal");
-                if (stage == 2) { var f = PackProfiles.createFromCurrent(); scr.debugFolder(f.name()); }
-                mc.setScreen(scr); }
+                mc.setScreen(scr);
+                if (stage == 0) scr.debugFolders();
+                if (stage == 1) scr.debugEdit("Only item styles");
+                if (stage >= 2) scr.debugCommunity(true, stage == 3);
+            }
             if (stage >= 0 && at == P - 10) shot(mc, names[stage]);
             return;
         }

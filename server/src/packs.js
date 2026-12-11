@@ -14,7 +14,7 @@ import { json } from "./social.js";
  *
  * Pack profiles (a set of enabled packs and their order, shared so others can switch to the same look):
  * GET  /v2/packs/profiles?sort=popular|new          list
- * POST /v2/packs/profiles                           { name, packs: [{ name, id? }] } bottom to top; id = community pack
+ * POST /v2/packs/profiles                           { name, packs: [{ name, id? }], items?: { map, packs } } bottom to top; id = community pack
  * POST /v2/packs/profiles/:id/use                   counted once per account
  * POST /v2/packs/profiles/:id/report                hidden after REPORT_LIMIT accounts report it
  * POST /v2/packs/profiles/:id/delete                by its author
@@ -144,26 +144,52 @@ async function ensureProfiles(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS pack_profile_uses (profile TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (profile, user))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS pack_profile_reports (profile TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (profile, user))"),
   ]);
+  // tables made before item styles were shared: add the column once (fails harmlessly when it is there)
+  try {
+    await env.DB.prepare("ALTER TABLE pack_profiles ADD COLUMN items TEXT NOT NULL DEFAULT ''").run();
+  } catch {}
   profilesReady = true;
 }
 
 /** One pack of a profile: its file name in resourcepacks (or a built-in pack id), and the community id when it has one. */
 function profilePack(p) {
   if (!p || typeof p !== "object") return null;
-  const name = String(p.name || "").replace(/[\u0000-\u001f\u00a7]/g, "").trim();
+  // § stays: it is part of real file names (« §aReimagined.zip »), stripping it would point to a file that does not exist
+  const name = String(p.name || "").replace(/[\u0000-\u001f]/g, "").trim();
   if (name.length < 1 || name.length > 120 || name.includes("..")) return null;
   const out = { name };
   if (typeof p.id === "string" && PACK_ID.test(p.id)) out.id = p.id;
   return out;
 }
 
+const ITEM_KEY = /^(cat:[a-z0-9_]{1,40}|item:[a-z0-9_.-]{1,40}:[a-z0-9_./-]{1,80})$/;
+
+/** Item styles of a profile: { map: "cat:x=Pack.zip;…", packs: [{ name, id? }] }, "" when none, null when invalid. */
+function profileItems(raw) {
+  if (raw == null) return "";
+  if (typeof raw !== "object" || typeof raw.map !== "string" || raw.map.length > 8000) return null;
+  const entries = raw.map.split(";").filter(Boolean);
+  if (entries.length > 200) return null;
+  for (const e of entries) {
+    const [k, v, extra] = e.split("=");
+    if (extra !== undefined || !ITEM_KEY.test(k || "") || !v || v.length > 120 || v.includes("..") || /[\u0000-\u001f/\\]/.test(v)) return null;
+  }
+  if (!entries.length) return "";
+  const packs = Array.isArray(raw.packs) ? raw.packs.slice(0, PROFILE_PACKS).map(profilePack) : [];
+  if (packs.some((p) => !p)) return null;
+  return JSON.stringify({ map: entries.join(";"), packs });
+}
+
 async function profileList(req, env, user) {
   const sort = new URL(req.url).searchParams.get("sort") === "new" ? "created DESC" : "uses DESC, created DESC";
   const { results } = await env.DB.prepare(
-    `SELECT id, owner, author, name, packs, created, uses FROM pack_profiles WHERE hidden = 0 ORDER BY ${sort} LIMIT 60`
+    `SELECT id, owner, author, name, packs, items, created, uses FROM pack_profiles WHERE hidden = 0 ORDER BY ${sort} LIMIT 60`
   ).all();
   return json({
-    profiles: results.map((p) => ({ id: p.id, author: p.author, name: p.name, packs: JSON.parse(p.packs), created: p.created, uses: p.uses, mine: p.owner === user.uuid })),
+    profiles: results.map((p) => ({
+      id: p.id, author: p.author, name: p.name, packs: JSON.parse(p.packs), items: p.items ? JSON.parse(p.items) : null,
+      created: p.created, uses: p.uses, mine: p.owner === user.uuid,
+    })),
   });
 }
 
@@ -176,14 +202,17 @@ async function profilePublish(req, env, user) {
   }
   const name = cleanName(body && body.name);
   if (!name) return fail("bad_name", "The name must be 3 to 40 characters");
-  if (!Array.isArray(body.packs) || body.packs.length < 1 || body.packs.length > PROFILE_PACKS) return fail("bad_profile", "A profile has 1 to 32 packs");
+  if (!Array.isArray(body.packs) || body.packs.length > PROFILE_PACKS) return fail("bad_profile", "A profile has up to 32 packs");
   const list = body.packs.map(profilePack);
   if (list.some((p) => !p)) return fail("bad_profile", "Invalid pack in this profile");
+  const items = profileItems(body.items);
+  if (items === null) return fail("bad_profile", "Invalid item styles in this profile");
+  if (!list.length && !items) return fail("bad_profile", "This profile is empty: add packs or item styles");
   const today = await env.DB.prepare("SELECT COUNT(*) AS n FROM pack_profiles WHERE owner = ?1 AND created > ?2").bind(user.uuid, Date.now() - DAY).first();
   if (today.n >= PROFILES_PER_DAY) return fail("limit", "You can share 10 profiles per day", 429);
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
-  await env.DB.prepare("INSERT INTO pack_profiles (id, owner, author, name, packs, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
-    .bind(id, user.uuid, user.name, name, JSON.stringify(list), Date.now()).run();
+  await env.DB.prepare("INSERT INTO pack_profiles (id, owner, author, name, packs, items, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
+    .bind(id, user.uuid, user.name, name, JSON.stringify(list), items, Date.now()).run();
   return json({ id });
 }
 

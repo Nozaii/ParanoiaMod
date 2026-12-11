@@ -44,10 +44,10 @@ public class ItemPacksScreen extends SubScreen {
     /** Community: folders instead of packs, only what I shared. */
     private boolean commFolders, commMine;
     private String nameInput = "";
-    /** Folder being looked at (its name), null = the grid of folders. */
+    /** Folder whose name is being typed. */
     private String openFolder;
-    /** Left edge of the « Add a pack » column (wheel scrolls it), MAX when hidden. */
-    private float profRightX = Float.MAX_VALUE;
+    /** Folder being edited in By item / By pack (its name), null = none. */
+    private String editing;
     private int mode;          // index dans ItemPacks.MODES, MODES.size() = objets seuls
     private int packIndex;
     private String search = "";
@@ -218,8 +218,14 @@ public class ItemPacksScreen extends SubScreen {
         float cy = y + 6;
         int total = ItemPacks.CATEGORIES.size(), changed = 0;
         for (String k : map.keySet()) if (k.startsWith("cat:")) changed++;
-        Draw.text(g, "Your PvP setup", x + 8, cy, 0.85f, Draw.withAlpha(Theme.TEXT, a));
-        Draw.text(g, changed + " of " + total + " items changed", x + 8, cy + 10, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, a));
+        if (editing != null) {
+            Draw.ring(g, x + 3, y + 3, w - 6, 25, 4, Draw.withAlpha(Theme.accent(), 0.8f * a));
+            Draw.text(g, "Editing folder", x + 8, cy, 0.68f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            Draw.text(g, fit(editing, 0.85f, w - 16), x + 8, cy + 9, 0.85f, Draw.withAlpha(Theme.TEXT, a));
+        } else {
+            Draw.text(g, "Your PvP setup", x + 8, cy, 0.85f, Draw.withAlpha(Theme.TEXT, a));
+            Draw.text(g, changed + " of " + total + " items changed", x + 8, cy + 10, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, a));
+        }
         cy += 26;
         float listBottom = bottom - 79;
         g.enableScissor((int) x, (int) cy, (int) (x + w), (int) listBottom);
@@ -294,46 +300,51 @@ public class ItemPacksScreen extends SubScreen {
         // footer: keep this setup (main action), share it as a code, go back to vanilla, vanilla pack screen
         float fy = bottom - 75;
         Draw.rrect(g, x + 6, fy - 3, w - 12, 0.6f, 0.3f, Draw.withAlpha(0xFFFFFF, 0.07f * a));
-        primary(g, mx, my, a, "Save as folder", Icons.FOLDER, x + 6, fy + 1, w - 12, () -> {
-            if (ItemPacks.mapping().isEmpty()) {
-                Toasts.push(Icons.INFO, "Folders", "Pick a style for an item first", false);
-                return;
-            }
-            newFolder(); // keeps the enabled packs and these item choices
-            byPack = false;
-            profilesView = true;
-        });
-        Draw.text(g, "Share code" + (scanned ? "" : " · scanning packs…"), x + 8, fy + 22, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        float third = (w - 18) / 3;
-        button(g, mx, my, a, x + 6, fy + 31, third, "Copy", () -> {
-            click(1.05f);
-            if (ItemPacks.copyShareCode()) Toasts.push(Icons.CHECK, "Item styles", "Code copied: send it to a friend", false);
-            else Toasts.push(Icons.INFO, "Item styles", "Pick a style for an item first", false);
-        });
-        button(g, mx, my, a, x + 9 + third, fy + 31, third, "Replace", () -> {
-            click(1.05f);
-            List<String> missing = ItemPacks.importShareCode();
-            if (missing == null) {
-                Toasts.push(Icons.INFO, "Item styles", "Copy a code first, then press Replace", false);
-                return;
-            }
-            apply();
-            if (missing.isEmpty()) Toasts.push(Icons.CHECK, "Item styles", "Code applied: your setup was replaced", false);
-            else Toasts.push(Icons.INFO, "Applied, packs missing", listed(missing), true);
-        });
-        button(g, mx, my, a, x + 12 + 2 * third, fy + 31, third, "Add", () -> {
-            click(1.05f);
-            List<String> missing = ItemPacks.importShareCode(true);
-            if (missing == null) {
-                Toasts.push(Icons.INFO, "Item styles", "Copy a code first, then press Add", false);
-                return;
-            }
-            apply();
-            String body = ItemPacks.lastMergeAdded + " added" + (ItemPacks.lastMergeKept > 0 ? ", " + ItemPacks.lastMergeKept + " of yours kept" : "");
-            if (missing.isEmpty()) Toasts.push(Icons.CHECK, "Code added", body, false);
-            else Toasts.push(Icons.INFO, "Added, packs missing", listed(missing), true);
-        });
         float hw = (w - 15) / 2;
+        if (editing != null) { // while editing, the footer only ends the edit
+            primary(g, mx, my, a, "Save changes", Icons.CHECK, x + 6, fy + 1, w - 12, () -> {
+                if (!applied.equals(Settings.itemPacks)) apply();
+                endEdit(true);
+            });
+            button(g, mx, my, a, x + 6, fy + 20, w - 12, "Cancel", () -> endEdit(false));
+            Draw.text(g, "Cancel puts the folder back as it was", x + 8, fy + 39, 0.62f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+        } else {
+            // keeps the enabled packs and these item choices
+            primary(g, mx, my, a, "Save as folder", Icons.FOLDER, x + 6, fy + 1, w - 12, () -> {
+                if (!applied.equals(Settings.itemPacks)) apply();
+                newFolder();
+            });
+            Draw.text(g, "Share code" + (scanned ? "" : " · scanning packs…"), x + 8, fy + 22, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            float third = (w - 18) / 3;
+            button(g, mx, my, a, x + 6, fy + 31, third, "Copy", () -> {
+                click(1.05f);
+                if (ItemPacks.copyShareCode()) Toasts.push(Icons.CHECK, "Item styles", "Code copied: send it to a friend", false);
+                else Toasts.push(Icons.INFO, "Item styles", "Pick a style for an item first", false);
+            });
+            button(g, mx, my, a, x + 9 + third, fy + 31, third, "Replace", () -> {
+                click(1.05f);
+                List<String> missing = ItemPacks.importShareCode();
+                if (missing == null) {
+                    Toasts.push(Icons.INFO, "Item styles", "Copy a code first, then press Replace", false);
+                    return;
+                }
+                apply();
+                if (missing.isEmpty()) Toasts.push(Icons.CHECK, "Item styles", "Code applied: your setup was replaced", false);
+                else Toasts.push(Icons.INFO, "Applied, packs missing", listed(missing), true);
+            });
+            button(g, mx, my, a, x + 12 + 2 * third, fy + 31, third, "Add", () -> {
+                click(1.05f);
+                List<String> missing = ItemPacks.importShareCode(true);
+                if (missing == null) {
+                    Toasts.push(Icons.INFO, "Item styles", "Copy a code first, then press Add", false);
+                    return;
+                }
+                apply();
+                String body = ItemPacks.lastMergeAdded + " added" + (ItemPacks.lastMergeKept > 0 ? ", " + ItemPacks.lastMergeKept + " of yours kept" : "");
+                if (missing.isEmpty()) Toasts.push(Icons.CHECK, "Code added", body, false);
+                else Toasts.push(Icons.INFO, "Added, packs missing", listed(missing), true);
+            });
+        }
         button(g, mx, my, a, x + 6, fy + 47, hw, "All vanilla", () -> {
             Settings.itemPacks = "";
             click(0.9f);
@@ -559,11 +570,12 @@ public class ItemPacksScreen extends SubScreen {
             gg.aurora.CommunityPacks.refresh(newest);
         }
         Draw.text(g, "Community", x, y + 2, 1f, Draw.withAlpha(Theme.TEXT, a));
-        Draw.text(g, commFolders ? "Pack folders made by players: take one and it turns on with its packs"
-                : "Packs made by players: download, then turn them on here", x, y + 13, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, a));
-        String act = commFolders ? "Share a folder" : publishing ? "Back to packs" : "Publish a pack";
-        float aw = Draw.width(act, 0.8f) + 26;
-        if (publishing && !commFolders) ghost(g, mx, my, a, act, x + w - aw, y + 1, aw, () -> {
+        Draw.text(g, publishing ? (commFolders ? "Pick one of your folders to share its pack list" : "Pick one of your packs to publish")
+                : commFolders ? "Pack lists shared by players. Turning one on downloads the packs it needs."
+                : "Packs made by players. Download one, then turn it on.", x, y + 13, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, a));
+        String act = publishing ? "Cancel" : commFolders ? "Share a folder" : "Publish a pack";
+        float aw = Draw.width(act, 0.8f) + (publishing ? 20 : 26);
+        if (publishing) ghost(g, mx, my, a, act, x + w - aw, y + 1, aw, () -> {
             publishing = false;
             scroll = 0;
             click(1.05f);
@@ -571,11 +583,7 @@ public class ItemPacksScreen extends SubScreen {
         else primary(g, mx, my, a, act, Icons.SHARE, x + w - aw, y + 1, aw, () -> {
             click(1.05f);
             scroll = 0;
-            if (commFolders) { // a folder is shared from inside it
-                community = false;
-                profilesView = true;
-                Toasts.push(Icons.INFO, "Share a folder", "Open one of your folders, then press its share button", false);
-            } else publishing = true;
+            publishing = true;
         });
         // controls: what, how sorted, whose, search
         float cy = y + 26;
@@ -622,12 +630,13 @@ public class ItemPacksScreen extends SubScreen {
             hits.add(new Hit(sx, cy + 1, sw, 14, () -> searchFocus = true, null));
         }
         float gy = cy + 24, gh = bottom - gy - 2;
-        if (commFolders) {
-            sharedProfiles(g, mx, my, a, x, gy, w, gh);
+        if (publishing) {
+            if (commFolders) shareList(g, mx, my, a, x, gy, w, gh);
+            else publishList(g, mx, my, a, x, gy, w, gh);
             return;
         }
-        if (publishing) {
-            publishList(g, mx, my, a, x, gy, w, gh);
+        if (commFolders) {
+            sharedProfiles(g, mx, my, a, x, gy, w, gh);
             return;
         }
         List<gg.aurora.CommunityPacks.Entry> list = new ArrayList<>();
@@ -689,10 +698,10 @@ public class ItemPacksScreen extends SubScreen {
                 }
             });
             String small = e.mine ? "Delete" : "Report";
-            float rw = Draw.width(small, 0.62f) + 2, rx = px + cw - rw - 7;
+            float rw = Draw.width(small, 0.68f) + 2, rx = px + cw - rw - 7;
             boolean rh = inView && inside(mx, my, rx, py + 6, rw, 9);
             pointer |= rh;
-            Draw.text(g, small, rx, py + 7, 0.62f, Draw.withAlpha(rh ? Theme.TEXT : Theme.TEXT_MUTED, a));
+            Draw.text(g, small, rx, py + 7, 0.68f, Draw.withAlpha(rh ? Theme.TEXT : Theme.TEXT_MUTED, a));
             hits.add(new Hit(rx, py + 6, rw, 9, () -> confirmAction(e), null));
         }
         g.disableScissor();
@@ -701,220 +710,129 @@ public class ItemPacksScreen extends SubScreen {
     // ===================================================================== profils de packs
 
     private void profilesView(GuiGraphics g, int mx, int my, float a, float x, float y, float w, float bottom) {
-        profRightX = Float.MAX_VALUE;
-        if (openFolder != null) {
-            var open = gg.aurora.PackProfiles.find(openFolder);
-            if (open != null) {
-                folderView(g, mx, my, a, open, x, y, w, bottom);
-                return;
-            }
-            openFolder = null;
-        }
         Draw.text(g, "My folders", x, y + 2, 1f, Draw.withAlpha(Theme.TEXT, a));
-        Draw.text(g, "Packs in their order, turned on in one click. Only the list is saved, never the packs.", x, y + 13, 0.72f,
+        Draw.text(g, "A folder keeps your packs and item styles. One folder is on at a time: turning another on replaces it.", x, y + 13, 0.72f,
                 Draw.withAlpha(Theme.TEXT_DIM, a));
-        float pw = Draw.width("New folder", 0.8f) + 26;
-        primary(g, mx, my, a, "New folder", Icons.FOLDER, x + w - pw, y + 1, pw, this::newFolder);
-        float gy = y + 28, gh = bottom - gy - 2;
+        String save = "Save current setup";
+        float pw = Draw.width(save, 0.8f) + 26;
+        primary(g, mx, my, a, save, Icons.FOLDER, x + w - pw, y + 1, pw, this::newFolder);
+        float gy = y + 30, gh = bottom - gy - 2;
         var list = gg.aurora.PackProfiles.all();
         if (list.isEmpty()) {
-            float cy = gy + gh / 2 - 34;
+            float cy = gy + gh / 2 - 30;
             Draw.icon(g, Icons.FOLDER, x + w / 2, cy, 36, Draw.withAlpha(Theme.TEXT_MUTED, a));
             Draw.centered(g, "No folders yet", x + w / 2, cy + 26, 0.95f, Draw.withAlpha(Theme.TEXT, a));
-            Draw.centered(g, "Enable packs in the pack screen, then keep them here as a folder.", x + w / 2, cy + 39, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, a));
-            float bw = Draw.width("Save enabled packs", 0.78f) + 20;
-            ghost(g, mx, my, a, "Save enabled packs", x + w / 2 - bw / 2, cy + 53, bw, this::newFolder);
+            Draw.centered(g, "Choose packs and item styles, then press Save current setup to keep them here.", x + w / 2, cy + 39, 0.72f,
+                    Draw.withAlpha(Theme.TEXT_DIM, a));
             return;
         }
-        int cols = Math.max(2, (int) ((w + 8) / (150 + 8)));
-        float cw = (w - 8 * (cols - 1)) / cols, ch = 62, step = ch + 10;
-        float content = (list.size() + cols - 1) / cols * step;
-        scroll = Math.max(0, Math.min(Math.max(0, content - gh), scroll));
-        g.enableScissor((int) x - 2, (int) gy - 4, (int) (x + w + 2), (int) (gy + gh));
+        String on = activeFolder();
+        float col = 0;
+        for (var f : list) col = Math.max(col, Math.min(3, folderPacks(f).size()));
+        col = 24 + Math.max(0, col - 1) * 14;
+        float rh = 40, step = rh + 6;
+        scroll = Math.max(0, Math.min(Math.max(0, list.size() * step - 6 - gh), scroll));
+        g.enableScissor((int) x - 2, (int) gy, (int) (x + w + 2), (int) (gy + gh));
         for (int i = 0; i < list.size(); i++) {
-            float cx = x + i % cols * (cw + 8), cy = gy + 4 + i / cols * step - scroll;
-            if (cy + ch < gy - 4 || cy > gy + gh) continue;
-            folderCard(g, mx, my, a, list.get(i), cx, cy, cw, ch, my >= gy && my < gy + gh);
+            float ry = gy + i * step - scroll;
+            if (ry + rh < gy || ry > gy + gh) continue;
+            var f = list.get(i);
+            boolean full = ry >= gy && ry + rh <= gy + gh, isOn = f.name().equals(on);
+            Draw.rrect(g, x, ry, w, rh, 6, Draw.withAlpha(Theme.ROW, a));
+            if (isOn) Draw.ring(g, x, ry, w, rh, 6, Draw.withAlpha(Theme.accent(), 0.8f * a));
+            // actions, right to left: Delete, Share, Edit, then Turn on / Turn off (the main one)
+            float bx = x + w - 10, by = ry + rh / 2 - 8;
+            if (full) {
+                bx = rowButton(g, mx, my, a, "Delete", bx, by, () -> confirmDelete(f));
+                bx = rowButton(g, mx, my, a, "Share", bx, by, () -> confirmShare(f));
+                bx = rowButton(g, mx, my, a, f.name().equals(editing) ? "Continue editing" : "Edit", bx, by, () -> edit(f));
+                if (isOn) bx = rowButton(g, mx, my, a, "Turn off", bx, by, () -> {
+                    click(0.9f);
+                    gg.aurora.PackProfiles.turnOff(f);
+                    applied = Settings.itemPacks;
+                });
+                else {
+                    float tw = Draw.width("Turn on", 0.8f) + 26;
+                    bx -= tw;
+                    primary(g, mx, my, a, "Turn on", Icons.CHECK, bx, by, tw, () -> {
+                        click(1.1f);
+                        gg.aurora.PackProfiles.turnOn(f);
+                        applied = Settings.itemPacks;
+                    });
+                }
+            }
+            stack(g, folderPacks(f), f.itemCount() > 0, x + 10, ry + 8, a);
+            float tx = x + 10 + col + 12, tw = bx - tx - 12;
+            if (naming && f.name().equals(openFolder)) {
+                float iw = Math.min(tw, Math.max(80, Draw.width(nameInput, 0.9f) + 14));
+                Draw.rrect(g, tx - 4, ry + 5, iw, 14, 3, Draw.withAlpha(0x000000, 0.35f * a));
+                Draw.ring(g, tx - 4, ry + 5, iw, 14, 3, Draw.withAlpha(Theme.accent(), 0.8f * a));
+                Draw.text(g, nameInput, tx, ry + 8.5f, 0.9f, Draw.withAlpha(Theme.TEXT, a));
+                if ((System.currentTimeMillis() / 530) % 2 == 0) Draw.rect(g, tx + 0.5f + Draw.width(nameInput, 0.9f), ry + 7.5f, 0.8f, 9, Draw.withAlpha(0xFFFFFF, a));
+                hits.add(new Hit(tx - 4, ry + 5, iw, 14, () -> naming = true, null));
+                Draw.text(g, "Type a name, Enter to keep it", tx + iw + 6, ry + 9, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            } else {
+                String name = fit(f.name(), 0.9f, tw - (isOn ? 44 : 14));
+                float nw = Draw.width(name, 0.9f);
+                boolean nh = my >= gy && my < gy + gh && inside(mx, my, tx - 3, ry + 5, nw + 16, 14);
+                pointer |= nh;
+                if (nh) Draw.rrect(g, tx - 3, ry + 5, nw + 16, 14, 3, Draw.withAlpha(Theme.ROW_HOVER, a));
+                Draw.text(g, name, tx, ry + 9, 0.9f, Draw.withAlpha(Theme.TEXT, a));
+                Draw.icon(g, Icons.PENCIL, tx + nw + 7, ry + 12, 6, Draw.withAlpha(nh ? Theme.TEXT : Theme.TEXT_MUTED, a));
+                hits.add(new Hit(tx - 3, ry + 5, nw + 16, 14, () -> rename(f), null));
+                if (isOn) badge(g, "On", tx + nw + 16, ry + 7.5f, a);
+            }
+            Draw.text(g, fit(summary(f), 0.72f, tw), tx, ry + 23, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, a));
         }
         g.disableScissor();
     }
 
-    /** A folder: tab on top, mosaic of the first pack icons, name, count, « Active » badge. Click opens it. */
-    private void folderCard(GuiGraphics g, int mx, int my, float a, gg.aurora.PackProfiles.Profile p, float x, float y, float w, float h, boolean inView) {
-        boolean hv = inView && inside(mx, my, x, y - 4, w, h + 4);
-        pointer |= hv;
-        boolean active = gg.aurora.PackProfiles.isActive(p);
-        int bg = hv ? Theme.ROW_HOVER : Theme.ROW;
-        Draw.rrect(g, x + 6, y - 4, 34, 8, 3, Draw.withAlpha(bg, a));
-        Draw.rrect(g, x, y, w, h, 6, Draw.withAlpha(bg, a));
-        if (active) Draw.ring(g, x, y, w, h, 6, Draw.withAlpha(Theme.accent(), 0.7f * a));
-        List<String> shown = folderPacks(p);
-        // 2 x 2 mosaic, top of the folder first
-        float ms = 19, mx0 = x + 8, my0 = y + 11;
-        for (int k = 0; k < 4; k++) {
-            float tx = mx0 + k % 2 * (ms + 2), ty = my0 + k / 2 * (ms + 2);
-            if (k < shown.size()) packIcon(g, shown.get(k), tx, ty, ms, a);
-            else Draw.rrect(g, tx, ty, ms, ms, 3, Draw.withAlpha(Theme.TILE, a));
-        }
-        float tx = x + 56, tw = w - 62;
-        Draw.text(g, fit(p.name(), 0.88f, tw), tx, y + 13, 0.88f, Draw.withAlpha(Theme.TEXT, a));
+    /** Button on a list row, placed left of bx. Returns its left edge minus the gap. */
+    private float rowButton(GuiGraphics g, int mx, int my, float a, String label, float bx, float by, Runnable run) {
+        float w = Draw.width(label, 0.78f) + 20;
+        ghost(g, mx, my, a, label, bx - w, by, w, true, run);
+        return bx - w - 6;
+    }
+
+    /** The folder turned on, or null. */
+    private static String activeFolder() {
+        for (var p : gg.aurora.PackProfiles.all()) if (gg.aurora.PackProfiles.isActive(p)) return p.name();
+        return null;
+    }
+
+    /** « Pack A, Pack B · 23 item styles », the line that says what turning the folder on does. */
+    private static String summary(gg.aurora.PackProfiles.Profile p) {
+        List<String> ids = folderPacks(p), parts = new ArrayList<>(), names = new ArrayList<>();
         int missing = 0;
-        for (String id : shown) if (!gg.aurora.PackProfiles.present(id)) missing++;
-        String sub = shown.isEmpty() ? (p.itemCount() > 0 ? "" : "Default textures") : shown.size() + (shown.size() == 1 ? " pack" : " packs") + (missing > 0 ? " · " + missing + " missing" : "");
-        if (p.itemCount() > 0) sub += (sub.isEmpty() ? "" : " · ") + p.itemCount() + " item textures";
-        Draw.text(g, fit(sub, 0.68f, tw), tx, y + 25, 0.68f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        if (active) badge(g, "Active", tx, y + 39, a);
-        hits.add(new Hit(x, y - 4, w, h + 4, () -> {
-            click(1.05f);
-            openFolder = p.name();
-            scroll = 0;
-            pickScroll = 0;
-        }, null));
+        for (String id : ids) {
+            if (names.size() < 3) names.add(gg.aurora.PackProfiles.title(id));
+            if (!gg.aurora.PackProfiles.present(id)) missing++;
+        }
+        if (!ids.isEmpty()) parts.add(String.join(", ", names) + (ids.size() > 3 ? " +" + (ids.size() - 3) : ""));
+        int n = p.itemCount();
+        if (n > 0) parts.add(n + (n == 1 ? " item style" : " item styles"));
+        if (missing > 0) parts.add(missing + (missing == 1 ? " pack missing" : " packs missing"));
+        return parts.isEmpty() ? "Vanilla textures, no pack" : String.join(" · ", parts);
     }
 
-    /** Inside a folder: its packs (top wins) on the left, packs to add on the right, « Turn on » as the main action. */
-    private void folderView(GuiGraphics g, int mx, int my, float a, gg.aurora.PackProfiles.Profile p, float x, float y, float w, float bottom) {
-        boolean active = gg.aurora.PackProfiles.isActive(p);
-        // back
-        float bw = Draw.width("Folders", 0.78f) + 22;
-        boolean bh = inside(mx, my, x, y + 1, bw, 15);
-        pointer |= bh;
-        if (bh) Draw.rrect(g, x, y + 1, bw, 15, 4, Draw.withAlpha(Theme.ROW, a));
-        Draw.icon(g, Icons.ARROW_LEFT, x + 8, y + 8.5f, 8, Draw.withAlpha(bh ? Theme.TEXT : Theme.TEXT_DIM, a));
-        Draw.text(g, "Folders", x + 15, y + 5, 0.78f, Draw.withAlpha(bh ? Theme.TEXT : Theme.TEXT_DIM, a));
-        hits.add(new Hit(x, y + 1, bw, 15, this::closeFolder, null));
-        // actions on the right: Turn on (primary), then share and delete as icon buttons
-        float rx = x + w;
-        float pw = Draw.width("Turn on", 0.8f) + 26;
-        rx -= pw;
-        if (active && folderPacks(p).isEmpty() && p.itemCount() == 0) {
-            badge(g, "Active", rx + pw - Draw.width("Active", 0.62f) - 10, y + 3.5f, a);
-        } else if (active) {
-            float ow = Draw.width("Turn off", 0.78f) + 16;
-            rx += pw - ow;
-            ghost(g, mx, my, a, "Turn off", rx, y + 1, ow, () -> {
-                click(0.9f);
-                gg.aurora.PackProfiles.turnOff(p);
-                applied = Settings.itemPacks;
-            });
-            badge(g, "Active", rx - Draw.width("Active", 0.62f) - 16, y + 3.5f, a);
-            rx -= Draw.width("Active", 0.62f) + 16;
-        } else {
-            primary(g, mx, my, a, "Turn on", Icons.CHECK, rx, y + 1, pw, () -> {
-                click(1.1f);
-                gg.aurora.PackProfiles.turnOn(p);
-                applied = Settings.itemPacks;
-            });
+    /** Up to 3 overlapping pack icons (top pack in front), else an item or folder tile. Returns the width used. */
+    private float stack(GuiGraphics g, List<String> ids, boolean items, float x, float y, float a) {
+        float s = 24, off = 14;
+        int n = Math.min(3, ids.size());
+        if (n == 0) {
+            Draw.rrect(g, x, y, s, s, 4, Draw.withAlpha(Theme.TILE, a));
+            if (items) {
+                g.pose().pushMatrix();
+                g.pose().translate(x + 4, y + 4);
+                g.renderItem(new ItemStack(net.minecraft.world.item.Items.END_CRYSTAL), 0, 0);
+                g.pose().popMatrix();
+            } else Draw.icon(g, Icons.FOLDER, x + s / 2, y + s / 2, 11, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            return s;
         }
-        rx -= 22;
-        iconButton(g, mx, my, a, Icons.TRASH, rx, y + 1, true, () -> confirmDelete(p));
-        rx -= 20;
-        iconButton(g, mx, my, a, Icons.SHARE, rx, y + 1, false, () -> confirmShare(p));
-        // name, editable in place
-        float nx = x + bw + 10, nw = rx - nx - 10;
-        if (naming) {
-            Draw.rrect(g, nx - 4, y, Math.min(nw, Draw.width(nameInput, 1f) + 14), 17, 4, Draw.withAlpha(Theme.ROW_HOVER, a));
-            Draw.text(g, nameInput, nx, y + 4, 1f, Draw.withAlpha(Theme.TEXT, a));
-            if ((System.currentTimeMillis() / 530) % 2 == 0) Draw.rect(g, nx + 0.5f + Draw.width(nameInput, 1f), y + 3, 0.8f, 10, Draw.withAlpha(0xFFFFFF, a));
-            hits.add(new Hit(nx - 4, y, nw, 17, () -> naming = true, null));
-        } else {
-            String name = fit(p.name(), 1f, nw - 16);
-            float tw = Draw.width(name, 1f);
-            boolean nh = inside(mx, my, nx - 4, y, tw + 20, 17);
-            pointer |= nh;
-            if (nh) Draw.rrect(g, nx - 4, y, tw + 20, 17, 4, Draw.withAlpha(Theme.ROW, a));
-            Draw.text(g, name, nx, y + 4, 1f, Draw.withAlpha(Theme.TEXT, a));
-            Draw.icon(g, Icons.PENCIL, nx + tw + 8, y + 8.5f, 7, Draw.withAlpha(nh ? Theme.TEXT : Theme.TEXT_MUTED, a));
-            hits.add(new Hit(nx - 4, y, tw + 20, 17, () -> {
-                naming = true;
-                nameInput = p.name();
-            }, null));
-        }
-        List<String> in = folderPacks(p);
-        // two columns
-        float gy = y + 28, gh = bottom - gy - 2, lw = (w - 12) * 0.56f, rxc = x + lw + 12, rw = w - lw - 12;
-        profRightX = rxc - 6;
-        overline(g, "In this folder · top wins", x, gy + 4, a);
-        String rep = "Save what's on now";
-        float repW = Draw.width(rep, 0.78f) + 16;
-        ghost(g, mx, my, a, rep, x + lw - repW, gy - 1, repW, () -> {
-            click(1.05f);
-            openFolder = gg.aurora.PackProfiles.update(p, new gg.aurora.PackProfiles.Profile(p.name(), gg.aurora.PackProfiles.current(), Settings.itemPacks)).name();
-            Toasts.push(Icons.CHECK, p.name(), "Saved: your enabled packs and item styles", false);
-        });
-        float ly = gy + 19, lh = gh - 19, row = 22;
-        // item styles chosen in « By item » travel with the folder: one fixed row on top
-        int items = p.itemCount();
-        Draw.rrect(g, x, ly, lw, row, 4, Draw.withAlpha(Theme.ROW, a));
-        g.pose().pushMatrix();
-        g.pose().translate(x + 15, ly + 3);
-        g.renderItem(new ItemStack(net.minecraft.world.item.Items.END_CRYSTAL), 0, 0);
-        g.pose().popMatrix();
-        Draw.text(g, "Item styles", x + 37, ly + 3.5f, 0.78f, Draw.withAlpha(Theme.TEXT, a));
-        Draw.text(g, items == 0 ? "None saved: set them in By item, then Save what's on now" : items + (items == 1 ? " item" : " items") + " with their own style",
-                x + 37, ly + 12.5f, 0.62f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-        ly += row + 4;
-        lh -= row + 4;
-        if (in.isEmpty()) {
-            Draw.centered(g, "Empty: add packs from the right", x + lw / 2, ly + 24, 0.75f, Draw.withAlpha(Theme.TEXT_DIM, a));
-        }
-        scroll = Math.max(0, Math.min(Math.max(0, in.size() * (row + 2) - lh), scroll));
-        g.enableScissor((int) x - 2, (int) ly, (int) (x + lw + 2), (int) (ly + lh));
-        for (int i = 0; i < in.size(); i++) {
-            float ry = ly + i * (row + 2) - scroll;
-            if (ry + row < ly || ry > ly + lh) continue;
-            String id = in.get(i);
-            boolean present = gg.aurora.PackProfiles.present(id), inView = my >= ly && my < ly + lh;
-            boolean hv = inView && inside(mx, my, x, ry, lw, row);
-            Draw.rrect(g, x, ry, lw, row, 4, Draw.withAlpha(hv ? Theme.ROW_HOVER : Theme.ROW, a));
-            Draw.text(g, String.valueOf(i + 1), x + 6, ry + 7, 0.62f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-            packIcon(g, id, x + 15, ry + 3, 16, a);
-            float tw = lw - 37 - 54;
-            Draw.text(g, fit(gg.aurora.PackProfiles.title(id), 0.78f, tw), x + 37, ry + (present ? 7 : 3.5f), 0.78f,
-                    Draw.withAlpha(present ? Theme.TEXT : Theme.TEXT_DIM, a));
-            if (!present) Draw.text(g, "Not in your packs folder", x + 37, ry + 12.5f, 0.6f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-            int at = i;
-            float bx = x + lw - 18;
-            iconSmall(g, mx, my, a, Icons.TRASH, bx, ry + 3, hv, true, () -> move(p, in, at, 0));
-            bx -= 17;
-            if (i < in.size() - 1) iconSmall(g, mx, my, a, Icons.CARET_DOWN, bx, ry + 3, hv, false, () -> move(p, in, at, 1));
-            bx -= 17;
-            if (i > 0) caretUp(g, mx, my, a, bx, ry + 3, hv, () -> move(p, in, at, -1));
-        }
-        g.disableScissor();
-        // packs that can go in
-        overline(g, "Add a pack", rxc, gy + 4, a);
-        ly = gy + 19;
-        lh = gh - 19;
-        List<String> add = new ArrayList<>();
-        for (String id : gg.aurora.PackProfiles.choices()) if (!in.contains(id)) add.add(id);
-        if (add.isEmpty()) {
-            Draw.centered(g, "Every pack is already in this folder", rxc + rw / 2, ly + 24, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, a));
-            return;
-        }
-        pickScroll = Math.max(0, Math.min(Math.max(0, add.size() * (row + 2) - lh), pickScroll));
-        g.enableScissor((int) rxc - 2, (int) ly, (int) (rxc + rw + 2), (int) (ly + lh));
-        for (int i = 0; i < add.size(); i++) {
-            float ry = ly + i * (row + 2) - pickScroll;
-            if (ry + row < ly || ry > ly + lh) continue;
-            String id = add.get(i);
-            boolean hv = my >= ly && my < ly + lh && inside(mx, my, rxc, ry, rw, row);
-            pointer |= hv;
-            if (hv) Draw.rrect(g, rxc, ry, rw, row, 4, Draw.withAlpha(Theme.ROW, a));
-            packIcon(g, id, rxc + 4, ry + 3, 16, a);
-            Draw.text(g, fit(gg.aurora.PackProfiles.title(id), 0.78f, rw - 26 - (hv ? 26 : 4)), rxc + 26, ry + 7, 0.78f, Draw.withAlpha(hv ? Theme.TEXT : Theme.TEXT_DIM, a));
-            if (hv) Draw.text(g, "Add", rxc + rw - Draw.width("Add", 0.72f) - 6, ry + 7.5f, 0.72f, Draw.withAlpha(Theme.TEXT, a));
-            hits.add(new Hit(rxc, ry, rw, row, () -> {
-                click(1.05f);
-                List<String> next = new ArrayList<>(in);
-                next.add(0, id);
-                store(p, next);
-            }, null));
-        }
-        g.disableScissor();
+        for (int k = n - 1; k >= 0; k--) packIcon(g, ids.get(k), x + k * off, y, s, a);
+        return s + (n - 1) * off;
     }
 
-    /** Packs of a folder shown to the player, top (wins) first; the always-on ones stay hidden. */
     private static List<String> folderPacks(gg.aurora.PackProfiles.Profile p) {
         List<String> out = new ArrayList<>();
         for (String id : p.packs()) if (gg.aurora.PackProfiles.listed(id)) out.add(id);
@@ -922,39 +840,48 @@ public class ItemPacksScreen extends SubScreen {
         return out;
     }
 
-    /** Saves the shown order (top first) back as the stored one (bottom to top, always-on packs kept at the bottom). */
-    private void store(gg.aurora.PackProfiles.Profile p, List<String> topFirst) {
-        List<String> ids = new ArrayList<>();
-        for (String id : p.packs()) if (!gg.aurora.PackProfiles.listed(id)) ids.add(id);
-        List<String> rest = new ArrayList<>(topFirst);
-        java.util.Collections.reverse(rest);
-        ids.addAll(rest);
-        openFolder = gg.aurora.PackProfiles.update(p, new gg.aurora.PackProfiles.Profile(p.name(), ids, p.items())).name();
-    }
-
-    /** dir -1 up, 1 down, 0 remove. */
-    private void move(gg.aurora.PackProfiles.Profile p, List<String> in, int i, int dir) {
-        List<String> next = new ArrayList<>(in);
-        if (dir == 0) next.remove(i);
-        else java.util.Collections.swap(next, i, i + dir);
-        click(dir == 0 ? 0.85f : 1.05f);
-        store(p, next);
-    }
-
+    /** Keeps what is on now as a folder, then lets the player type its name in the list. */
     private void newFolder() {
         click(1.05f);
         var p = gg.aurora.PackProfiles.createFromCurrent();
-        openFolder = p.name();
-        naming = true;
-        nameInput = p.name();
-        scroll = 0;
-        pickScroll = 0;
+        editing = null;
+        community = byPack = false;
+        profilesView = true;
+        rename(p);
+        scroll = 1e6f; // new folders go last
     }
 
-    private void closeFolder() {
-        if (naming) saveProfile();
+    private void rename(gg.aurora.PackProfiles.Profile p) {
+        openFolder = p.name();
+        nameInput = p.name();
+        naming = true;
+    }
+
+    /** Edit: the folder goes on, then By item changes it; Save changes or Cancel in the sidebar ends it. */
+    private void edit(gg.aurora.PackProfiles.Profile p) {
         click(1.05f);
-        openFolder = null;
+        // coming back to an edit keeps its unsaved changes
+        if (!p.name().equals(editing) && (!gg.aurora.PackProfiles.isActive(p) || !p.items().equals(Settings.itemPacks))) gg.aurora.PackProfiles.turnOn(p);
+        applied = Settings.itemPacks;
+        editing = p.name();
+        profilesView = community = byPack = naming = false;
+        picking = null;
+        scroll = sideScroll = 0;
+    }
+
+    private void endEdit(boolean save) {
+        var p = editing == null ? null : gg.aurora.PackProfiles.find(editing);
+        editing = null;
+        if (p != null && save) {
+            gg.aurora.PackProfiles.update(p, new gg.aurora.PackProfiles.Profile(p.name(), gg.aurora.PackProfiles.current(), Settings.itemPacks));
+            Settings.activeFolder = p.name();
+            Toasts.push(Icons.CHECK, p.name(), "Changes saved", false);
+        } else if (p != null) {
+            gg.aurora.PackProfiles.turnOn(p); // back to what the folder holds
+            applied = Settings.itemPacks;
+        }
+        click(save ? 1.1f : 0.9f);
+        profilesView = true;
         scroll = 0;
     }
 
@@ -962,7 +889,8 @@ public class ItemPacksScreen extends SubScreen {
     private void saveProfile() {
         naming = false;
         var p = openFolder == null ? null : gg.aurora.PackProfiles.find(openFolder);
-        if (p != null) openFolder = gg.aurora.PackProfiles.update(p, new gg.aurora.PackProfiles.Profile(nameInput, p.packs(), p.items())).name();
+        if (p != null) gg.aurora.PackProfiles.update(p, new gg.aurora.PackProfiles.Profile(nameInput, p.packs(), p.items()));
+        openFolder = null;
     }
 
     private void confirmDelete(gg.aurora.PackProfiles.Profile p) {
@@ -972,7 +900,7 @@ public class ItemPacksScreen extends SubScreen {
             minecraft.setScreen(host());
             if (!ok) return;
             gg.aurora.PackProfiles.delete(p);
-            openFolder = null;
+            if (p.name().equals(editing)) editing = null;
         }, title, body));
     }
 
@@ -987,42 +915,16 @@ public class ItemPacksScreen extends SubScreen {
     }
 
     private void ghost(GuiGraphics g, int mx, int my, float a, String label, float x, float y, float w, Runnable run) {
+        ghost(g, mx, my, a, label, x, y, w, false, run);
+    }
+
+    /** onRow: drawn on a list row, so it needs its own lighter fill to read as a button. */
+    private void ghost(GuiGraphics g, int mx, int my, float a, String label, float x, float y, float w, boolean onRow, Runnable run) {
         boolean hv = inside(mx, my, x, y, w, 16);
         pointer |= hv;
-        Draw.rrect(g, x, y, w, 16, 4, Draw.withAlpha(hv ? Theme.ROW_HOVER : Theme.ROW, a));
+        Draw.rrect(g, x, y, w, 16, 4, Draw.withAlpha(onRow ? (hv ? 0x3D3D3D : 0x313131) : hv ? Theme.ROW_HOVER : Theme.ROW, a));
         Draw.centered(g, label, x + w / 2, y + 4.4f, 0.78f, Draw.withAlpha(Theme.TEXT, a));
         hits.add(new Hit(x, y, w, 16, run, null));
-    }
-
-    private void iconButton(GuiGraphics g, int mx, int my, float a, String icon, float x, float y, boolean danger, Runnable run) {
-        boolean hv = inside(mx, my, x, y, 16, 16);
-        pointer |= hv;
-        if (hv) Draw.rrect(g, x, y, 16, 16, 4, Draw.withAlpha(danger ? 0xF0506E : Theme.ROW_HOVER, danger ? 0.16f * a : a));
-        Draw.icon(g, icon, x + 8, y + 8, 9, Draw.withAlpha(hv ? (danger ? 0xF0506E : Theme.TEXT) : Theme.TEXT_DIM, a));
-        hits.add(new Hit(x, y, 16, 16, run, null));
-    }
-
-    /** Small row button, shown only while its row is hovered (keeps the list calm). */
-    private void iconSmall(GuiGraphics g, int mx, int my, float a, String icon, float x, float y, boolean rowHover, boolean danger, Runnable run) {
-        if (!rowHover) return;
-        boolean hv = inside(mx, my, x, y, 16, 16);
-        pointer |= hv;
-        if (hv) Draw.rrect(g, x, y, 16, 16, 4, Draw.withAlpha(danger ? 0xF0506E : 0xFFFFFF, (danger ? 0.16f : 0.08f) * a));
-        Draw.icon(g, icon, x + 8, y + 8, 8, Draw.withAlpha(hv ? (danger ? 0xF0506E : Theme.TEXT) : Theme.TEXT_DIM, a));
-        hits.add(new Hit(x, y, 16, 16, run, null));
-    }
-
-    private void caretUp(GuiGraphics g, int mx, int my, float a, float x, float y, boolean rowHover, Runnable run) {
-        if (!rowHover) return;
-        boolean hv = inside(mx, my, x, y, 16, 16);
-        pointer |= hv;
-        if (hv) Draw.rrect(g, x, y, 16, 16, 4, Draw.withAlpha(0xFFFFFF, 0.08f * a));
-        g.pose().pushMatrix();
-        g.pose().translate(x + 8, y + 8);
-        g.pose().rotate((float) Math.PI);
-        Draw.icon(g, Icons.CARET_DOWN, 0, 0, 8, Draw.withAlpha(hv ? Theme.TEXT : Theme.TEXT_DIM, a));
-        g.pose().popMatrix();
-        hits.add(new Hit(x, y, 16, 16, run, null));
     }
 
     private static void overline(GuiGraphics g, String s, float x, float y, float a) {
@@ -1049,27 +951,17 @@ public class ItemPacksScreen extends SubScreen {
                 Draw.withAlpha(Theme.TEXT_DIM, a));
     }
 
-    private static String packList(List<String> ids) {
-        List<String> names = new ArrayList<>();
-        for (String id : ids) {
-            if (id.equals("vanilla") || id.equals("fabric") || id.startsWith("fabric-")) continue;
-            names.add(shortName(id.startsWith("file/") ? id.substring(5) : id));
-        }
-        // the top of the list wins: shown first
-        java.util.Collections.reverse(names);
-        return names.isEmpty() ? "Default textures" : names.size() + (names.size() == 1 ? " pack · " : " packs · ") + String.join(", ", names);
-    }
-
     private void confirmShare(gg.aurora.PackProfiles.Profile p) {
         var title = net.minecraft.network.chat.Component.literal("Share « " + p.name() + " »?");
         var body = net.minecraft.network.chat.Component.literal("Every Paranoia player will see this list of packs with your Minecraft name. "
-                + "Packs that are in Community download by themselves for them; the others they need already.");
+                + "Packs that are in Community download by themselves for them; the others they need already."
+                + (p.itemCount() > 0 ? " Item styles are not shared, only the packs." : ""));
         minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
             minecraft.setScreen(host());
             if (!ok) return;
             if (gg.aurora.CommunityPacks.list.isEmpty()) gg.aurora.CommunityPacks.refresh(false);
             gg.aurora.PackProfiles.publish(p, () -> minecraft.execute(() -> {
-                profilesView = false;
+                profilesView = publishing = false;
                 openFolder = null;
                 community = commFolders = commMine = true;
                 newest = true;
@@ -1093,47 +985,100 @@ public class ItemPacksScreen extends SubScreen {
             Draw.centered(g, state, x + w / 2, gy + gh / 2 - 6, 0.85f, Draw.withAlpha(Theme.TEXT_DIM, a));
             return;
         }
-        float rh = 34;
-        scroll = Math.max(0, Math.min(Math.max(0, list.size() * (rh + 3) - gh), scroll));
+        float rh = 40, step = rh + 6;
+        scroll = Math.max(0, Math.min(Math.max(0, list.size() * step - 6 - gh), scroll));
         g.enableScissor((int) x - 2, (int) gy, (int) (x + w + 2), (int) (gy + gh));
         for (int i = 0; i < list.size(); i++) {
-            float ry = gy + i * (rh + 3) - scroll;
+            float ry = gy + i * step - scroll;
             if (ry + rh < gy || ry > gy + gh) continue;
             var s = list.get(i);
-            Draw.rrect(g, x, ry, w, rh, 5, Draw.withAlpha(Theme.ROW, 0.9f * a));
-            Draw.text(g, fit(s.name, 0.85f, w - 130), x + 8, ry + 5, 0.85f, Draw.withAlpha(Theme.TEXT, a));
-            List<String> ids = new ArrayList<>();
-            int online = 0;
+            boolean full = ry >= gy && ry + rh <= gy + gh;
+            Draw.rrect(g, x, ry, w, rh, 6, Draw.withAlpha(Theme.ROW, a));
+            List<String> ids = new ArrayList<>(), names = new ArrayList<>();
+            int unavailable = 0;
             for (String[] p : s.packs) {
+                if (!gg.aurora.PackProfiles.listed(p[0])) continue;
                 ids.add(p[0]);
-                if (p[1] != null) online++;
+                if (!gg.aurora.PackProfiles.present(p[0]) && p[1] == null) unavailable++;
             }
-            Draw.text(g, fit("by " + s.author + " · " + packList(ids), 0.68f, w - 130), x + 8, ry + 16, 0.68f, Draw.withAlpha(Theme.TEXT_DIM, a));
-            Draw.text(g, count(s.uses) + " uses · " + online + " in Community", x + 8, ry + 25, 0.62f, Draw.withAlpha(Theme.TEXT_MUTED, a));
-            chip(g, mx, my, a, "Use", x + w - 58, ry + 10, 52, false, () -> {
-                click(1.05f);
-                gg.aurora.PackProfiles.use(s, this::reloadPacks);
-            });
-            String small = s.mine ? "Delete" : "Report";
-            float sw = Draw.width(small, 0.62f) + 2, sx = x + w - 66 - sw;
-            boolean sh = inside(mx, my, sx, ry + 13, sw, 9) && my >= gy && my < gy + gh;
-            pointer |= sh;
-            Draw.text(g, small, sx, ry + 14, 0.62f, Draw.withAlpha(sh ? Theme.TEXT : Theme.TEXT_MUTED, a));
-            hits.add(new Hit(sx, ry + 13, sw, 9, () -> {
-                if (s.mine) gg.aurora.PackProfiles.delete(s, () -> gg.aurora.PackProfiles.refresh(newest));
-                else gg.aurora.PackProfiles.report(s);
-            }, null));
-            String keep = "Save";
-            float kw = Draw.width(keep, 0.62f) + 2, kx = sx - kw - 8;
-            boolean kh = inside(mx, my, kx, ry + 13, kw, 9) && my >= gy && my < gy + gh;
-            pointer |= kh;
-            Draw.text(g, keep, kx, ry + 14, 0.62f, Draw.withAlpha(kh ? Theme.TEXT : Theme.TEXT_MUTED, a));
-            hits.add(new Hit(kx, ry + 13, kw, 9, () -> {
-                gg.aurora.PackProfiles.keep(s);
-                Toasts.push(Icons.CHECK, "Folder saved", s.name + " (in My folders, not turned on)", false);
-            }, null));
+            // stored bottom first, shown top first
+            java.util.Collections.reverse(ids);
+            for (String id : ids) if (names.size() < 3) names.add(gg.aurora.PackProfiles.title(id));
+            float bx = x + w - 10, by = ry + rh / 2 - 8;
+            if (full) {
+                String small = s.mine ? "Delete" : "Report";
+                float sw = Draw.width(small, 0.78f) + 20;
+                bx -= sw;
+                ghost(g, mx, my, a, small, bx, by, sw, true, () -> confirmShared(s));
+                float kw = Draw.width("Save copy", 0.78f) + 20;
+                bx -= kw + 6;
+                ghost(g, mx, my, a, "Save copy", bx, by, kw, true, () -> {
+                    click(1.05f);
+                    gg.aurora.PackProfiles.keep(s);
+                    Toasts.push(Icons.CHECK, "Saved in My folders", s.name + " (not turned on)", false);
+                });
+                float tw = Draw.width("Turn on", 0.8f) + 26;
+                bx -= tw + 6;
+                primary(g, mx, my, a, "Turn on", Icons.CHECK, bx, by, tw, () -> {
+                    click(1.1f);
+                    gg.aurora.PackProfiles.use(s, this::reloadPacks);
+                });
+            }
+            float tx = x + 10 + Math.max(24 + 2 * 14, stack(g, ids, !s.items.isEmpty(), x + 10, ry + 8, a)) + 12, tw = bx - tx - 12;
+            String head = fit(s.name, 0.9f, tw * 0.6f);
+            Draw.text(g, head, tx, ry + 9, 0.9f, Draw.withAlpha(Theme.TEXT, a));
+            Draw.text(g, fit("by " + s.author + (s.mine ? " (you)" : "") + " · " + count(s.uses) + (s.uses == 1 ? " use" : " uses"), 0.72f,
+                    tw - Draw.width(head, 0.9f) - 8), tx + Draw.width(head, 0.9f) + 8, ry + 10, 0.72f, Draw.withAlpha(Theme.TEXT_MUTED, a));
+            int styles = ItemPacks.mapping(s.items).size();
+            String line = ids.isEmpty() ? (styles > 0 ? "" : "Vanilla textures, no pack") : String.join(", ", names) + (ids.size() > 3 ? " +" + (ids.size() - 3) : "");
+            if (styles > 0) line += (line.isEmpty() ? "" : " · ") + styles + (styles == 1 ? " item style" : " item styles");
+            if (unavailable > 0) line += " · " + unavailable + (unavailable == 1 ? " pack you can't get here" : " packs you can't get here");
+            Draw.text(g, fit(line, 0.72f, tw), tx, ry + 23, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, a));
         }
         g.disableScissor();
+    }
+
+    /** Community « Share a folder »: the player's folders, one click to share. */
+    private void shareList(GuiGraphics g, int mx, int my, float a, float x, float gy, float w, float gh) {
+        var list = gg.aurora.PackProfiles.all();
+        if (list.isEmpty()) {
+            Draw.centered(g, "You have no folders yet. Save your setup in My folders first.", x + w / 2, gy + gh / 2 - 6, 0.85f,
+                    Draw.withAlpha(Theme.TEXT_DIM, a));
+            return;
+        }
+        float col = 0;
+        for (var f : list) col = Math.max(col, Math.min(3, folderPacks(f).size()));
+        col = 24 + Math.max(0, col - 1) * 14;
+        float rh = 40, step = rh + 6;
+        scroll = Math.max(0, Math.min(Math.max(0, list.size() * step - 6 - gh), scroll));
+        g.enableScissor((int) x - 2, (int) gy, (int) (x + w + 2), (int) (gy + gh));
+        for (int i = 0; i < list.size(); i++) {
+            float ry = gy + i * step - scroll;
+            if (ry + rh < gy || ry > gy + gh) continue;
+            var f = list.get(i);
+            boolean hv = my >= gy && my < gy + gh && inside(mx, my, x, ry, w, rh);
+            pointer |= hv;
+            Draw.rrect(g, x, ry, w, rh, 6, Draw.withAlpha(hv ? Theme.ROW_HOVER : Theme.ROW, a));
+            stack(g, folderPacks(f), f.itemCount() > 0, x + 10, ry + 8, a);
+            float tx = x + 10 + col + 12, sw = Draw.width("Share", 0.78f) + 20, tw = w - (tx - x) - sw - 22;
+            Draw.text(g, fit(f.name(), 0.9f, tw), tx, ry + 9, 0.9f, Draw.withAlpha(Theme.TEXT, a));
+            Draw.text(g, fit(summary(f), 0.72f, tw), tx, ry + 23, 0.72f, Draw.withAlpha(Theme.TEXT_DIM, a));
+            hits.add(new Hit(x, Math.max(gy, ry), w, Math.min(ry + rh, gy + gh) - Math.max(gy, ry), () -> confirmShare(f), null));
+            if (ry >= gy && ry + rh <= gy + gh) ghost(g, mx, my, a, "Share", x + w - 10 - sw, ry + rh / 2 - 8, sw, true, () -> confirmShare(f));
+        }
+        g.disableScissor();
+    }
+
+    private void confirmShared(gg.aurora.PackProfiles.Shared s) {
+        var title = net.minecraft.network.chat.Component.literal((s.mine ? "Delete « " : "Report « ") + s.name + " »?");
+        var body = net.minecraft.network.chat.Component.literal(s.mine ? "It disappears from Community for everyone. Your own folder stays."
+                : "Use this for offensive or broken folders. It is hidden after several reports.");
+        minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+            minecraft.setScreen(host());
+            if (!ok) return;
+            if (s.mine) gg.aurora.PackProfiles.delete(s, () -> gg.aurora.PackProfiles.refresh(newest));
+            else gg.aurora.PackProfiles.report(s);
+        }, title, body));
     }
 
     private void confirmAction(gg.aurora.CommunityPacks.Entry e) {
@@ -1152,13 +1097,22 @@ public class ItemPacksScreen extends SubScreen {
         community = true;
     }
 
+    public void debugCommunity(boolean folders, boolean sharing) {
+        community = true;
+        commFolders = folders;
+        publishing = sharing;
+    }
+
+    public void debugFolders() {
+        profilesView = true;
+    }
+
     public void debugPick(String key) {
         picking = key;
     }
 
-    public void debugFolder(String name) {
-        profilesView = true;
-        openFolder = name;
+    public void debugEdit(String name) {
+        edit(gg.aurora.PackProfiles.find(name));
     }
 
     private void reloadPacks() {
@@ -1531,7 +1485,9 @@ public class ItemPacksScreen extends SubScreen {
             return true;
         }
         if (!key.equals("cat:ender_chest")) return false;
-        Identifier t = tex(name, r, "textures/entity/chest/ender.png");
+        Identifier id = Identifier.withDefaultNamespace("textures/entity/chest/ender.png");
+        Identifier t = ItemPacks.loadFlipped(name, r, id);
+        if (t == null) t = ItemPacks.loadFlipped(ItemPacks.VANILLA, pack(ItemPacks.VANILLA), id);
         if (t == null) return false;
         int[] i = ItemPacks.info(t);
         int tw = i == null ? 64 : i[0], th = i == null ? 64 : i[1];
@@ -1554,12 +1510,9 @@ public class ItemPacksScreen extends SubScreen {
         return true;
     }
 
+    /** Region (u, v, uw, vh) of the texture, shown upside down: read from the flipped copy, drawn upright. */
     private static void flipped(GuiGraphics g, Identifier tex, float x, float y, float w, float h, int tw, int th, float u, float v, float uw, float vh, int argb) {
-        g.pose().pushMatrix();
-        g.pose().translate(x, y + h);
-        g.pose().scale(1, -1);
-        Draw.image(g, tex, 0, 0, w, h, tw, th, u, v, uw, vh, argb);
-        g.pose().popMatrix();
+        Draw.image(g, tex, x, y, w, h, tw, th, u, th - v - vh, uw, vh, argb);
     }
 
     /** Applies the current choices now (same reload as the vanilla pack screen). */
@@ -1610,8 +1563,7 @@ public class ItemPacksScreen extends SubScreen {
     protected boolean onScrolled(double mx, double my, double sx, double sy) {
         float sideRight = wx + 8 + 132;
         if (profilesView) {
-            if (mx >= profRightX) pickScroll -= (float) sy * 24;
-            else scroll -= (float) sy * 24;
+            scroll -= (float) sy * 24;
             return true;
         }
         if (community) scroll -= (float) sy * 24;
@@ -1637,10 +1589,6 @@ public class ItemPacksScreen extends SubScreen {
     public boolean keyPressed(KeyEvent event) {
         if (event.key() == GLFW.GLFW_KEY_ESCAPE && picking != null) {
             picking = null;
-            return true;
-        }
-        if (!naming && profilesView && openFolder != null && event.key() == GLFW.GLFW_KEY_ESCAPE) {
-            closeFolder();
             return true;
         }
         if (naming) {
