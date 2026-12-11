@@ -6,19 +6,12 @@ import gg.aurora.ui.Rows;
 import gg.aurora.ui.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.core.Holder;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Mode stream, chat amélioré, animations 1.7, sons de combat, traînée, animation du totem, menu pause
- * et emotes.
+ * Mode stream, chat amélioré, animations 1.7, traînée, animation du totem et menu pause.
  */
 public final class ClientModules {
     private ClientModules() {}
@@ -88,113 +81,22 @@ public final class ClientModules {
                             () -> ClientModules.OLD_ANIM.flag("noDip", true), v -> ClientModules.OLD_ANIM.set("noDip", v)),
                     new Rows.Toggle("1.7 eating", "Closer item and stronger sway while eating",
                             () -> ClientModules.OLD_ANIM.flag("eat", true), v -> ClientModules.OLD_ANIM.set("eat", v)),
-                    new Rows.Toggle("Hit while blocking", "The sword also hits while blocking (blockhit)",
-                            () -> ClientModules.OLD_ANIM.flag("blockhit", true), v -> ClientModules.OLD_ANIM.set("blockhit", v))));
+                    new Rows.Toggle("Hit while blocking", "The sword keeps its blocking pose while you hit (blockhit)",
+                            () -> ClientModules.OLD_ANIM.flag("blockhit", true), v -> ClientModules.OLD_ANIM.set("blockhit", v)),
+                    new Rows.Toggle("1.7 hurt camera", "Knockback tilt always leans the same way, like 1.7",
+                            () -> ClientModules.OLD_ANIM.flag("hurtCam", true), v -> ClientModules.OLD_ANIM.set("hurtCam", v)),
+                    new Rows.Toggle("Red armor when hit", "Armor flashes red with the body, like 1.7",
+                            () -> ClientModules.OLD_ANIM.flag("red_armor", true), v -> ClientModules.OLD_ANIM.set("red_armor", v))));
+
+    public static boolean oldHurtCam() {
+        return OLD_ANIM.enabled && OLD_ANIM.flag("hurtCam", true);
+    }
 
     /** Blocage 1.7 : épée en main et clic droit enfoncé. */
     public static boolean swordBlocking(net.minecraft.world.entity.LivingEntity p, net.minecraft.world.item.ItemStack stack) {
         if (!OLD_ANIM.enabled || !OLD_ANIM.flag("block", true) || p != Minecraft.getInstance().player) return false;
+        if (p.swinging && !OLD_ANIM.flag("blockhit", true)) return false; // blockhit off: the swing drops the guard
         return stack.is(net.minecraft.tags.ItemTags.SWORDS) && Minecraft.getInstance().options.keyUse.isDown() && Minecraft.getInstance().screen == null;
-    }
-
-    // ===================================================================== Sons de combat
-
-    public static final String[] HIT_SOUND_NAMES = {"None", "Paranoia", "Ding", "Bell", "Pop", "Amethyst", "Experience", "Pling", "Low", "Wood"};
-    public static final String[] KILL_SOUND_NAMES = {"None", "Level", "Totem", "Bell", "Lightning", "Wither", "Amethyst", "Challenge"};
-
-    @SuppressWarnings("unchecked")
-    private static Object hitSound(int i) {
-        return switch (i) {
-            case 1 -> gg.aurora.AuroraSounds.HIT; // 4 variantes tirées au hasard par sounds.json
-            case 2 -> SoundEvents.ARROW_HIT_PLAYER;
-            case 3 -> SoundEvents.NOTE_BLOCK_BELL;
-            case 4 -> SoundEvents.ITEM_PICKUP;
-            case 5 -> SoundEvents.AMETHYST_BLOCK_CHIME;
-            case 6 -> SoundEvents.EXPERIENCE_ORB_PICKUP;
-            case 7 -> SoundEvents.NOTE_BLOCK_PLING;
-            case 8 -> SoundEvents.NOTE_BLOCK_BASS;
-            case 9 -> SoundEvents.NOTE_BLOCK_HAT;
-            default -> null;
-        };
-    }
-
-    private static Object killSound(int i) {
-        return switch (i) {
-            case 1 -> SoundEvents.PLAYER_LEVELUP;
-            case 2 -> SoundEvents.TOTEM_USE;
-            case 3 -> SoundEvents.BELL_BLOCK;
-            case 4 -> SoundEvents.LIGHTNING_BOLT_THUNDER;
-            case 5 -> SoundEvents.WITHER_SPAWN;
-            case 6 -> SoundEvents.AMETHYST_CLUSTER_BREAK;
-            case 7 -> SoundEvents.UI_TOAST_CHALLENGE_COMPLETE;
-            default -> null;
-        };
-    }
-
-    public static final Module SOUNDS = Modules.register(new Module("combat_sounds", "Combat sounds", Category.PVP, Icons.BOLT, false))
-            .withSettings(() -> List.of(
-                    new Rows.Choice("Hit sound", HIT_SOUND_NAMES, () -> (int) ClientModules.SOUNDS.opt("hit", 1), i -> {
-                        ClientModules.SOUNDS.set("hit", i);
-                        play(hitSound(i));
-                    }),
-                    new Rows.Choice("Kill sound", KILL_SOUND_NAMES, () -> (int) ClientModules.SOUNDS.opt("kill", 1), i -> {
-                        ClientModules.SOUNDS.set("kill", i);
-                        play(killSound(i));
-                    }),
-                    new Rows.Slider("Volume", null, 0.1, 1, 0.05, () -> ClientModules.SOUNDS.opt("volume", 0.6), v -> ClientModules.SOUNDS.set("volume", v),
-                            v -> Math.round(v * 100) + " %"),
-                    new Rows.Slider("Height", null, 0.5, 2, 0.05, () -> ClientModules.SOUNDS.opt("pitch", 1), v -> ClientModules.SOUNDS.set("pitch", v),
-                            v -> String.format(Locale.ROOT, "%.2f", v)),
-                    new Rows.Toggle("Mobs too", "Otherwise only on players", () -> ClientModules.SOUNDS.flag("mobs", false),
-                            v -> ClientModules.SOUNDS.set("mobs", v)),
-                    new Rows.Toggle("Fall sounds", "Paranoia sound when you take fall damage", () -> ClientModules.SOUNDS.flag("fall", true), v -> {
-                        ClientModules.SOUNDS.set("fall", v);
-                        if (v) play(gg.aurora.AuroraSounds.FALL_SMALL);
-                    })));
-
-    // Chute : la distance est remise à zéro côté client dès l'atterrissage, avant l'arrivée du paquet de dégâts.
-    // On garde donc le pic de la dernière chute pour choisir petite / grosse chute.
-    private static double fallPeak, fallLanded;
-    private static long fallLandedMs;
-
-    public static void tickFall(Player p) {
-        if (p == null) return;
-        if (p.fallDistance > fallPeak) fallPeak = p.fallDistance;
-        if (fallPeak > 0 && p.fallDistance <= 0) {
-            fallLanded = fallPeak;
-            fallLandedMs = System.currentTimeMillis();
-            fallPeak = 0;
-        }
-    }
-
-    /** Dégâts de chute reçus par le joueur local (mixin handleDamageEvent). */
-    public static void onFall() {
-        if (!SOUNDS.enabled || !SOUNDS.flag("fall", true)) return;
-        double d = System.currentTimeMillis() - fallLandedMs < 1500 ? fallLanded : Math.max(fallPeak, 0);
-        SoundEvent s = d > 7 ? gg.aurora.AuroraSounds.FALL_BIG : gg.aurora.AuroraSounds.FALL_SMALL;
-        float vol = (float) SOUNDS.opt("volume", 0.6);
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(s, 1f, vol));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static void play(Object s) {
-        if (s == null) return;
-        float vol = (float) SOUNDS.opt("volume", 0.6), pitch = (float) SOUNDS.opt("pitch", 1);
-        var mgr = Minecraft.getInstance().getSoundManager();
-        if (s instanceof Holder<?> h) mgr.play(SimpleSoundInstance.forUI(((Holder<SoundEvent>) h).value(), pitch, vol));
-        else if (s instanceof SoundEvent e) mgr.play(SimpleSoundInstance.forUI(e, pitch, vol));
-    }
-
-    public static void onHit(Entity e) {
-        if (!SOUNDS.enabled || !(e instanceof net.minecraft.world.entity.LivingEntity)) return;
-        if (!(e instanceof Player) && !SOUNDS.flag("mobs", false)) return;
-        play(hitSound((int) SOUNDS.opt("hit", 1)));
-    }
-
-    public static void onKill(Entity e) {
-        if (!SOUNDS.enabled) return;
-        if (!(e instanceof Player) && !SOUNDS.flag("mobs", false)) return;
-        play(killSound((int) SOUNDS.opt("kill", 1)));
     }
 
     // ===================================================================== Traînée
@@ -295,15 +197,6 @@ public final class ClientModules {
         if (a > 0.35f) g.renderItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.TOTEM_OF_UNDYING), Math.round(cx - 8), Math.round(cy - 8));
         Draw.centered(g, "Totem used", cx, cy + 14, 0.75f, Draw.withAlpha(Theme.TEXT, a));
     }
-
-    // ===================================================================== Emotes
-
-    public static final Module EMOTES = Modules.register(new Module("emotes", "Emotes", Category.PLAYER, Icons.PERSON, true))
-            .withSettings(() -> List.of(
-                    new Rows.Info("Wheel", "Hold the Emote wheel key (N by default)"),
-                    new Rows.Info("Visible", "By other players of the client"),
-                    new Rows.Toggle("Third person view", "Switches to back view during the emote", () -> ClientModules.EMOTES.flag("camera", true),
-                            v -> ClientModules.EMOTES.set("camera", v))));
 
     /** Force le chargement (enregistrement des modules). */
     public static void init() {}

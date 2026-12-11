@@ -9,7 +9,8 @@
 #moj_import <minecraft:dynamictransforms.glsl>
 
 // Ambiances de ciel procedurales (bruit 3D dans la direction de vue : pas de pole, pas de pixels).
-// 1 tempete violette, 2 enfer, 3 aurore cosmique, 4 eclairs, 5 nebuleuse, 6 orage.
+// 1 tempete violette, 2 enfer, 3 aurore cosmique, 4 eclairs, 5 nebuleuse, 6 orage, 7 nuit maudite,
+// 9 ciel bleu, 10 ensoleille, 11 legerement nuageux, 12 lumineux (8 = image de l utilisateur, hors shader).
 
 LOC(0) in vec3 skyDir;
 LOC(1) in vec2 params;
@@ -103,9 +104,59 @@ float flash(float t, out float az) {
     return max(0.0, sin(x * 23.0)) * exp(-x * 3.5);
 }
 
+/** Ciel de jour : degrade zenith / horizon, halo et disque du soleil (direction fixe). */
+vec3 dayBase(vec3 d, vec3 zen, vec3 hor, vec3 sunDir, float glow) {
+    float up = d.y;
+    vec3 col = up >= 0.0 ? mix(hor, zen, pow(up, 0.45)) : mix(hor, hor * 0.78, clamp(-up * 3.0, 0.0, 1.0));
+    float sd = max(dot(d, sunDir), 0.0);
+    col += vec3(1.0, 0.93, 0.78) * (pow(sd, 5.0) * 0.22 + pow(sd, 60.0) * 0.45) * glow;
+    col += vec3(1.0, 0.98, 0.92) * smoothstep(0.9988, 0.9993, sd) * 1.6;
+    return col;
+}
+
+/** Cumulus blancs sur un ciel de jour : dessus eclaire, dessous gris clair. */
+vec3 dayClouds(vec3 col, vec3 d, float t, float cover, vec3 sunDir) {
+    if (d.y < 0.0) return col;
+    vec2 p = cloudPlane(d, 1.0) * 0.7 + vec2(t * 0.01, t * 0.004);
+    vec3 q = vec3(p, t * 0.01);
+    vec3 w = vec3(fbm(q, 4), fbm(q + 5.2, 4), 0.0);
+    float n = fbm(q + w * 1.2, 6);
+    float c = smoothstep(cover, cover + 0.22, n) * smoothstep(0.0, 0.2, d.y);
+    float lit = smoothstep(0.3, 0.8, fbm(q * 1.8 + w + vec3(0.3, 0.0, 0.0), 4));
+    vec3 cc = mix(vec3(0.74, 0.79, 0.87), vec3(1.0), lit);
+    cc += vec3(1.0, 0.95, 0.85) * pow(max(dot(d, sunDir), 0.0), 8.0) * 0.25;
+    return mix(col, cc, c * 0.95);
+}
+
 vec3 sky(vec3 d, float t, int mode) {
     float up = clamp(d.y, -1.0, 1.0);
     float hz = exp(-abs(up) * 7.0);
+    vec3 sunDir = normalize(vec3(-0.45, 0.55, 0.7));
+    if (mode == 9) {
+        // ciel bleu degage
+        return dayBase(d, vec3(0.16, 0.40, 0.86), vec3(0.68, 0.83, 0.98), sunDir, 0.8);
+    }
+    if (mode == 10) {
+        // ensoleille : soleil plus haut et chaud, quelques petits cumulus
+        vec3 sun = normalize(vec3(-0.25, 0.85, 0.45));
+        vec3 col = dayBase(d, vec3(0.20, 0.47, 0.92), vec3(0.80, 0.89, 0.98), sun, 1.6);
+        return dayClouds(col, d, t, 0.64, sun);
+    }
+    if (mode == 11) {
+        // legerement nuageux : bleu doux et cumulus epars
+        vec3 col = dayBase(d, vec3(0.22, 0.46, 0.82), vec3(0.72, 0.84, 0.95), sunDir, 0.9);
+        return dayClouds(col, d, t, 0.50, sunDir);
+    }
+    if (mode == 12) {
+        // lumineux : ciel clair presque blanc, grand halo et voiles de cirrus
+        vec3 col = dayBase(d, vec3(0.42, 0.66, 0.97), vec3(0.93, 0.96, 1.0), sunDir, 2.2);
+        if (up > 0.0) {
+            vec2 p = cloudPlane(d, 1.0) * vec2(0.25, 1.6) + vec2(t * 0.006, 0.0);
+            float cir = smoothstep(0.5, 0.85, fbm(vec3(p, t * 0.005), 5)) * smoothstep(0.0, 0.3, up);
+            col = mix(col, vec3(1.0), cir * 0.55);
+        }
+        return col;
+    }
     if (mode == 1) {
         // tempete violette : nuages tourmentes, eclairs internes
         vec3 base = mix(vec3(0.05, 0.02, 0.10), vec3(0.20, 0.10, 0.38), hz);

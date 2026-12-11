@@ -33,7 +33,12 @@ import java.util.concurrent.CompletableFuture;
 public final class PackProfiles {
     private PackProfiles() {}
 
-    public record Profile(String name, List<String> packs) {}
+    /** A folder: enabled packs (bottom to top) and the per-item choices, same format as Settings.itemPacks ("" = leave them). */
+    public record Profile(String name, List<String> packs, String items) {
+        public int itemCount() {
+            return ItemPacks.mapping(items).size();
+        }
+    }
 
     /** Community profile: packs as { name, id? }. */
     public static final class Shared {
@@ -85,7 +90,7 @@ public final class PackProfiles {
                 JsonObject p = e.getAsJsonObject();
                 List<String> ids = new ArrayList<>();
                 for (JsonElement id : p.getAsJsonArray("packs")) ids.add(id.getAsString());
-                profiles.add(new Profile(p.get("name").getAsString(), List.copyOf(ids)));
+                profiles.add(new Profile(p.get("name").getAsString(), List.copyOf(ids), p.has("items") ? p.get("items").getAsString() : ""));
             }
             if (o.has("known")) for (var k : o.getAsJsonObject("known").entrySet()) known.put(k.getKey(), k.getValue().getAsString());
         } catch (Exception e) {
@@ -102,6 +107,7 @@ public final class PackProfiles {
             JsonArray ids = new JsonArray();
             p.packs().forEach(ids::add);
             j.add("packs", ids);
+            if (!p.items().isEmpty()) j.addProperty("items", p.items());
             list.add(j);
         }
         o.add("profiles", list);
@@ -122,7 +128,19 @@ public final class PackProfiles {
     }
 
     public static boolean isActive(Profile p) {
-        return p.packs().equals(current());
+        return p.packs().equals(current()) && (p.items().isEmpty() || p.items().equals(Settings.itemPacks));
+    }
+
+    /** Turns a folder on: its packs in its order, and its item choices when it has some. */
+    public static void turnOn(Profile p) {
+        boolean items = !p.items().isEmpty() && !p.items().equals(Settings.itemPacks);
+        if (items) {
+            Settings.itemPacks = p.items();
+            Config.save();
+        }
+        List<String> before = current();
+        apply(p.packs());
+        if (items && current().equals(before)) Minecraft.getInstance().reloadResourcePacks(); // apply() only reloads when the pack list changed
     }
 
     /** Saves the enabled packs under this name (replaces a profile of the same name). */
@@ -132,7 +150,7 @@ public final class PackProfiles {
         if (n.isEmpty()) n = "Profile " + (profiles.size() + 1);
         String fn = n;
         profiles.removeIf(p -> p.name().equalsIgnoreCase(fn));
-        profiles.add(new Profile(n, current()));
+        profiles.add(new Profile(n, current(), Settings.itemPacks));
         save();
         Toasts.push(Icons.CHECK, "Folder saved", n, false);
     }
@@ -142,7 +160,7 @@ public final class PackProfiles {
         if (profiles == null) load();
         int n = profiles.size() + 1;
         while (find("Folder " + n) != null) n++;
-        Profile p = new Profile("Folder " + n, current());
+        Profile p = new Profile("Folder " + n, current(), Settings.itemPacks);
         profiles.add(p);
         save();
         return p;
@@ -161,7 +179,7 @@ public final class PackProfiles {
         if (i < 0) return old;
         String name = now.name().trim();
         if (name.isEmpty() || !name.equalsIgnoreCase(old.name()) && find(name) != null) name = old.name();
-        Profile p = new Profile(name.length() > 32 ? name.substring(0, 32) : name, List.copyOf(now.packs()));
+        Profile p = new Profile(name.length() > 32 ? name.substring(0, 32) : name, List.copyOf(now.packs()), now.items());
         profiles.set(i, p);
         save();
         return p;
@@ -244,12 +262,33 @@ public final class PackProfiles {
         List<String> keep = new ArrayList<>();
         int missing = 0;
         for (String id : ids) {
-            if (available.contains(id)) keep.add(id);
-            else missing++;
+            String found = available.contains(id) ? id : moved(id, available);
+            if (found != null && !keep.contains(found)) keep.add(found);
+            else if (found == null) missing++;
         }
         repo.setSelected(keep);
         mc.options.updateResourcePacks(repo);
         if (missing > 0) Toasts.push(Icons.INFO, "Pack folder", missing + (missing == 1 ? " pack is missing" : " packs are missing") + ", skipped", false);
+    }
+
+    /** Same pack after it was unzipped or zipped again ("file/X.zip" <-> "file/X"), or null. */
+    private static String moved(String id, java.util.Collection<String> available) {
+        if (!id.startsWith("file/")) return null;
+        String other = id.toLowerCase(Locale.ROOT).endsWith(".zip") ? id.substring(0, id.length() - 4) : id + ".zip";
+        return available.contains(other) ? other : null;
+    }
+
+    /** Turns a folder off: its packs leave the enabled list, the other enabled packs stay as they are. */
+    public static void turnOff(Profile p) {
+        boolean items = !p.items().isEmpty() && p.items().equals(Settings.itemPacks);
+        if (items) {
+            Settings.itemPacks = "";
+            Config.save();
+        }
+        List<String> next = new ArrayList<>(current());
+        for (String id : p.packs()) if (listed(id)) next.remove(id);
+        if (items && next.equals(current())) Minecraft.getInstance().reloadResourcePacks();
+        apply(next);
     }
 
     // ------------------------------------------------------------------ community
@@ -404,7 +443,7 @@ public final class PackProfiles {
         List<String> ids = new ArrayList<>();
         for (String[] p : s.packs) ids.add(p[0]);
         profiles.removeIf(p -> p.name().equalsIgnoreCase(s.name));
-        profiles.add(new Profile(s.name, List.copyOf(ids)));
+        profiles.add(new Profile(s.name, List.copyOf(ids), ""));
         save();
     }
 

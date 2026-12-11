@@ -163,10 +163,6 @@ public final class DevPreviews {
         }, () -> mc.options.keyUp.setDown(false)));
         LIST.add(p("jump_circles", BACK, 0, 25, 40, null, tt -> mc.options.keyJump.setDown(tt >= 36 && tt <= 38), () -> mc.options.keyJump.setDown(false)));
         LIST.add(p("target_esp", FIRST, 0, 8, 50, zombieNear, attack, killMobs));
-        LIST.add(p("hit_effects", FIRST, 0, 8, 44, () -> {
-            sword.run();
-            zombieNear.run();
-        }, attack, killMobs));
         LIST.add(p("hit_color", FIRST, 0, 8, 44, () -> {
             sword.run();
             zombieNear.run();

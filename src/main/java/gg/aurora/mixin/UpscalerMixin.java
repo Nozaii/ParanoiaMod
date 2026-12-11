@@ -19,7 +19,7 @@ public class UpscalerMixin {
         gg.aurora.render.LagWatch.frame();
         gg.aurora.ui.WorldPanel.renderOffscreen();
         int skyMode = gg.aurora.module.WorldModules.ambience();
-        if (skyMode > 0 && skyMode < 8) gg.aurora.render.SkyFx.prepare(Minecraft.getInstance(), skyMode,
+        if (skyMode > 0 && skyMode != 8) gg.aurora.render.SkyFx.prepare(Minecraft.getInstance(), skyMode,
                 gg.aurora.Settings.anim() ? (float) ((System.currentTimeMillis() % 3_600_000L) / 1000.0) : 120f);
         Upscaler.begin(Minecraft.getInstance());
     }

@@ -19,8 +19,6 @@
     "BossHealthOverlayAccessor",
     "KeyBindsAccessor$All",
     "KeyBindsAccessor$Keys",
-    "StuckInBodyLayerMixin",
-    "AbstractArrowAccessor",
     "ItemEntityRendererMixin",
     "LevelRendererMixin",
     "SkyRendererMixin",
@@ -38,11 +36,9 @@
     "ShieldFixMixins",
     "PreviewBlockingMixin",
     "ShieldPoseMixin",
-    "ItemCooldownsMixin",
     "ShulkerTooltipMixins$Image",
     "ShulkerTooltipMixins$Lines",
     "GameRendererAccessor",
-    "NameTagMixin",
     "LivingEntityEventMixin",
     "EquipmentAssetManagerMixin",
     "ChatComponentMixin",
@@ -62,7 +58,6 @@
     "RenderSetupAccessor",
     "TextureBindingAccessor",
     "ChatComponentAccessor",
-    "EmoteModelMixin",
     "CameraMixins$Turn",
     "CameraMixins$Rotation",
     "CameraMixins$Scroll",
@@ -88,9 +83,10 @@
     "VegetationMixin",
     "MiniSkinMixin",
     "MiniHeadMixin",
-    "ConsumableMixins$Living",
-    "ConsumableMixins$Local",
-    "BorderlessMixin"
+    "BorderlessMixin",
+    "ModuleKeysMixin",
+    "ArmorHitTintMixin",
+    "CrystalPreviewMixin"
   ],
   "injectors": {
     "defaultRequire": 1

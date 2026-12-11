@@ -21,7 +21,8 @@ public class SkyFogMixin {
     /** Couleur d'horizon de chaque ambiance (même valeurs que sky_fx.fsh, près de l'horizon). */
     private static final float[][] AURORA$HORIZON = {
             {0.20f, 0.10f, 0.38f}, {0.55f, 0.12f, 0.02f}, {0.20f, 0.06f, 0.36f}, {0.16f, 0.17f, 0.20f},
-            {0.15f, 0.06f, 0.25f}, {0.22f, 0.29f, 0.31f}, {0.11f, 0.12f, 0.15f}};
+            {0.15f, 0.06f, 0.25f}, {0.22f, 0.29f, 0.31f}, {0.11f, 0.12f, 0.15f}, null,
+            {0.68f, 0.83f, 0.98f}, {0.80f, 0.89f, 0.98f}, {0.72f, 0.84f, 0.95f}, {0.93f, 0.96f, 1.0f}};
 
     @Inject(method = "computeFogColor", at = @At("RETURN"))
     //? if >=26.2 {
@@ -38,7 +39,7 @@ public class SkyFogMixin {
         //? if <26.2
         Vector4f c = cir.getReturnValue();
         int mode = WorldModules.ambience();
-        if (mode >= 1 && mode <= AURORA$HORIZON.length) {
+        if (mode >= 1 && mode <= AURORA$HORIZON.length && AURORA$HORIZON[mode - 1] != null) {
             float a = WorldModules.ambienceAlpha();
             float[] h = AURORA$HORIZON[mode - 1];
             c.set(c.x + (h[0] - c.x) * a, c.y + (h[1] - c.y) * a, c.z + (h[2] - c.z) * a, c.w);

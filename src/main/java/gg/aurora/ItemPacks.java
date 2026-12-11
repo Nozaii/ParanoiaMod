@@ -345,6 +345,8 @@ public final class ItemPacks {
     /** Aperçu chargé en texture (mis en cache), ou null si le pack n'a pas d'image pour cet objet. */
     /** Pseudo pack name: the game's own textures. */
     public static final String VANILLA = "\u0000vanilla";
+    /** Picker cards: crystal render state -> the pack texture its 3D crystal is drawn with. */
+    public static final Map<Object, Identifier> CRYSTAL_PREVIEW = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     /** Loaded picture: width, frame height, frame count, ticks per frame. */
     private static final Map<Identifier, int[]> INFO = new HashMap<>();
 

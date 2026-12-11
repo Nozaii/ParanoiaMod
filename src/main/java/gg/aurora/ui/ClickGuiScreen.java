@@ -55,9 +55,9 @@ public class ClickGuiScreen extends Screen {
 
     /** Modules d'optimisation (le reste des catégories se répartit entre cosmétique et confort). */
     private static final Set<String> OPTIM = Set.of("optimizer", "smooth_scroll", "hud_cache", "smart_culling", "adaptive_detail", "menu_fps", "adaptive_mode",
-            "screen_limit", "scoreboard_cache", "crystal_optimizer", "gap_optimizer", "anchor_optimizer", "projectile_optimizer");
+            "screen_limit", "scoreboard_cache");
     private static final Set<String> COSMETIC = Set.of("shockwaves", "custom_sky", "weather", "block_outline", "draw_crosshair", "item_size",
-            "item_physic", "hit_color", "hit_effects", "combat_sounds", "emotes", "custom_glint", "totem_anim", "no_totem_anim",
+            "item_physic", "hit_color", "custom_glint", "totem_anim", "no_totem_anim",
             "hand_pose", "hand_aura", "old_animations", "swing_animation", "low_fire");
     /** Coût de rendu indicatif (badge « Heavy » / « Medium ») ; le diagnostic mesure le réel. */
     private static final Set<String> HEAVY = Set.of("ground_mirror", "motion_blur", "custom_sky", "filters", "hologram", "friend_glow");
@@ -135,6 +135,9 @@ public class ClickGuiScreen extends Screen {
 
     /** HUD masqué tant que le menu est ouvert (rendu propre, et la 3D n'a pas de bord visible). */
     private Boolean savedHideGui;
+    /** Live preview: the menu shrinks to a side panel and the game (hand, HUD, sky) shows the changes as they are made. */
+    private boolean live, liveDrag;
+    private static final float LIVE_W = 196;
 
     /**
      * Zoom du panneau. Sa mise en page tient en 600 × 340 unités GUI : sur un grand écran en petite échelle GUI
@@ -253,20 +256,29 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void select(Module m, boolean sound) {
+        if (m == null && live) setLive(false);
         selected = m;
         lastModule = m == null ? null : m.id;
         List<Rows.Row> rows = new ArrayList<>();
         if (m != null) {
             if (m instanceof HudModule h) rows.add(new HudPreviewRow(h));
-            else {
-                // aperçu capturé de l'effet (modules Visuals), s'il est dans le jar
+            else if (canLive(m)) {
+                rows.add(new Rows.Button(live ? "Back to the menu" : "Live preview", live ? "Esc does the same"
+                        : "See it on your own view while you change it", Icons.EYE, () -> minecraft.execute(() -> {
+                    setLive(!live);
+                    select(m, false);
+                })));
+            } else {
+                // hors partie : aperçu capturé de l'effet (modules Visuals), s'il est dans le jar
                 var pid = net.minecraft.resources.Identifier.fromNamespaceAndPath("aurora", "textures/preview/" + m.id + ".png");
                 if (minecraft.getResourceManager().getResource(pid).isPresent()) rows.add(new Rows.Picture(pid, 384, 216, 6));
             }
             rows.addAll(m.settings());
-            rows.add(new Rows.KeyBind("Shortcut", "Key to toggle", () -> m.key, v -> {
+            rows.add(new Rows.KeyBind("Shortcut", "Press once: on · again: off · Delete: none", () -> m.key, v -> {
                 m.key = v;
                 Config.save();
+                String clash = Modules.keyConflict(v, m);
+                if (clash != null) Toasts.push(Icons.INFO, "Key also used", Rows.KeyBind.keyName(v) + " also triggers " + clash, false);
             }));
             rows.add(new Rows.Button("Reset", "Back to its default settings", Icons.ARROW_LEFT, () -> {
                 m.opts.clear();
@@ -279,6 +291,30 @@ public class ClickGuiScreen extends Screen {
         }
         detail.setRows(rows);
         if (sound) click(1.1f);
+    }
+
+    /** Opens the menu straight on a module's live preview (dev scenario, and any future shortcut). */
+    public void openLive(Module m) {
+        selected = m;
+        if (canLive(m)) setLive(true);
+        select(m, false);
+    }
+
+    /** Visual modules seen in a world, when the menu is a screen (the in-world panel already shows the game). */
+    private boolean canLive(Module m) {
+        return inWorld() && !Settings.worldMenu && m.category == gg.aurora.module.Category.VISUALS;
+    }
+
+    private void setLive(boolean on) {
+        if (on == live) return;
+        live = on;
+        liveDrag = false;
+        if (on && selected != null && !selected.enabled) {
+            selected.toggle(); // nothing to look at while it is off
+            Config.save();
+        }
+        // the menu hides the HUD and hand; live preview needs them as the player has them
+        if (savedHideGui != null) minecraft.options.hideGui = on ? savedHideGui : true;
     }
 
     private void showSection(int i) {
@@ -329,7 +365,7 @@ public class ClickGuiScreen extends Screen {
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         // pas de flou : le monde reste visible derrière le panneau, légèrement assombri
-        if (WorldPanel.rendering) return; // panneau dans le monde : fond transparent
+        if (WorldPanel.rendering || live) return; // panneau dans le monde, aperçu en direct : fond transparent
         float p = progress();
         // pendant l'arrivée en 3D, c'est le shader qui assombrit (sinon le fond serait inégal)
         if (cinema() && p < 1 && gg.aurora.render.Panel3D.available()) return;
@@ -361,6 +397,10 @@ public class ClickGuiScreen extends Screen {
             return;
         }
         pointer = false;
+        if (live && selected != null) {
+            drawLive(g, mx, my);
+            return;
+        }
         pw = Math.min(600, width - 24);
         ph = Math.min(340, height - 24);
         px = (width - pw) / 2;
@@ -793,6 +833,57 @@ public class ClickGuiScreen extends Screen {
         detail.render(g, x + 2, y + 25, w - 4, h - 27, mx, my, a);
     }
 
+    /** Live preview panel: module header, its settings, and nothing over the rest of the game view. */
+    private void drawLive(GuiGraphics g, int mx, int my) {
+        Module m = selected;
+        float x = 8, y = 8, w = Math.min(LIVE_W, width - 16), h = height - 16;
+        Draw.glow(g, x, y + 6, w, h, 16, Draw.withAlpha(0x000000, 0.3f));
+        Draw.rrect(g, x, y, w, h, 9, Draw.withAlpha(Theme.PANEL, 0.94f));
+        Draw.ring(g, x, y, w, h, 9, Draw.withAlpha(0xFFFFFF, 0.14f));
+        Draw.icon(g, m.icon, x + 13, y + 12, 10, Draw.withAlpha(Theme.accent(), 1));
+        String name = m.name;
+        while (Draw.width(name, 0.95f) > w - 100 && name.length() > 3) name = name.substring(0, name.length() - 2) + "…";
+        Draw.text(g, name, x + 24, y + 5f, 0.95f, Draw.withAlpha(Theme.TEXT, 1));
+        Draw.text(g, "Live preview", x + 24, y + 15f, 0.65f, Draw.withAlpha(Theme.accent(), 1));
+        Spring kn = knobs.computeIfAbsent(m, mm -> Motion.knob(mm.enabled ? 1 : 0));
+        kn.update(frameDt, m.enabled ? 1 : 0);
+        Draw.toggle(g, x + w - 75, y + 5.5f, kn.value, kn.velocity, 1);
+        boolean dh = inside(mx, my, x + w - 42, y + 4, 36, 14);
+        pointer |= dh || inside(mx, my, x + w - 77, y + 3, 26, 16);
+        Draw.rrect(g, x + w - 42, y + 4, 36, 14, 4, dh ? Draw.withAlpha(Theme.accent(), 1) : Draw.withAlpha(Theme.ROW_HOVER, 0.9f));
+        Draw.centered(g, "Done", x + w - 24, y + 7.3f, 0.7f, Draw.withAlpha(Theme.TEXT, 1));
+        detail.render(g, x + 2, y + 25, w - 4, h - 27, mx, my, 1);
+        String hint = "Drag on the game to look around  ·  Esc: back to the menu";
+        float hw = Draw.width(hint, 0.7f) + 16, hx = x + w + (width - x - w - hw) / 2;
+        if (hx > x + w + 4) { // top of the view: the hotbar and chat own the bottom
+            Draw.rrect(g, hx, 8, hw, 14, 5, Draw.withAlpha(Theme.PANEL, 0.9f));
+            Draw.text(g, hint, hx + 8, 11, 0.7f, Draw.withAlpha(Theme.TEXT, 1));
+        }
+    }
+
+    private boolean liveClick(double mx, double my) {
+        float x = 8, y = 8, w = Math.min(LIVE_W, width - 16), h = height - 16;
+        if (!inside(mx, my, x, y, w, h)) {
+            liveDrag = true; // the rest of the screen is the game: dragging turns the camera
+            return true;
+        }
+        if (inside(mx, my, x + w - 42, y + 4, 36, 14)) {
+            click(0.9f);
+            Module m = selected;
+            setLive(false);
+            select(m, false);
+            return true;
+        }
+        if (inside(mx, my, x + w - 77, y + 3, 26, 16)) {
+            selected.toggle();
+            click(selected.enabled ? 1.25f : 0.85f);
+            Config.save();
+            return true;
+        }
+        detail.click(mx, my);
+        return true;
+    }
+
     // ---------------------------------------------------------------- vue réglages
 
     /** Category from the sidebar: its own full-size window, Back returns to this menu (setScreen also goes through the in-world panel). */
@@ -922,6 +1013,7 @@ public class ClickGuiScreen extends Screen {
         event = unzoom(event);
         double mx = event.x(), my = event.y();
         if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick);
+        if (live && selected != null) return liveClick(mx, my);
         if (presetOpen) {
             float x = presetX - 30, y = presetY + 17, w = presetW + 30;
             for (int i = 0; i < 3; i++) {
@@ -1056,6 +1148,7 @@ public class ClickGuiScreen extends Screen {
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
         mx /= zoom;
         my /= zoom;
+        if (live) return detail.scroll(mx, my, sy) || true;
         if (page != null) return page.mouseScrolled(mx, my, sx, sy);
         if (settingsView) {
             settingsPanel.scroll(mx, my, sy);
@@ -1074,6 +1167,13 @@ public class ClickGuiScreen extends Screen {
         event = unzoom(event);
         dx /= zoom;
         dy /= zoom;
+        if (live && liveDrag) {
+            if (minecraft.player != null) {
+                double px = zoom * minecraft.getWindow().getGuiScale();
+                minecraft.player.turn(dx * px, dy * px);
+            }
+            return true;
+        }
         if (page != null) return page.mouseDragged(event, dx, dy);
         if (settingsPanel.drag(event.x(), event.y()) || detail.drag(event.x(), event.y())) return true;
         return super.mouseDragged(event, dx, dy);
@@ -1082,6 +1182,7 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         event = unzoom(event);
+        liveDrag = false;
         if (page != null) return page.mouseReleased(event);
         if (settingsPanel.release() | detail.release()) return true;
         return super.mouseReleased(event);
@@ -1095,6 +1196,7 @@ public class ClickGuiScreen extends Screen {
             return super.charTyped(event);
         }
         if (detail.charTyped(event.codepointAsString())) return true;
+        if (live) return true;
         if (event.isAllowedChatCharacter() && query.length() < 32 && (searchFocus || !Character.isWhitespace(event.codepoint()))) {
             // taper n'importe où lance la recherche
             searchFocus = true;
@@ -1119,6 +1221,12 @@ public class ClickGuiScreen extends Screen {
         }
         if (settingsView && (settingsPanel.focused() != null || Rows.KeyBind.listening != null) && settingsPanel.keyPressed(key, event.modifiers())) return true;
         if (!settingsView && detail.keyPressed(key, event.modifiers())) return true;
+        if (key == GLFW.GLFW_KEY_ESCAPE && live) {
+            Module m = selected;
+            setLive(false);
+            select(m, false);
+            return true;
+        }
         if (key == GLFW.GLFW_KEY_ESCAPE) {
             // Échap remonte d'un niveau : menu de preset, recherche, tiroir, vue réglages, puis ferme
             if (presetOpen) presetOpen = false;
@@ -1153,6 +1261,12 @@ public class ClickGuiScreen extends Screen {
         if (closing) return;
         Config.save();
         SettingsSections.closed();
+        if (live) { // straight back to the game: the panel animation would flash the full menu
+            live = false;
+            gg.aurora.render.Panel3D.clear();
+            minecraft.setScreen(back);
+            return;
+        }
         if (!Settings.anim()) {
             gg.aurora.render.Panel3D.clear();
             minecraft.setScreen(back);

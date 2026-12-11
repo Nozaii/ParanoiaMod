@@ -156,13 +156,16 @@ public final class WorldModules {
         return Math.round(v) + "°";
     }
 
+    /** Index = saved "ambience" value: new skies go at the end so existing configs keep their sky. */
+    public static final String[] AMBIENCES = {"None", "Storm", "Inferno", "Cosmic aurora", "Lightning", "Nebula", "Thunderstorm", "Cursed night",
+            "My image", "Clear blue sky", "Sunny", "Light clouds", "Luminous"};
+
     /** Réglages du ciel rangés par sections, comme ceux des waypoints. */
     private static List<Rows.Row> skyRows() {
         var m = WorldModules.CUSTOM_SKY;
         return List.of(
                 head("Ambience"),
-                new Rows.Choice("Ambience", new String[]{"None", "Storm", "Inferno", "Cosmic aurora", "Lightning", "Nebula", "Thunderstorm", "Cursed night", "My image"},
-                        () -> (int) m.opt("ambience", 0), i -> m.set("ambience", i)),
+                new Rows.Choice("Ambience", AMBIENCES, () -> (int) m.opt("ambience", 0), i -> m.set("ambience", i)),
                 new Rows.Button("Next sky image", "PNG panoramas (2:1) from config/aurora/skies", Icons.SUN, gg.aurora.render.SkyFx::nextImage),
                 new Rows.Info("Current image", gg.aurora.render.SkyFx::imageName),
                 new Rows.Button("Open skies folder", null, Icons.ARROW_DOWN, gg.aurora.render.SkyFx::openFolder),
@@ -295,7 +298,7 @@ public final class WorldModules {
         return skyAdjust((vanilla & 0xFF000000) | (rgb & 0xFFFFFF));
     }
 
-    /** Ambiance de ciel : 0 = aucune, 1 tempête, 2 enfer, 3 aurore cosmique, 4 éclairs, 5 nébuleuse, 6 orage. */
+    /** Ambiance de ciel : index dans AMBIENCES (0 = aucune, 8 = image de l'utilisateur). */
     public static int ambience() {
         return WorldModules.CUSTOM_SKY.enabled ? (int) WorldModules.CUSTOM_SKY.opt("ambience", 0) : 0;
     }
@@ -500,9 +503,6 @@ public final class WorldModules {
 
     /** false = l'entité n'est pas dessinée. */
     public static boolean allowEntity(Entity e, double camX, double camY, double camZ) {
-        if (e instanceof net.minecraft.world.entity.projectile.arrow.AbstractArrow arrow && PvpOptimizers.hideGroundArrows()
-                && ((gg.aurora.mixin.AbstractArrowAccessor) arrow).aurora$isInGround()) return false;
-        if (e instanceof net.minecraft.world.entity.ExperienceOrb && PvpOptimizers.hideXp()) return false;
         // Adaptive Detail : entités lointaines masquées (sauf joueurs), distance allongée au zoom
         if (CombatModules.DETAIL.enabled && !(e instanceof net.minecraft.world.entity.player.Player)
                 && !CombatModules.allowDetail(e.distanceToSqr(camX, camY, camZ))) return false;

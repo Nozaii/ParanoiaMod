@@ -24,9 +24,6 @@ public final class ModConflicts {
             new Rule("zoom", "Zoomify / Ok Zoomer", "zoomify", "ok_zoomer", "logical_zoom"),
             new Rule("freelook", "Freelook", "freelook", "perspectivemod"),
             new Rule("motion_blur", "Natural Motion Blur", "naturalmotionblur", "motionblur"),
-            new Rule("crystal_optimizer", "Marlow's Crystal Optimizer", "marlowcrystal"),
-            new Rule("anchor_optimizer", "Hero's Anchor Optimizer", "herosanchoroptimizer"),
-            new Rule("gap_optimizer", "Consumable Optimizer", "consumableoptimizer"),
             new Rule("shield_fix", "Shield Fixes", "shieldfixes"));
 
     /** Dynamic FPS gère déjà les FPS en arrière-plan : on ne limite pas une deuxième fois. */

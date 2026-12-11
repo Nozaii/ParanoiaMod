@@ -68,42 +68,6 @@ public final class Modules {
     public static final HudModule COMBO = add(new HudModule("combo", "Combo Counter", Category.PVP, Icons.SWORD, false, 0.01f, 0.46f,
             () -> List.of("Combo|" + combo)));
 
-    public static final HudModule TARGET = add(new HudModule("target_hud", "Target HUD", Category.PVP, Icons.TARGET, false, 0.55f, 0.55f, () -> null) {
-        private final Spring hpAnim = new Spring(1, 120, 1f), ghost = new Spring(1, 18, 1f);
-        private long last = System.nanoTime();
-
-        @Override
-        public void render(GuiGraphics g, boolean preview) {
-            LivingEntity t = target;
-            boolean fresh = t != null && t.isAlive() && System.currentTimeMillis() - targetMs < 5000;
-            if (!fresh && !preview) return;
-            long now = System.nanoTime();
-            float dt = Math.min(0.1f, (now - last) / 1e9f);
-            last = now;
-            String name = fresh ? t.getDisplayName().getString() : "Target";
-            float hp = fresh ? t.getHealth() : 14f, max = fresh ? t.getMaxHealth() : 20f;
-            float frac = Math.max(0f, Math.min(1f, hp / max));
-            hpAnim.update(dt, frac);
-            ghost.update(dt, frac);
-            if (ghost.value < hpAnim.value) ghost.set(hpAnim.value);
-
-            lastW = (int) Math.max(110, Draw.width(name, 1f) + 50);
-            lastH = 32;
-            float x0 = px(g), y0 = py(g);
-            HudKit.background(g, x0, y0, lastW, lastH, 7);
-            Draw.rrect(g, x0 + 6, y0 + 6, 20, 20, 6, Draw.withAlpha(Theme.accent(), 0.25f));
-            Draw.centered(g, name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT), x0 + 16, y0 + 10.5f, 1.1f, HudKit.textColor());
-            HudKit.text(g, name, x0 + 32, y0 + 6, 1f, HudKit.textColor());
-            String hpText = String.format(Locale.ROOT, "%.1f", hp / 2f) + " ❤";
-            HudKit.text(g, hpText, x0 + lastW - 7 - Draw.width(hpText, 0.85f), y0 + 6.5f, 0.85f, HudKit.dimColor());
-            float bx = x0 + 32, bw = lastW - 39, by = y0 + 19;
-            Draw.rrect(g, bx, by, bw, 5, 2.5f, Draw.withAlpha(0xFFFFFF, 0.08f));
-            if (ghost.value > 0.01f) Draw.rrect(g, bx, by, bw * ghost.value, 5, 2.5f, Draw.withAlpha(0xFFFFFF, 0.35f));
-            int col = Draw.lerpColor(0xF2545B, Theme.accent(), Math.min(1f, frac * 2f));
-            if (hpAnim.value > 0.01f) Draw.rrect(g, bx, by, Math.max(5, bw * hpAnim.value), 5, 2.5f, 0xFF000000 | col);
-        }
-    });
-
     public static final Module LOW_HP = add(new Module("low_hp", "Low HP Warning", Category.PVP, Icons.HEART, true))
             .withSettings(() -> List.of(
                     new gg.aurora.ui.Rows.Slider("Threshold", "Alert below", 1, 10, 0.5, () -> Modules.LOW_HP.opt("hearts", 3),
@@ -340,30 +304,34 @@ public final class Modules {
 
     // ---------- logique ----------
 
-    private static final java.util.Set<Integer> HELD = new java.util.HashSet<>();
-
-    /** Raccourcis des modules : un appui (front montant) bascule le module, seulement en jeu. */
-    private static void moduleKeys(Minecraft mc) {
-        if (mc.screen != null || mc.player == null) {
-            HELD.clear();
-            return;
-        }
-        var window = mc.getWindow();
+    /**
+     * Raccourcis des modules (KeyboardHandler, appui uniquement) : chaque module lié à cette touche bascule
+     * on/off, seulement en jeu. Plusieurs modules peuvent partager une touche.
+     */
+    public static void onKeyPress(int key) {
+        Minecraft mc = mc();
+        if (key < 0 || mc.screen != null || mc.player == null) return;
+        boolean changed = false;
         for (Module m : ALL) {
-            if (m.key < 0) continue;
-            boolean down = com.mojang.blaze3d.platform.InputConstants.isKeyDown(window, m.key);
-            if (down && HELD.add(m.key)) {
-                if (!m.enabled && gg.aurora.FairPlay.blocked(m)) {
-                    gg.aurora.FairPlay.notice(m);
-                    continue;
-                }
-                m.enabled = !m.enabled;
-                gg.aurora.ui.Toasts.push(m.icon, m.name, m.enabled ? "On" : "Off", false);
-                gg.aurora.Config.save();
-            } else if (!down) {
-                HELD.remove(m.key);
-            }
+            if (m.key != key) continue;
+            boolean was = m.enabled;
+            m.toggle(); // FairPlay / VulkanMod refusals show their own notice
+            if (m.enabled == was) continue;
+            changed = true;
+            gg.aurora.ui.Toasts.push(m.icon, m.name, m.enabled ? "On" : "Off", false);
         }
+        if (changed) gg.aurora.Config.save();
+    }
+
+    /** Ce qui utilise déjà cette touche : un autre module ou une touche de Minecraft (null = libre). */
+    public static String keyConflict(int key, Module self) {
+        if (key < 0) return null;
+        for (Module m : ALL) if (m != self && m.key == key) return m.name;
+        var event = new net.minecraft.client.input.KeyEvent(key, 0, 0); // vanilla keys are bound by key code, the scancode is not read
+        for (KeyMapping km : mc().options.keyMappings) {
+            if (!km.isUnbound() && km.matches(event)) return net.minecraft.network.chat.Component.translatable(km.getName()).getString();
+        }
+        return null;
     }
 
     public static Module byId(String id) {
@@ -372,12 +340,9 @@ public final class Modules {
     }
 
     public static void tick(Minecraft mc) {
-        moduleKeys(mc);
         WorldModules.tick(mc);
-        PvpOptimizers.tick(mc);
-        ShieldModules.tick(mc);
         ExtraModules.tick(mc);
-        ClientModules.tickFall(mc.player);
+        LightOverlay.tick(mc);
         gg.aurora.FairPlay.tick(mc);
         gg.aurora.PlayerStats.tick(mc);
         CombatModules.tick(mc);
@@ -403,17 +368,12 @@ public final class Modules {
     public static void onDeath(LivingEntity e) {
         if (e != target || System.currentTimeMillis() - targetMs > 4000) return;
         target = null;
-        ClientModules.onKill(e);
         ClarityModules.onKill(e);
     }
 
     public static void onAttack(LocalPlayer p, net.minecraft.world.entity.Entity e) {
-        PvpOptimizers.onAttack(p, e);
-        ShieldModules.onAttack(p, e);
         VisualModules.onAttack(e);
-        ClientModules.onHit(e);
         gg.aurora.PlayerStats.onAttack(e);
-        gg.aurora.cosmetic.HitSlashes.onHit(e);
         ClarityModules.onHit(e);
         lastReach = Math.sqrt(e.getBoundingBox().distanceToSqr(p.getEyePosition()));
         long now = System.currentTimeMillis();

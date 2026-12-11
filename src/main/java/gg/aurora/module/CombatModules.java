@@ -55,8 +55,8 @@ public final class CombatModules {
             .withSettings(() -> List.of(
                     new Rows.ColorRow("Color when hit", () -> (int) CombatModules.HIT_COLOR.opt("color", 0x7A5CFF),
                             v -> CombatModules.HIT_COLOR.set("color", v & 0xFFFFFF)),
-                    new Rows.Slider("Intensity", null, 0.1, 1, 0.05, () -> CombatModules.HIT_COLOR.opt("alpha", 0.55),
-                            v -> CombatModules.HIT_COLOR.set("alpha", v), v -> Math.round(v * 100) + " %")));
+                    new Rows.Slider("Intensity", "Body and every armor piece", 0.1, 1, 0.05, CombatModules::hitStrength,
+                            v -> CombatModules.HIT_COLOR.set("strength", v), v -> Math.round(v * 100) + " %")));
 
     // ===================================================================== Visuals
 
@@ -121,9 +121,20 @@ public final class CombatModules {
 
     private static int appliedHit = 0xB2FF0000;
 
+    /** Share of the hit color in the final pixel (the overlay texture stores the inverse as its alpha). */
+    public static double hitStrength() {
+        return HIT_COLOR.opt("strength", 0.45);
+    }
+
+    /** Armor follows the body's hurt tint: Hit Color, or the 1.7 red flash (1.7 Animations). */
+    public static boolean armorHitTint(Object state) {
+        if (!(state instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState s) || !s.hasRedOverlay) return false;
+        return HIT_COLOR.enabled || ClientModules.OLD_ANIM.enabled && ClientModules.OLD_ANIM.flag("red_armor", true);
+    }
+
     private static void applyHitColor(Minecraft mc) {
         int want = HIT_COLOR.enabled
-                ? (Math.round((float) HIT_COLOR.opt("alpha", 0.55) * 255) << 24) | ((int) HIT_COLOR.opt("color", 0x7A5CFF) & 0xFFFFFF)
+                ? (Math.round((1 - (float) hitStrength()) * 255) << 24) | ((int) HIT_COLOR.opt("color", 0x7A5CFF) & 0xFFFFFF)
                 : 0xB2FF0000;
         if (want == appliedHit) return;
         try {

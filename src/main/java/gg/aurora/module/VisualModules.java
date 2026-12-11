@@ -123,9 +123,10 @@ public final class VisualModules {
         th = thPx / scale;
         gap = Math.round(gap * scale) / scale;
         size = Math.max(1, Math.round(size * scale)) / scale;
+        if (style == CROSS_STYLES.length - 1 && !gg.aurora.ui.CrosshairArt.ready()) style = 2; // no drawing yet: never leave the screen without a crosshair
         if (style == CROSS_STYLES.length - 1) {
             // dessin perso : l'image telle que dessinée, centrée
-            if (gg.aurora.ui.CrosshairArt.ready()) {
+            {
                 int n = gg.aurora.ui.CrosshairArt.size;
                 float ds = (float) m.opt("drawSize", 16) + (m.flag("dynamic", false) ? crossSpread * 2 : 0);
                 int tintCol = target ? col : 0xFFFFFFFF;

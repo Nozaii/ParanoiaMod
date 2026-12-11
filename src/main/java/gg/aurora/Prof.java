@@ -9,9 +9,9 @@ package gg.aurora;
 public final class Prof {
     private Prof() {}
 
-    public static final int PET = 0, PLAYER_COSMETICS = 1, TRAIL = 2, AURA = 3, KILL = 4, HAND_GLOW = 5, HUD = 6, SSR = 7, SKY = 8,
+    public static final int PET = 0, PLAYER_COSMETICS = 1, TRAIL = 2, AURA = 3, LIGHT = 4, HAND_GLOW = 5, HUD = 6, SSR = 7, SKY = 8,
             WORLD_PANEL = 9, OCCLUSION = 10, POSTFX = 11, AMBIENT = 12, VISUAL_WORLD = 13, TICK = 14, BLUR = 15, NAMETAG = 16, PET_FLUSH = 17, PET_BELL = 18, PET_GLOW = 19, PET_PRE = 20, SSR_SETUP = 21, SSR_PASS = 22, SSR_COPY = 23, FX_FLUSH = 24;
-    public static final String[] NAMES = {"Familier", "Cosmétiques joueur", "Traînée", "Aura (particules)", "Hit Effects", "Hand Aura",
+    public static final String[] NAMES = {"Familier", "Cosmétiques joueur", "Traînée", "Aura (particules)", "Light (faces)", "Hand Aura",
             "HUD Paranoia", "Sol miroir (SSR)", "Ciel custom", "Menu monde", "Occlusion", "Filtres / FSR", "Particules d'ambiance",
             "Rendu monde (modules)", "Tick client Paranoia", "Motion blur", "Nametags", "  dont familier : envoi GPU", "  dont familier : cloche", "  dont familier : lumière", "  dont familier : avant dessin", "  dont SSR : préparation", "  dont SSR : passe", "  dont SSR : copie", "Lumière des effets (lot commun)"};
 
