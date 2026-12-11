@@ -448,23 +448,7 @@ public final class PackProfiles {
             try {
                 List<String[]> need = new ArrayList<>(s.packs);
                 for (String[] p : s.itemPacks) need.add(new String[]{"file/" + p[0], p[1]});
-                for (String[] p : need) {
-                    String name = p[0], cid = p[1];
-                    if (cid == null || !name.startsWith("file/")) continue;
-                    String file = name.substring(5);
-                    // a plain file name in the resourcepacks folder, nothing else
-                    if (file.isEmpty() || file.contains("/") || file.contains("\\") || file.contains("..") || !file.toLowerCase(Locale.ROOT).endsWith(".zip")) continue;
-                    Path dest = ItemPacks.packDir().resolve(file);
-                    if (Files.exists(dest)) continue;
-                    HttpResponse<byte[]> r = HTTP.send(request("/v2/packs/" + cid + "/file").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
-                    byte[] b = r.body();
-                    if (r.statusCode() != 200 || b.length < 4 || b.length > MAX_BYTES || b[0] != 'P' || b[1] != 'K') {
-                        failed++;
-                        continue;
-                    }
-                    Files.write(dest, b);
-                    remember(file, cid);
-                }
+                failed = fetch(need);
                 HTTP.send(request("/v2/packs/profiles/" + s.id + "/use").POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
             } catch (Exception e) {
                 failed++;
@@ -478,6 +462,61 @@ public final class PackProfiles {
                 done.run();
             });
         });
+    }
+
+    /** Downloads only the packs its item styles use, so the folder's gallery shows their real textures. Nothing is turned on. */
+    public static void preview(Shared s, Runnable done) {
+        if (busy) return;
+        busy = true;
+        CompletableFuture.runAsync(() -> {
+            int failed;
+            try {
+                List<String[]> need = new ArrayList<>();
+                for (String[] p : s.itemPacks) need.add(new String[]{"file/" + p[0], p[1]});
+                failed = fetch(need);
+            } catch (Exception e) {
+                failed = -1;
+            } finally {
+                busy = false;
+            }
+            int f = failed;
+            Minecraft.getInstance().execute(() -> {
+                if (f != 0) toast("Preview", f < 0 ? "Download failed, try again" : f + (f == 1 ? " pack" : " packs") + " could not be downloaded");
+                done.run();
+            });
+        });
+    }
+
+    /** True when this pack file is in the resourcepacks folder. */
+    public static boolean here(String file) {
+        return safeFile(file) && Files.exists(ItemPacks.packDir().resolve(file));
+    }
+
+    /** A plain file name in the resourcepacks folder, nothing else. */
+    private static boolean safeFile(String file) {
+        return !file.isEmpty() && !file.contains("/") && !file.contains("\\") && !file.contains("..") && file.toLowerCase(Locale.ROOT).endsWith(".zip");
+    }
+
+    /** Downloads the community packs ({ "file/name", id }) missing here; returns how many failed. */
+    private static int fetch(List<String[]> need) throws Exception {
+        int failed = 0;
+        for (String[] p : need) {
+            String name = p[0], cid = p[1];
+            if (cid == null || !name.startsWith("file/")) continue;
+            String file = name.substring(5);
+            if (!safeFile(file)) continue;
+            Path dest = ItemPacks.packDir().resolve(file);
+            if (Files.exists(dest)) continue;
+            HttpResponse<byte[]> r = HTTP.send(request("/v2/packs/" + cid + "/file").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            byte[] b = r.body();
+            if (r.statusCode() != 200 || b.length < 4 || b.length > MAX_BYTES || b[0] != 'P' || b[1] != 'K') {
+                failed++;
+                continue;
+            }
+            Files.write(dest, b);
+            remember(file, cid);
+        }
+        return failed;
     }
 
     /** Copies a community profile into the local list (packs and item styles) without enabling it. */

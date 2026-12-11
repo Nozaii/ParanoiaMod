@@ -961,7 +961,7 @@ public final class DevWorld {
             // -Daurora.devapi=http://127.0.0.1:8787 : a local worker (wrangler dev), never the real server
             String api = System.getProperty("aurora.devapi", "");
             final int P = 120, T = 260;
-            String[] names = {"ui_folders", "ui_edit", "ui_comm_folders", "ui_comm_share"};
+            String[] names = {"ui_folders", "ui_edit", "ui_comm_folders", "ui_comm_share", "ui_comm_page"};
             if (tick == 20) {
                 scene(mc, false);
                 if (!api.isEmpty()) { Settings.apiUrl = api; Settings.socialToken = ""; }
@@ -969,7 +969,7 @@ public final class DevWorld {
                 PackProfiles.apply(java.util.List.of("vanilla", "file/PotatoCraft 26.1.zip"));
             }
             if (tick == 70) {
-                String items = Settings.itemPacks;
+                String items = Settings.itemPacks + ";cat:totem=Ghost Pack.zip";
                 var f = PackProfiles.createFromCurrent();
                 PackProfiles.update(f, new PackProfiles.Profile("Crystal PvP", f.packs(), items));
                 PackProfiles.update(PackProfiles.createFromCurrent(), new PackProfiles.Profile("Only item styles", java.util.List.of("vanilla"), "cat:crystal=PotatoCraft 26.1.zip"));
@@ -1000,7 +1000,8 @@ public final class DevWorld {
                 mc.setScreen(scr);
                 if (stage == 0) scr.debugFolders();
                 if (stage == 1) scr.debugEdit("Only item styles");
-                if (stage >= 2) scr.debugCommunity(true, stage == 3);
+                if (stage == 2 || stage == 3) scr.debugCommunity(true, stage == 3);
+                if (stage == 4 && !PackProfiles.shared.isEmpty()) scr.debugView(PackProfiles.shared.get(0).id);
             }
             if (stage >= 0 && at == P - 10) shot(mc, names[stage]);
             return;
