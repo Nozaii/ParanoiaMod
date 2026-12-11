@@ -15,7 +15,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.LightLayer;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -54,12 +53,6 @@ public final class ExtraModules {
                     new Rows.Toggle("Same team", "Players on your scoreboard team", () -> ExtraModules.FRIEND_GLOW.flag("team", false),
                             v -> ExtraModules.FRIEND_GLOW.set("team", v)),
                     new Rows.TextField("Players on " + GlowList.server(), "Names, separated by commas", 400, GlowList::text, GlowList::setText)));
-
-    public static final Module TARGET_INFO = Modules.register(new Module("target_info", "Target Info", Category.PVP, Icons.TARGET, false))
-            .withSettings(() -> List.of(
-                    new Rows.Toggle("Vie", null, () -> ExtraModules.TARGET_INFO.flag("hp", true), v -> ExtraModules.TARGET_INFO.set("hp", v)),
-                    new Rows.Toggle("Distance", null, () -> ExtraModules.TARGET_INFO.flag("dist", true), v -> ExtraModules.TARGET_INFO.set("dist", v)),
-                    new Rows.Toggle("Ping", null, () -> ExtraModules.TARGET_INFO.flag("ping", true), v -> ExtraModules.TARGET_INFO.set("ping", v))));
 
     public static final Module TOTEM_POPS = Modules.register(new Module("totem_pops", "Totem Pop Counter", Category.PVP, Icons.TOTEM, false));
 
@@ -112,15 +105,6 @@ public final class ExtraModules {
                 return List.of(String.format(Locale.ROOT, "Session|%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60));
             }));
 
-    public static final HudModule LIGHT = Modules.register(new HudModule("light_level", "Light", Icons.SUN, false, 0.01f, 0.64f,
-            () -> {
-                Minecraft mc = mc();
-                if (mc.player == null || mc.level == null) return null;
-                BlockPos pos = mc.player.blockPosition();
-                int block = mc.level.getBrightness(LightLayer.BLOCK, pos);
-                return List.of("Light|" + block + (block < 1 ? "  (spawn possible)" : ""));
-            }));
-
     public static final HudModule POPS_HUD = Modules.register(new HudModule("pops_hud", "Totem Pops", Category.PVP, Icons.TOTEM, false, 0.99f, 0.50f,
             () -> {
                 if (ExtraModules.POPS.isEmpty()) return null;
@@ -141,11 +125,6 @@ public final class ExtraModules {
                             i -> ExtraModules.LOW_FIRE.set("mode", i))));
 
     public static final Module NO_TOTEM_ANIM = Modules.register(new Module("no_totem_anim", "No Totem Animation", Category.VISUALS, Icons.TOTEM, false));
-
-    public static final Module HIT_EFFECTS = Modules.register(new Module("hit_effects", "Hit Effects", Category.VISUALS, Icons.SPARKLES, false))
-            .withSettings(() -> List.of(
-                    new Rows.ColorRow("Color", () -> (int) ExtraModules.HIT_EFFECTS.opt("color", 0x8CD8FF),
-                            v -> ExtraModules.HIT_EFFECTS.set("color", v & 0xFFFFFF))));
 
     public static final Module HOLOGRAM = Modules.register(new Module("hologram", "Hologram Skin", Category.VISUALS, Icons.PERSON, false))
             .withSettings(() -> List.of(
@@ -268,23 +247,6 @@ public final class ExtraModules {
 
     public static int friendGlowColor() {
         return (int) FRIEND_GLOW.opt("color", 0x8CFFA0);
-    }
-
-    /** Target Info : « 20 HP · 3m · 12ms » ajouté au nametag des joueurs. */
-    public static Component targetInfo(Entity e, Component name) {
-        if (!TARGET_INFO.enabled || !(e instanceof Player p) || p == mc().player || name == null) return name;
-        StringBuilder b = new StringBuilder();
-        if (TARGET_INFO.flag("hp", true)) b.append(Math.round(p.getHealth() + p.getAbsorptionAmount())).append(" HP");
-        if (TARGET_INFO.flag("dist", true) && mc().player != null)
-            b.append(b.isEmpty() ? "" : " · ").append(Math.round(mc().player.distanceTo(p))).append("m");
-        if (TARGET_INFO.flag("ping", true) && mc().getConnection() != null) {
-            var info = mc().getConnection().getPlayerInfo(p.getUUID());
-            if (info != null) b.append(b.isEmpty() ? "" : " · ").append(info.getLatency()).append("ms");
-        }
-        if (b.isEmpty()) return name;
-        float hp = p.getHealth() / Math.max(1, p.getMaxHealth());
-        ChatFormatting c = hp > 0.6f ? ChatFormatting.GREEN : hp > 0.3f ? ChatFormatting.YELLOW : ChatFormatting.RED;
-        return Component.empty().append(name).append(Component.literal("  " + b).withStyle(c));
     }
 
     public static int menuFps(int normal) {

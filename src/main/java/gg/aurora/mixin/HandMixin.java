@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Main à la 1re personne : Hand Pose (position / rotation / taille), Shield Size (bouclier plus petit),
- * couleur du bouclier (Shield Status) et Hand Aura (contour lumineux, seconde passe).
+ * design du bouclier et Hand Aura (contour lumineux, seconde passe).
  */
 @Mixin(ItemInHandRenderer.class)
 public abstract class HandMixin {
@@ -53,7 +53,6 @@ public abstract class HandMixin {
         if (VisualModules.applyHandPose(pose, hand)) n++;
         if (aurora$shieldSize(pose, hand, stack)) n++;
         aurora$pushed[d] = n;
-        ShieldModules.renderTint = ShieldModules.tintFor(player, stack);
         ShieldModules.renderDesign = ShieldModules.designFor(player, stack);
         // animations 1.7 : pose de blocage à l'épée, consommation plus proche
         if (hand == InteractionHand.MAIN_HAND && gg.aurora.module.ClientModules.swordBlocking(player, stack)) {
@@ -128,7 +127,6 @@ public abstract class HandMixin {
                 }
             }
         }
-        ShieldModules.renderTint = -1;
         ShieldModules.renderDesign = null;
     }
 

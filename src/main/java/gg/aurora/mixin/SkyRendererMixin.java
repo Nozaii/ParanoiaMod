@@ -24,12 +24,23 @@ public class SkyRendererMixin {
     /** Ambiance : ciel procédural (shader) dessiné juste après le ciel vanilla. */
     @Inject(method = "renderSkyDisc", at = @At("TAIL"))
     private void aurora$ambience(CallbackInfo ci) {
+        aurora$drawAmbience();
+    }
+
+    /** The End has its own sky pass: the chosen ambience covers it too (the Nether has no sky). */
+    @Inject(method = "renderEndSky", at = @At("TAIL"))
+    private void aurora$endAmbience(CallbackInfo ci) {
+        aurora$drawAmbience();
+    }
+
+    @Unique
+    private static void aurora$drawAmbience() {
         //? if >=26.2 {
         /*// TODO 26.2 : plus de tampons immédiats (bufferSource) ; le ciel d'ambiance est à redessiner via une passe de rendu.
         // En attendant il est coupé : le ciel vanilla s'affiche.
         *///?} else {
         int mode = WorldModules.ambience();
-        if (mode <= 0 || mode > 8 || aurora$skyFailed) return;
+        if (mode <= 0 || mode > gg.aurora.module.WorldModules.AMBIENCES.length - 1 || aurora$skyFailed) return;
         long skyT = gg.aurora.Prof.start();
         var mc = net.minecraft.client.Minecraft.getInstance();
         var buffers = mc.renderBuffers().bufferSource();

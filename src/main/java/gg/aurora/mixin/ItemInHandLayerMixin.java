@@ -16,13 +16,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Shield Status en 3e personne : couleur du bouclier des joueurs (le tien et ceux des autres). */
+/** Design de bouclier porté, en 3e personne (le tien et ceux des autres). */
 @Mixin(ItemInHandLayer.class)
 public class ItemInHandLayerMixin {
     @Inject(method = "submitArmWithItem", at = @At("HEAD"))
     private void aurora$tintHead(ArmedEntityRenderState state, ItemStackRenderState item, ItemStack stack, HumanoidArm arm, PoseStack pose,
                                  SubmitNodeCollector collector, int light, CallbackInfo ci) {
-        ShieldModules.renderTint = -1;
         ShieldModules.renderDesign = null;
         var level = Minecraft.getInstance().level;
         if (state instanceof AvatarRenderState av && av.id == gg.aurora.cosmetic.CosmeticsLayer.WARDROBE_ID) {
@@ -32,7 +31,6 @@ public class ItemInHandLayerMixin {
             if (it != null && stack != null && stack.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS))
                 ShieldModules.renderDesign = ShieldModules.modelTexture(it);
         } else if (state instanceof AvatarRenderState av && level != null && level.getEntity(av.id) instanceof LivingEntity le) {
-            ShieldModules.renderTint = ShieldModules.tintFor(le, stack);
             ShieldModules.renderDesign = ShieldModules.designFor(le, stack);
         }
     }
@@ -40,7 +38,6 @@ public class ItemInHandLayerMixin {
     @Inject(method = "submitArmWithItem", at = @At("TAIL"))
     private void aurora$tintTail(ArmedEntityRenderState state, ItemStackRenderState item, ItemStack stack, HumanoidArm arm, PoseStack pose,
                                  SubmitNodeCollector collector, int light, CallbackInfo ci) {
-        ShieldModules.renderTint = -1;
         ShieldModules.renderDesign = null;
     }
 }

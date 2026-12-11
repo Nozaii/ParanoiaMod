@@ -323,14 +323,13 @@ public final class Friends {
         });
     }
 
-    // ======================================================== état en direct (écrit / emote)
+    // ======================================================== état en direct (écrit)
 
-    /** Publie mon état : en train d'écrire, ou emote lancée ("" = aucune). */
-    public static void sendLive(boolean typing, String emote) {
+    /** Publie mon état : en train d'écrire ou non. */
+    public static void sendLive(boolean typing) {
         if (Settings.socialToken.isEmpty()) return;
         JsonObject b = new JsonObject();
         b.addProperty("typing", typing);
-        if (emote != null && !emote.isEmpty()) b.addProperty("emote", emote);
         EXEC.execute(() -> {
             try {
                 http("POST", "/v2/live", b);

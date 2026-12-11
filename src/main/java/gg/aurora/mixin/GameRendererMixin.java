@@ -54,4 +54,16 @@ public class GameRendererMixin {
     private void aurora$noHurtCam(CallbackInfo ci) {
         if (Modules.NO_HURT_CAM.enabled) ci.cancel();
     }
+
+    /** 1.7 hurt camera: the 1.7 client never knew where a hit came from, so the tilt always leans the same way. */
+    //? if >=26.2 {
+    /*@com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "bobHurt", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/state/level/CameraEntityRenderState;hurtDir:F"))
+    *///?} else {
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "bobHurt", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;getHurtDir()F"))
+    //?}
+    private float aurora$oldHurtDir(float dir) {
+        return gg.aurora.module.ClientModules.oldHurtCam() ? 0 : dir;
+    }
 }

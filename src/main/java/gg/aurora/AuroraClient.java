@@ -25,7 +25,6 @@ public class AuroraClient implements ClientModInitializer {
 
     public static KeyMapping menuKey;
     public static KeyMapping zoomKey;
-    public static KeyMapping emoteKey;
     private static boolean optionsSynced;
 
     private static net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement deferredScoreboard, deferredBossBar;
@@ -33,10 +32,9 @@ public class AuroraClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        AuroraSounds.init();
         gg.aurora.module.WorldModules.init();
+        gg.aurora.module.LightOverlay.init();
         gg.aurora.module.HudBoards.init();
-        gg.aurora.module.PvpOptimizers.init();
         gg.aurora.module.PerfModules.init();
         gg.aurora.module.ShulkerViewer.init();
         ModManager.init();
@@ -78,14 +76,13 @@ public class AuroraClient implements ClientModInitializer {
         gg.aurora.waypoint.Waypoints.init(category);
         gg.aurora.module.MusicModule.init(category);
         gg.aurora.module.Freelook.init(category);
-        emoteKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.aurora.emotes", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_N, category));
         // chat amélioré : catégorie de chaque message (onglets), têtes, MP masqués en mode stream
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_CHAT.register(
                 (message, signed, sender, params, time) -> gg.aurora.module.ChatPlus.onChat(message, sender, params));
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register(gg.aurora.module.ChatPlus::onGame);
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((msg, overlay) -> gg.aurora.module.AutoGG.onServerText(msg));
 
-        // rendu dans le monde : effets de kill (géométrie) et surbrillance des blocs des waypoints
+        // rendu dans le monde : surbrillance des blocs des waypoints
         // menu dans le monde : après l'eau et le verre (sinon ils passeraient devant le panneau)
         net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.END_MAIN.register(ctx -> {
             long t = Prof.start();
@@ -98,7 +95,6 @@ public class AuroraClient implements ClientModInitializer {
             float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
             // lumière additive de tous les effets : un seul appel de dessin par texture, à la fin
             var fx = gg.aurora.render.FxBatch.begin(ctx.consumers());
-            { long t_ = gg.aurora.Prof.start(); gg.aurora.cosmetic.HitSlashes.renderWorld(ctx.matrices(), fx, cam, pt); gg.aurora.Prof.stop(gg.aurora.Prof.KILL, t_); }
             gg.aurora.waypoint.Waypoints.renderWorld(ctx.matrices(), fx, cam);
             gg.aurora.waypoint.Pings.renderWorld(ctx.matrices(), fx, cam);
             gg.aurora.module.CombatModules.renderHitboxes(ctx.matrices(), fx, cam, pt);
@@ -107,6 +103,13 @@ public class AuroraClient implements ClientModInitializer {
             { long t_ = gg.aurora.Prof.start(); gg.aurora.cosmetic.PetFx.renderWorld(ctx.matrices(), fx, cam, pt); gg.aurora.Prof.stop(gg.aurora.Prof.PET, t_); }
             { long t_ = gg.aurora.Prof.start(); gg.aurora.cosmetic.TrailFx.renderWorld(ctx.matrices(), fx, cam, pt); gg.aurora.Prof.stop(gg.aurora.Prof.TRAIL, t_); }
             gg.aurora.module.Live.renderWorld(ctx.matrices(), fx, cam, pt);
+            long lightT = gg.aurora.Prof.start();
+            //? if >=26.2 {
+            /*gg.aurora.module.LightOverlay.renderWorld(ctx.matrices(), ctx.submitNodeCollector(), cam);
+            *///?} else {
+            gg.aurora.module.LightOverlay.renderWorld(ctx.matrices(), ctx.consumers(), cam);
+            //?}
+            gg.aurora.Prof.stop(gg.aurora.Prof.LIGHT, lightT);
             { long t_ = gg.aurora.Prof.start(); gg.aurora.module.AmbientFx.renderWorld(ctx.matrices(), fx, cam, pt); gg.aurora.Prof.stop(gg.aurora.Prof.AMBIENT, t_); }
             { long t_ = gg.aurora.Prof.start(); gg.aurora.render.FxBatch.end(fx); gg.aurora.Prof.stop(gg.aurora.Prof.FX_FLUSH, t_); }
         });
@@ -122,11 +125,6 @@ public class AuroraClient implements ClientModInitializer {
                 if (gg.aurora.ui.WorldPanel.open()) gg.aurora.ui.WorldPanel.close();
                 else if (mc.screen == null) mc.setScreen(new gg.aurora.ui.ClickGuiScreen());
             }
-            while (emoteKey.consumeClick()) {
-                if (mc.screen == null && mc.player != null && gg.aurora.module.ClientModules.EMOTES.enabled) {
-                    mc.setScreen(new gg.aurora.ui.EmoteWheelScreen(emoteKey));
-                }
-            }
             gg.aurora.module.Live.tick(mc);
             Boost.tick(mc);
             gg.aurora.module.Freelook.tick(mc);
@@ -137,7 +135,6 @@ public class AuroraClient implements ClientModInitializer {
             Host.tick(mc);
             LastPlace.tick(mc);
             gg.aurora.cosmetic.Cosmetics.tick(mc);
-            gg.aurora.cosmetic.HitSlashes.tick(mc);
             gg.aurora.waypoint.Waypoints.tick(mc);
             DevShots.tick(mc);
             ModShots.tick(mc);

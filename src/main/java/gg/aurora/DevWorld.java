@@ -587,10 +587,10 @@ public final class DevWorld {
         if (Boolean.getBoolean("aurora.devfx")) {
             if (tick == 20) { Settings.worldMenu = false; Settings.wings = ""; Settings.pet = "verity"; cmd(mc, "time set 6000"); cmd(mc, "weather clear");
                 cmd(mc, "spreadplayers 60 60 0 1 false @p"); gg.aurora.module.ClarityModules.SHOCKWAVES.enabled = true;
-                gg.aurora.module.ExtraModules.HIT_EFFECTS.enabled = true; gg.aurora.module.WorldModules.WEATHER.enabled = false;
+                gg.aurora.module.WorldModules.WEATHER.enabled = false;
                 gg.aurora.module.VisualModules.MIRROR.enabled = false; }
             if (tick == 40) cmd(mc, "execute as @p at @s run tp @s ~ ~ ~ 0 25");
-            if (tick == 50) { var pos = p.position().add(p.getLookAngle().multiply(4, 0, 4)); gg.aurora.render.PostFx.shock(pos); gg.aurora.cosmetic.HitSlashes.devHit(p.getEyePosition().add(p.getLookAngle().scale(3.5))); }
+            if (tick == 50) { var pos = p.position().add(p.getLookAngle().multiply(4, 0, 4)); gg.aurora.render.PostFx.shock(pos); }
             if (tick == 53) shot(mc, "f_shock");
             if (tick == 60) { gg.aurora.module.AmbientFx.AMBIENT.enabled = true; gg.aurora.module.AmbientFx.AMBIENT.set("style", 1); gg.aurora.module.AmbientFx.AMBIENT.set("count", 300); }
             if (tick == 75) shot(mc, "f_petals");
@@ -662,7 +662,7 @@ public final class DevWorld {
                 cmd(mc, "time set 6000"); cmd(mc, "weather clear"); cmd(mc, "tp @p 60 90 60 45 15");
                 cmd(mc, "item replace entity @p armor.head with diamond_helmet"); cmd(mc, "item replace entity @p armor.chest with netherite_chestplate");
                 for (var m : gg.aurora.module.Modules.ALL) if (m.category == gg.aurora.module.Category.HUD) m.enabled = true;
-                gg.aurora.module.WorldModules.CUSTOM_SKY.enabled = true; gg.aurora.module.ExtraModules.HIT_EFFECTS.enabled = true;
+                gg.aurora.module.WorldModules.CUSTOM_SKY.enabled = true;
                 gg.aurora.module.PerfModules.HUD_CACHE.enabled = true; mc.options.framerateLimit().set(260); }
             if (tick == 1500) mc.stop();
             return;
@@ -715,7 +715,7 @@ public final class DevWorld {
                 cmd(mc, "bossbar add b \"Boss test\""); cmd(mc, "bossbar set b players @a");
                 cmd(mc, "item replace entity @p weapon.offhand with shield");
                 for (var m : gg.aurora.module.Modules.ALL) m.enabled = false;
-                gg.aurora.module.Modules.byId("fps").enabled = true; gg.aurora.module.Modules.POTIONS.enabled = true; gg.aurora.module.ShieldModules.STATUS.enabled = true;
+                gg.aurora.module.Modules.byId("fps").enabled = true; gg.aurora.module.Modules.POTIONS.enabled = true;
                 gg.aurora.module.PerfModules.HUD_CACHE.enabled = true; mc.options.framerateLimit().set(260); }
             if (tick == 70) shot(mc, "h_board");
             if (tick == 72) { var e = new gg.aurora.ui.HudEditScreen(null); mc.setScreen(e); e.debugSelect(gg.aurora.module.Modules.POTIONS); }
@@ -890,6 +890,71 @@ public final class DevWorld {
             }
             return;
         }
+        if (Boolean.getBoolean("aurora.devfeatcheck")) { // hit tint on armor, 1.7 red armor, Light faces, crosshair fallback, live preview
+            final int P = 80;
+            String[] names = {"check_hitcolor", "check_redarmor", "check_light", "check_crosshair", "check_live", "check_community", "check_folder"};
+            if (tick == 20) { scene(mc, false); cmd(mc, "gamemode survival @p"); cmd(mc, "effect give @p resistance 600 4 true");
+                cmd(mc, "effect give @p regeneration 600 4 true");
+                for (String sl : new String[]{"head diamond_helmet", "chest iron_chestplate", "legs golden_leggings", "feet netherite_boots"})
+                    cmd(mc, "item replace entity @p armor." + sl);
+                cmd(mc, "item replace entity @p weapon.mainhand with diamond_sword"); }
+            int stage = tick < 40 ? -1 : (tick - 40) / P, at = (tick - 40) % P;
+            if (stage >= names.length) { if (at == 0) mc.stop(); return; }
+            if (stage >= 0 && at == 0) {
+                if (mc.screen != null) mc.setScreen(null);
+                gg.aurora.module.CombatModules.HIT_COLOR.enabled = stage == 0;
+                gg.aurora.module.ClientModules.OLD_ANIM.enabled = stage == 1;
+                gg.aurora.module.LightOverlay.LIGHT.enabled = stage == 2;
+                gg.aurora.module.VisualModules.CROSSHAIR.enabled = stage == 3;
+                mc.options.setCameraType(stage <= 1 ? net.minecraft.client.CameraType.THIRD_PERSON_FRONT : net.minecraft.client.CameraType.FIRST_PERSON);
+                switch (names[stage]) {
+                    case "check_light" -> { cmd(mc, "time set 18000"); cmd(mc, "execute at @p run setblock ^ ^ ^3 torch"); p.setXRot(55); }
+                    case "check_crosshair" -> { cmd(mc, "time set 6000"); p.setXRot(0); gg.aurora.module.VisualModules.CROSSHAIR.set("style", 7); }
+                    case "check_live" -> { gg.aurora.module.VisualModules.HAND_POSE.set("mroll", 35);
+                        var gui = new gg.aurora.ui.ClickGuiScreen(); mc.setScreen(gui); gui.openLive(gg.aurora.module.VisualModules.HAND_POSE); }
+                    case "check_community" -> { var cat = new gg.aurora.ui.ItemPacksScreen(null, null); cat.debugCommunity(); mc.setScreen(cat); }
+                    case "check_folder" -> { var f = gg.aurora.PackProfiles.createFromCurrent();
+                        var cat = new gg.aurora.ui.ItemPacksScreen(null, null); cat.debugFolder(f.name()); mc.setScreen(cat); }
+                    default -> p.setXRot(0);
+                }
+            }
+            if (stage <= 1 && at == P - 14) cmd(mc, "damage @p 1 minecraft:generic");
+            if (stage >= 0 && at == P - 10) shot(mc, names[stage]);
+            return;
+        }
+        if (Boolean.getBoolean("aurora.devitempack")) { // per-item styles: grid, picker, folder holding the choices
+            final int P = 120;
+            String[] names = {"ui_grid", "ui_picker", "ui_folder"};
+            if (tick == 20) { scene(mc, false); cmd(mc, "time set 6000");
+                Settings.itemPacks = "cat:obsidian=PotatoCraft 26.1.zip;cat:crystal=PotatoCraft 26.1.zip;cat:anchor=PotatoCraft 26.1.zip";
+                mc.reloadResourcePacks(); }
+            int stage = tick < 60 ? -1 : (tick - 60) / P, at = (tick - 60) % P;
+            if (stage >= names.length) { if (at == 0) mc.stop(); return; }
+            if (stage >= 0 && at == 0) {
+                var scr = new gg.aurora.ui.ItemPacksScreen(null, null);
+                if (stage == 1) scr.debugPick("cat:crystal");
+                if (stage == 2) { var f = PackProfiles.createFromCurrent(); scr.debugFolder(f.name()); }
+                mc.setScreen(scr); }
+            if (stage >= 0 && at == P - 10) shot(mc, names[stage]);
+            return;
+        }
+        if (Boolean.getBoolean("aurora.devskytour")) { // Custom Sky: one capture per ambience (MC screenshot + run/vk-stage.txt for VulkanMod)
+            final int P = 60;
+            String[] modes = System.getProperty("aurora.devskymodes", "0,3,7,9,10,11,12").split(",");
+            if (tick == 20) { scene(mc, false); var sky = gg.aurora.module.WorldModules.CUSTOM_SKY; sky.enabled = true;
+                sky.set("cached", Boolean.getBoolean("aurora.devskycached"));
+                cmd(mc, "tp @p ~ 140 ~"); cmd(mc, "effect give @p slow_falling 600 0 true"); cmd(mc, "gamemode spectator @p");
+                if (Boolean.getBoolean("aurora.devskyend")) cmd(mc, "execute in minecraft:the_end run tp @p 100 80 0"); }
+            int stage = tick < 40 ? -1 : (tick - 40) / P, at = (tick - 40) % P;
+            if (stage >= modes.length) { if (at == 0) mc.stop(); return; }
+            if (stage >= 0 && at == 0) { gg.aurora.module.WorldModules.CUSTOM_SKY.set("ambience", Integer.parseInt(modes[stage].trim())); p.setXRot(-12); }
+            if (stage >= 0 && at == P - 10) {
+                String n = "sky_" + modes[stage].trim() + (Boolean.getBoolean("aurora.devskyend") ? "_end" : "");
+                shot(mc, n);
+                try { java.nio.file.Files.writeString(mc.gameDirectory.toPath().resolve("vk-stage.txt"), n); } catch (Exception ignored) {}
+            }
+            return;
+        }
         if (Boolean.getBoolean("aurora.devvk")) { // tour visuel pour VulkanMod : capture externe (tools/vk_capture.ps1) via run/vk-stage.txt
             final int P = 70; // ticks par pose
             if (tick == 20) { scene(mc, true); animals(mc); Settings.cosmeticQuality = 0;
@@ -1033,7 +1098,7 @@ public final class DevWorld {
     /** Modules actifs dans la vraie config du joueur (instance du launcher, 13/11). */
     private static final String[] REAL = {"fps", "cps", "potions", "armor", "fullbright", "item_size", "item_physic", "custom_sky", "weather",
             "optimizer", "smart_culling", "low_fire", "auto_respawn", "death_coords", "shield_size", "adaptive_detail", "target_esp", "chat_plus",
-            "combat_sounds", "fog_controls", "auto_gg", "saturation", "no_view_bobbing", "adaptive_mode", "hud_cache", "shulker_viewer"};
+            "fog_controls", "auto_gg", "saturation", "no_view_bobbing", "adaptive_mode", "hud_cache", "shulker_viewer"};
 
     private static void real(int variant) {
         java.util.Set<String> skip = switch (variant) {

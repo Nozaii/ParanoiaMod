@@ -5,6 +5,12 @@ d = os.path.join(os.path.dirname(__file__), "..", "src", "main", "resources", "a
 src = open(os.path.join(d, "sky_fx.fsh"), encoding="utf8").read()
 body = src[src.index("float hash(vec3 p)"):src.index("void main()")]
 out = """#version 330
+#ifdef VULKAN // 26.3+ compiles to SPIR-V, which needs explicit locations (matching vanilla's)
+#extension GL_ARB_separate_shader_objects : require
+#define LOC(n) layout(location = n)
+#else
+#define LOC(n)
+#endif
 
 // GENERE par tools/gen_sky_equirect.py depuis sky_fx.fsh : ne pas modifier a la main.
 // Ciel procedural rendu dans une texture equirectangulaire (u = longitude, v = colatitude).
@@ -13,8 +19,8 @@ layout(std140) uniform SkyInfo {
     vec4 SkyParams;
 };
 
-in vec2 texCoord;
-out vec4 fragColor;
+LOC(0) in vec2 texCoord;
+LOC(0) out vec4 fragColor;
 
 """ + body + """void main() {
     float th = texCoord.x * 6.2831853;
